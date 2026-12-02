@@ -2,33 +2,33 @@
 
 | | |
 |---|---|
-| Inicio | 2026-12-02T00:25:59Z |
-| Última actualización | 2026-12-02T00:27:20Z |
-| Duración pedida | 0.03 h |
-| Transcurrido en esta sesión | 0 h 00 min |
-| Trabajado en total (todas las sesiones) | 0.02 h de 0.03 h |
-| Ciclos completados | 2 |
-| Semilla | 7 |
+| Inicio | 2026-12-02T13:22:52Z |
+| Última actualización | 2026-12-02T19:40:16Z |
+| Duración pedida | 24 h |
+| Transcurrido en esta sesión | 1 h 37 min |
+| Trabajado en total (todas las sesiones) | 3.47 h de 24 h |
+| Ciclos completados | 9 |
+| Semilla | 1796217772543695676 |
 | Hilos | 12 |
-| Huella del ejecutable | `0626ba385e490f03` |
+| Huella del ejecutable | `bd855c4d9b42a937` |
 
 ## Integridad
 
 Kernel ASM de las huellas comparado con la referencia Ada/SPARK demostrada:
 
-- 2026-12-02T00:27:20Z: 1000289 casos, 0 discrepancias
 
 ## Tareas
 
 | Tarea | Ejecuciones | Tiempo | Hallazgos nuevos | Errores |
 |---|---|---|---|---|
-| fracciones | 1 | 2 s | 0 | 0 |
-| integridad | 1 | 1 s | 0 | 0 |
-| matrices | 1 | 29 s | 0 | 0 |
+| evolutiva | 4 | 2448 s | 0 | 0 |
+| matrices | 5 | 3061 s | 2 | 0 |
+| redes | 5 | 292 s | 0 | 0 |
 
-## Hallazgos nuevos en esta ejecución (0)
+## Hallazgos nuevos en esta ejecución (2)
 
-Ninguno todavía.
+- `algoritmos.log`: 2026-12-02T19:20:10Z  DEMOSTRADO  matrices 4x4x4  63 productos (trivial 64)  [ecuaciones de Brent 4096/4096]  M1 = A21 · B12; M2 = A22 · B22; M3 = A23 · B32; M4 = A44 · B42; M5 = (A13 + A23) · B32; M6 = A13 · (B32 + B34); M7 = (A13 − A33) ·
+- `algoritmos.log`: 2026-12-02T18:34:57Z  DEMOSTRADO  matrices 3x3x4  32 productos (trivial 36)  [ecuaciones de Brent 1296/1296]  M1 = (A11 + A21) · B14; M2 = A11 · (B12 + B22); M3 = A13 · (B23 − B33); M4 = (A13 − A33) · B32; M5 = A23 · (B24 − B34); M6 = (A13 
 
 ## Récords: multiplicación de matrices
 
@@ -39,11 +39,11 @@ Ninguno todavía.
 | 2×3·3×3 | 18 | 15 | 15 |
 | 2×2·2×4 | 16 | 14 | 14 |
 | 3×3·3×3 | 27 | 23 | 23 |
-| 2×3·3×4 | 24 | 22 | 20 |
-| 2×4·4×4 | 32 | — | 26 |
-| 3×3·3×4 | 36 | 35 | 29 |
+| 2×3·3×4 | 24 | 20 | 20 |
+| 2×4·4×4 | 32 | 31 | 26 |
+| 3×3·3×4 | 36 | 32 | 29 |
 | 3×4·4×4 | 48 | — | 38 |
-| 4×4·4×4 | 64 | — | 49 |
+| 4×4·4×4 | 64 | 63 | 49 |
 
 ## Récords: redes de ordenación
 
@@ -68,8 +68,8 @@ Ninguno todavía.
 | `identidades.log` | CONJETURA 1100 · DEMOSTRADO 1660 · INDECIDIDO 239 |
 | `sucesiones.log` | CONJETURA 10 · DEMOSTRADO 14 |
 | `fracciones.log` | CONJETURA 46 |
-| `algoritmos.log` | DEMOSTRADO 21 |
-| `evolutiva.log` | CONJETURA 5 |
+| `algoritmos.log` | DEMOSTRADO 24 |
+| `evolutiva.log` | CONJETURA 5 · DEMOSTRADO 6 |
 
 ## Pendientes
 

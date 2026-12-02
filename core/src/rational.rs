@@ -63,6 +63,14 @@ pub(crate) fn gcd(mut a: u128, mut b: u128) -> u128 {
     if a <= u64::MAX as u128 && b <= u64::MAX as u128 {
         return crate::arch::gcd_u64(a as u64, b as u64) as u128;
     }
+    // uno en 64 bits y el otro no (numerador grande, denominador pequeño): un paso de
+    // Euclides los deja a los dos en 64 bits, sin las ~128 vueltas del algoritmo binario
+    if b != 0 && b <= u64::MAX as u128 {
+        return crate::arch::gcd_u64(b as u64, (a % b) as u64) as u128;
+    }
+    if a != 0 && a <= u64::MAX as u128 {
+        return crate::arch::gcd_u64(a as u64, (b % a) as u64) as u128;
+    }
     if a == 0 {
         return b;
     }

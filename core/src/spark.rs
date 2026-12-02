@@ -73,14 +73,15 @@ pub fn query(reqs: &[String], procs: usize) -> Result<Vec<String>, String> {
 
 #[derive(Debug, Default)]
 pub struct CrossReport {
-    /// Casos por operación: mulmod, add, sub, neg, reduce, pow, checked_mul, checked_add.
-    pub cases: [u64; 8],
+    /// Casos por operación: mulmod, add, sub, neg, reduce, pow, checked_mul, checked_add y
+    /// factores del grafo de flips (Zig).
+    pub cases: [u64; 9],
     pub mismatches: u64,
     pub failures: Vec<String>,
     pub elapsed: Duration,
 }
 
-pub const OPS: [&str; 8] = [
+pub const OPS: [&str; 9] = [
     "mulmod (ASM)",
     "addmod",
     "submod",
@@ -89,6 +90,7 @@ pub const OPS: [&str; 8] = [
     "powmod",
     "producto i64 comprobado",
     "suma i64 comprobada",
+    "factores ±1 de flips (Zig)",
 ];
 
 /// Valores límite de 𝔽ₚ y de los enteros de 64 bits.
@@ -157,14 +159,89 @@ fn case(op: usize, rng: &mut Rng, edges: &[u64]) -> (String, String) {
             let (a, b) = (i64v(rng), i64v(rng));
             (format!("X {a} {b}"), checked(a.checked_mul(b)))
         }
-        _ => {
+        7 => {
             let (a, b) = (i64v(rng), i64v(rng));
             (format!("D {a} {b}"), checked(a.checked_add(b)))
         }
+        _ => factor_pair(rng),
     }
 }
 
-/// Compara `n` casos aleatorios (70 % mulmod) y todos los pares de valores límite de mulmod.
+/// Factor aleatorio de `len` coeficientes en {−1, 0, 1}: (máscara +1, máscara −1).
+fn rand_factor(rng: &mut Rng, len: u32) -> (u32, u32) {
+    let (mut p, mut n) = (0u32, 0u32);
+    for i in 0..len {
+        match rng.below(3) {
+            0 => p |= 1 << i,
+            1 => n |= 1 << i,
+            _ => {}
+        }
+    }
+    (p, n)
+}
+
+/// Petición `F` y respuesta esperada del kernel Zig.
+fn factor_case(x: (u32, u32), y: (u32, u32), lambda: i32) -> (String, String) {
+    let want = match crate::zk::factor_ops(x, y, lambda) {
+        Some((s, Some((p, n)))) => format!("{s} 1 {p} {n}"),
+        Some((s, None)) => format!("{s} 0"),
+        None => "ERR".to_string(),
+    };
+    (format!("F {} {} {} {} {lambda}", x.0, x.1, y.0, y.1), want)
+}
+
+/// Pareja de factores relacionados como en la búsqueda: iguales, opuestos, casi iguales o
+/// independientes (los casos que ejercitan cada rama de `sign` y `combine`).
+fn factor_pair(rng: &mut Rng) -> (String, String) {
+    let len = 1 + rng.below(32) as u32;
+    let x = rand_factor(rng, len);
+    let y = match rng.below(4) {
+        0 => x,
+        1 => (x.1, x.0),
+        2 => {
+            // un coeficiente distinto
+            let i = rng.below(len as u64) as u32;
+            let (mut p, mut n) = (x.0 & !(1 << i), x.1 & !(1 << i));
+            match rng.below(3) {
+                0 => p |= 1 << i,
+                1 => n |= 1 << i,
+                _ => {}
+            }
+            (p, n)
+        }
+        _ => rand_factor(rng, len),
+    };
+    factor_case(x, y, if rng.below(2) == 0 { 1 } else { -1 })
+}
+
+/// Todas las parejas de factores de 3 coeficientes, con λ = ±1 (27 · 27 · 2 casos).
+fn factor_exhaustive() -> Vec<(String, String)> {
+    let all: Vec<(u32, u32)> = (0..27u32)
+        .map(|mut v| {
+            let (mut p, mut n) = (0, 0);
+            for i in 0..3 {
+                match v % 3 {
+                    1 => p |= 1 << i,
+                    2 => n |= 1 << i,
+                    _ => {}
+                }
+                v /= 3;
+            }
+            (p, n)
+        })
+        .collect();
+    let mut out = Vec::new();
+    for &x in &all {
+        for &y in &all {
+            for l in [1, -1] {
+                out.push(factor_case(x, y, l));
+            }
+        }
+    }
+    out
+}
+/// Compara `n` casos aleatorios (70 % mulmod), todos los pares de valores límite de mulmod y
+/// todas las parejas de factores de flips de 3 coeficientes.
 pub fn cross_check(n: usize, seed: u64, procs: usize) -> Result<CrossReport, String> {
     let t0 = Instant::now();
     let edges = edge_residues();
@@ -179,11 +256,16 @@ pub fn cross_check(n: usize, seed: u64, procs: usize) -> Result<CrossReport, Str
             ops.push(0);
         }
     }
+    for (q, w) in factor_exhaustive() {
+        reqs.push(q);
+        want.push(w);
+        ops.push(8);
+    }
     for _ in 0..n {
         let op = if rng.below(10) < 7 {
             0
         } else {
-            1 + rng.below(7) as usize
+            1 + rng.below(8) as usize
         };
         let (q, w) = case(op, &mut rng, &edges);
         reqs.push(q);
@@ -199,7 +281,7 @@ pub fn cross_check(n: usize, seed: u64, procs: usize) -> Result<CrossReport, Str
         }
         if got[i] != want[i] && rep.failures.len() < 20 {
             rep.failures.push(format!(
-                "{}: SPARK = {}, Rust/ASM = {}",
+                "{}: SPARK = {}, kernel (ASM/Rust/Zig) = {}",
                 reqs[i], got[i], want[i]
             ));
         }

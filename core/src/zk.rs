@@ -35,6 +35,33 @@ unsafe extern "C" {
         buf: *mut c_char,
         cap: usize,
     ) -> c_int;
+    #[allow(clippy::too_many_arguments)]
+    fn zk_factor_ops(
+        xp: u32,
+        xn: u32,
+        yp: u32,
+        yn: u32,
+        lambda: i32,
+        sign: *mut i32,
+        rp: *mut u32,
+        rn: *mut u32,
+    ) -> c_int;
+    fn zk_gp_arena_len() -> usize;
+    fn zk_gp_values(tree: *const u8, len: usize, arena: *mut GpVal, out: *mut GpVal) -> c_int;
+    #[allow(clippy::too_many_arguments)]
+    fn zk_flip_walk(
+        n: u32,
+        m: u32,
+        p: u32,
+        target: u32,
+        seed: u64,
+        max_flips: u64,
+        plateau: u64,
+        stop: *mut u32,
+        out: *mut i8,
+        out_flips: *mut u64,
+        out_restarts: *mut u64,
+    ) -> c_int;
 }
 
 /// Constantes de referencia del kernel: (id, nombre, valor en f64).
@@ -123,4 +150,102 @@ pub fn cf_f128_check(a: &[i64], b: &[i64], const_id: i32, m: [i64; 4]) -> Option
         convergence: c,
         value: String::from_utf8_lossy(&buf[..end]).into_owned(),
     })
+}
+
+/// Un paseo por el grafo de flips en el kernel Zig (`kernels/zig/flips.zig`).
+pub struct FlipWalk {
+    /// Coeficientes del mejor esquema, término a término (u, v, w).
+    pub coefs: Vec<i8>,
+    pub rank: usize,
+    pub flips: u64,
+    pub restarts: u64,
+}
+
+/// Paseo desde el algoritmo trivial n×m por m×p hasta `target` productos, `max_flips` o hasta
+/// que `stop` sea ≠ 0 (compartido entre hilos; el kernel lo pone a 1 al llegar al objetivo).
+/// `None` si las dimensiones no caben en el kernel (factores ≤ 32 entradas, ≤ 128 términos).
+#[allow(clippy::too_many_arguments)]
+pub fn flip_walk(
+    n: usize,
+    m: usize,
+    p: usize,
+    target: usize,
+    seed: u64,
+    max_flips: u64,
+    plateau: u64,
+    stop: &std::sync::atomic::AtomicU32,
+) -> Option<FlipWalk> {
+    let width = n * m + m * p + n * p;
+    let mut coefs = vec![0i8; n * m * p * width];
+    let (mut flips, mut restarts) = (0u64, 0u64);
+    let [n32, m32, p32, t32] = [n, m, p, target].map(|x| u32::try_from(x).unwrap_or(u32::MAX));
+    // SAFETY: `coefs` tiene sitio para el esquema trivial (n·m·p términos), el mayor que el
+    // kernel puede escribir; `stop` es un AtomicU32 vivo durante la llamada y el kernel solo
+    // accede a él con operaciones atómicas.
+    let rank = unsafe {
+        zk_flip_walk(
+            n32,
+            m32,
+            p32,
+            t32,
+            seed,
+            max_flips,
+            plateau,
+            stop.as_ptr(),
+            coefs.as_mut_ptr(),
+            &mut flips,
+            &mut restarts,
+        )
+    };
+    let rank = usize::try_from(rank).ok()?;
+    coefs.truncate(rank * width);
+    Some(FlipWalk {
+        coefs,
+        rank,
+        flips,
+        restarts,
+    })
+}
+
+/// Valor del evaluador de `kernels/zig/gpeval.zig`: n/d, con d = 0 desbordamiento y d = −1
+/// indefinido.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GpVal {
+    pub n: i128,
+    pub d: i128,
+}
+
+/// Valores de memoria de trabajo que necesita [`gp_values`].
+pub fn gp_arena_len() -> usize {
+    // SAFETY: función pura sin argumentos
+    unsafe { zk_gp_arena_len() }
+}
+
+/// Valores de un árbol (códigos de `gp::G`) en n = 0…23. `false` si está mal formado.
+pub fn gp_values(tree: &[u8], arena: &mut [GpVal], out: &mut [GpVal; 24]) -> bool {
+    assert!(arena.len() >= gp_arena_len());
+    // SAFETY: `tree` se lee en sus `len` bytes; `arena` tiene al menos `zk_gp_arena_len()`
+    // valores y `out` 24, los únicos que escribe el kernel.
+    unsafe {
+        zk_gp_values(
+            tree.as_ptr(),
+            tree.len(),
+            arena.as_mut_ptr(),
+            out.as_mut_ptr(),
+        ) == 0
+    }
+}
+
+/// Operaciones de factores del kernel de flips: (σ con X = σ·Y o 0, X + λ·Y si queda en
+/// {−1, 0, 1}). Factores como (máscara +1, máscara −1). `None` si la entrada no es válida.
+pub fn factor_ops(x: (u32, u32), y: (u32, u32), lambda: i32) -> Option<(i32, Option<(u32, u32)>)> {
+    let (mut s, mut p, mut n) = (0i32, 0u32, 0u32);
+    // SAFETY: función pura; solo escribe en las tres variables locales
+    let r = unsafe { zk_factor_ops(x.0, x.1, y.0, y.1, lambda, &mut s, &mut p, &mut n) };
+    match r {
+        1 => Some((s, Some((p, n)))),
+        0 => Some((s, None)),
+        _ => None,
+    }
 }

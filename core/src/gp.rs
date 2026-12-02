@@ -21,7 +21,6 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::eval::binom;
 use crate::rational::Q;
 use crate::rng::Rng;
 
@@ -31,6 +30,7 @@ pub const NP: usize = 24;
 pub const MAX_SIZE: usize = 40;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum G {
     N,
     K,
@@ -99,299 +99,9 @@ pub fn valid(t: &[G]) -> bool {
 
 // ---- evaluación ------------------------------------------------------------------------------
 //
-// Racionales i128 con camino rápido entero (sin MCD si ambos operandos son enteros) y tablas
-// de binomiales, factoriales y Fibonacci. Semántica idéntica a `crate::eval` (que se usa
-// como respaldo fuera de las tablas); la verificación final la hace el evaluador exacto.
-
-use std::sync::OnceLock;
-
-/// Mayor n de la tabla de binomiales (C(120, 60) ≈ 9,7·10³⁴ cabe en i128).
-const BINOM_MAX: usize = 120;
-/// Mayor |n| de la tabla de Fibonacci (F(180) ≈ 1,9·10³⁷).
-const FIB_MAX: usize = 180;
-
-struct Tables {
-    binom: Vec<Vec<i128>>,
-    fact: Vec<i128>,
-    fib: Vec<i128>,
-}
-
-fn tables() -> &'static Tables {
-    static T: OnceLock<Tables> = OnceLock::new();
-    T.get_or_init(|| {
-        let mut binom = vec![vec![0i128; BINOM_MAX + 1]; BINOM_MAX + 1];
-        for n in 0..=BINOM_MAX {
-            binom[n][0] = 1;
-            for k in 1..=n {
-                binom[n][k] = binom[n - 1][k - 1] + if k < n { binom[n - 1][k] } else { 0 };
-            }
-        }
-        let mut fact = vec![1i128; 34];
-        for i in 1..34 {
-            fact[i] = fact[i - 1] * i as i128;
-        }
-        let mut fib = vec![0i128; FIB_MAX + 1];
-        fib[1] = 1;
-        for i in 2..=FIB_MAX {
-            fib[i] = fib[i - 1] + fib[i - 2];
-        }
-        Tables { binom, fact, fib }
-    })
-}
-
-use crate::rational::gcd;
-
-/// Racional n/d con d > 0, normalizado; `d == 0` codifica **desbordamiento** (el valor existe
-/// pero no cabe en i128). `None` en las operaciones significa **indefinido** (dominio).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Fr {
-    n: i128,
-    d: i128,
-}
-
-const OV: Fr = Fr { n: 0, d: 0 };
-
-impl Fr {
-    const fn int(n: i128) -> Fr {
-        Fr { n, d: 1 }
-    }
-    fn is_ov(self) -> bool {
-        self.d == 0
-    }
-    fn is_zero(self) -> bool {
-        self.d != 0 && self.n == 0
-    }
-    /// n/d (d ≠ 0); desbordamiento → OV.
-    fn make(n: Option<i128>, d: Option<i128>) -> Fr {
-        let (Some(n), Some(d)) = (n, d) else {
-            return OV;
-        };
-        let (n, d) = if d < 0 {
-            match (n.checked_neg(), d.checked_neg()) {
-                (Some(a), Some(b)) => (a, b),
-                _ => return OV,
-            }
-        } else {
-            (n, d)
-        };
-        if d == 1 {
-            return Fr { n, d };
-        }
-        let g = gcd(n.unsigned_abs(), d as u128) as i128;
-        Fr { n: n / g, d: d / g }
-    }
-    fn as_int(self) -> Option<i128> {
-        (self.d == 1).then_some(self.n)
-    }
-    fn add(self, o: Fr) -> Fr {
-        if self.is_ov() || o.is_ov() {
-            return OV;
-        }
-        if self.d == 1 && o.d == 1 {
-            return self.n.checked_add(o.n).map_or(OV, Fr::int);
-        }
-        let n = self
-            .n
-            .checked_mul(o.d)
-            .zip(o.n.checked_mul(self.d))
-            .and_then(|(a, b)| a.checked_add(b));
-        Fr::make(n, self.d.checked_mul(o.d))
-    }
-    fn neg(self) -> Fr {
-        if self.is_ov() {
-            return OV;
-        }
-        self.n.checked_neg().map_or(OV, |n| Fr { n, d: self.d })
-    }
-    fn mul(self, o: Fr) -> Fr {
-        // 0 · x = 0 aunque x no quepa en i128 (su valor exacto es finito)
-        if self.is_zero() || o.is_zero() {
-            return Fr::int(0);
-        }
-        if self.is_ov() || o.is_ov() {
-            return OV;
-        }
-        if self.d == 1 && o.d == 1 {
-            return self.n.checked_mul(o.n).map_or(OV, Fr::int);
-        }
-        Fr::make(self.n.checked_mul(o.n), self.d.checked_mul(o.d))
-    }
-    /// `None` si el divisor es 0.
-    fn div(self, o: Fr) -> Option<Fr> {
-        if o.is_zero() {
-            return None;
-        }
-        if self.is_zero() {
-            return Some(Fr::int(0)); // 0 / x = 0, también si x desborda (x ≠ 0)
-        }
-        if self.is_ov() || o.is_ov() {
-            return Some(OV);
-        }
-        if self.d == 1 && o.d == 1 && self.n % o.n == 0 {
-            return Some(Fr::int(self.n / o.n));
-        }
-        Some(Fr::make(self.n.checked_mul(o.d), self.d.checked_mul(o.n)))
-    }
-    /// `None` si es 0 elevado a un exponente negativo.
-    fn pow(self, e: i128) -> Option<Fr> {
-        if self.is_ov() {
-            return Some(if e == 0 { Fr::int(1) } else { OV });
-        }
-        let base = if e < 0 {
-            if self.n == 0 {
-                return None;
-            }
-            Fr::make(Some(self.d), Some(self.n))
-        } else {
-            self
-        };
-        if base.n == 0 || base.n.abs() == 1 && base.d == 1 {
-            // 0^e, 1^e, (−1)^e sin bucle
-            let v = if e == 0 {
-                1
-            } else if base.n == 0 {
-                0
-            } else if base.n == 1 || e % 2 == 0 {
-                1
-            } else {
-                -1
-            };
-            return Some(Fr::int(v));
-        }
-        if e.abs() > 512 {
-            return Some(OV); // |base| ≥ 2 (o ≤ 1/2): no cabe
-        }
-        let mut acc = Fr::int(1);
-        let mut b = base;
-        let mut k = e.unsigned_abs();
-        while k > 0 {
-            if k & 1 == 1 {
-                acc = acc.mul(b);
-            }
-            k >>= 1;
-            if k > 0 {
-                b = b.mul(b);
-            }
-            if acc.is_ov() {
-                return Some(OV);
-            }
-        }
-        Some(acc)
-    }
-}
-
-/// Resultado de un argumento entero: `Err(true)` si desborda, `Err(false)` si no es entero.
-fn int_arg(x: Fr) -> Result<i128, bool> {
-    if x.is_ov() {
-        Err(true)
-    } else {
-        x.as_int().ok_or(false)
-    }
-}
-
-fn fact_fast(x: i128) -> Option<Fr> {
-    if x < 0 {
-        return None; // dominio
-    }
-    if x >= 34 {
-        return Some(OV); // 34! no cabe en i128
-    }
-    Some(Fr::int(tables().fact[x as usize]))
-}
-
-fn fib_fast(x: i128) -> Fr {
-    if x.unsigned_abs() > FIB_MAX as u128 {
-        return OV;
-    }
-    let m = x.unsigned_abs() as usize;
-    let f = tables().fib[m];
-    Fr::int(if x < 0 && m.is_multiple_of(2) { -f } else { f })
-}
-
-fn binom_fast(n: i128, k: i128) -> Fr {
-    if k < 0 || (n >= 0 && k > n) {
-        return Fr::int(0);
-    }
-    let t = tables();
-    if (0..=BINOM_MAX as i128).contains(&n) {
-        return Fr::int(t.binom[n as usize][k as usize]);
-    }
-    if n < 0 {
-        // C(−m, k) = (−1)^k C(m + k − 1, k)
-        if let Some(top) = k.checked_sub(n).and_then(|x| x.checked_sub(1))
-            && (0..=BINOM_MAX as i128).contains(&top)
-        {
-            let v = t.binom[top as usize][k as usize];
-            return Fr::int(if k % 2 == 0 { v } else { -v });
-        }
-    }
-    match binom(n, k) {
-        Ok(q) => Fr::make(Some(q.num()), Some(q.den())),
-        Err(_) => OV,
-    }
-}
-
-/// Valor en el punto (n, k): `None` si no está definido, `Some(OV)` si no cabe en i128.
-fn eval_at(t: &[G], i: usize, n: i128, k: i128) -> (Option<Fr>, usize) {
-    let g = t[i];
-    match g {
-        G::N => (Some(Fr::int(n)), i + 1),
-        G::K => (Some(Fr::int(k)), i + 1),
-        G::One => (Some(Fr::int(1)), i + 1),
-        G::Two => (Some(Fr::int(2)), i + 1),
-        G::Three => (Some(Fr::int(3)), i + 1),
-        G::Sum0 | G::Sum1 => {
-            let body = i + 1;
-            let end = subtree_end(t, body);
-            let lo = if g == G::Sum0 { 0 } else { 1 };
-            let mut acc = Fr::int(0);
-            for kk in lo..=n {
-                match eval_at(t, body, n, kk).0 {
-                    Some(v) => acc = acc.add(v),
-                    None => return (None, end),
-                }
-            }
-            (Some(acc), end)
-        }
-        G::Neg | G::Fact | G::Fib => {
-            let (x, j) = eval_at(t, i + 1, n, k);
-            let v = x.and_then(|x| match g {
-                G::Neg => Some(x.neg()),
-                _ => match int_arg(x) {
-                    Err(true) => Some(OV),
-                    Err(false) => None,
-                    Ok(a) if g == G::Fact => fact_fast(a),
-                    Ok(a) => Some(fib_fast(a)),
-                },
-            });
-            (v, j)
-        }
-        _ => {
-            let (x, j) = eval_at(t, i + 1, n, k);
-            let (y, j2) = eval_at(t, j, n, k);
-            let v = match (x, y) {
-                (Some(x), Some(y)) => match g {
-                    G::Add => Some(x.add(y)),
-                    G::Sub => Some(x.add(y.neg())),
-                    G::Mul => Some(x.mul(y)),
-                    G::Div => x.div(y),
-                    G::Pow => match int_arg(y) {
-                        Err(true) => Some(OV),
-                        Err(false) => None,
-                        Ok(e) => x.pow(e),
-                    },
-                    _ => match (int_arg(x), int_arg(y)) {
-                        (Ok(a), Ok(b)) => Some(binom_fast(a, b)),
-                        (Err(false), _) | (_, Err(false)) => None,
-                        _ => Some(OV),
-                    },
-                },
-                _ => None,
-            };
-            (v, j2)
-        }
-    }
-}
+// El evaluador vive en `kernels/zig/gpeval.zig` (racionales i128 exactos, por vectores, con
+// tablas calculadas al compilar). Semántica idéntica a `crate::eval`, que lo comprueba de forma
+// independiente en las pruebas; la verificación final la hace el evaluador exacto.
 
 /// Punto evaluado: valor, indefinido o desbordado.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -401,12 +111,26 @@ pub enum Point {
     Overflow,
 }
 
-/// Valores en n = 0…NP−1.
+/// Valores en n = 0…NP−1, con el evaluador vectorial de `kernels/zig/gpeval.zig`.
 pub fn values(t: &[G]) -> [Point; NP] {
-    std::array::from_fn(|n| match eval_at(t, 0, n as i128, 0).0 {
-        None => Point::Undef,
-        Some(v) if v.is_ov() => Point::Overflow,
-        Some(v) => Q::new(v.n, v.d).map_or(Point::Overflow, Point::Val),
+    use std::cell::RefCell;
+    thread_local! {
+        static ARENA: RefCell<Vec<crate::zk::GpVal>> =
+            RefCell::new(vec![crate::zk::GpVal::default(); crate::zk::gp_arena_len()]);
+    }
+    // SAFETY: G es #[repr(u8)] (un byte por nodo, mismo orden que `Op` en gpeval.zig), así
+    // que el árbol se puede leer como bytes sin copiarlo
+    let codes: &[u8] = unsafe { std::slice::from_raw_parts(t.as_ptr().cast::<u8>(), t.len()) };
+    let mut out = [crate::zk::GpVal::default(); NP];
+    let ok = ARENA.with_borrow_mut(|arena| crate::zk::gp_values(codes, arena, &mut out));
+    std::array::from_fn(|i| {
+        let v = out[i];
+        match v.d {
+            _ if !ok => Point::Undef,
+            -1 => Point::Undef,
+            0 => Point::Overflow,
+            d => Q::new(v.n, d).map_or(Point::Overflow, Point::Val),
+        }
     })
 }
 
@@ -1383,4 +1107,53 @@ pub fn evolve_all(target: &Target, prm: &Params, share: f64) -> Outcome {
     } else {
         o
     }
+}
+
+// ---- medición -------------------------------------------------------------------------------
+
+/// Árboles fijos para medir el evaluador, parecidos a los de la búsqueda: mitad libres y mitad
+/// hipergeométricos, cada uno con unas mutaciones (los individuos evolucionados son más grandes
+/// que los recién nacidos).
+pub fn bench_corpus(count: usize, seed: u64) -> Vec<Tree> {
+    let mut rng = Rng::new(seed);
+    let mut out = Vec::with_capacity(count);
+    while out.len() < count {
+        let t = if out.len() % 2 == 0 {
+            let mut s = Free::random(&mut rng);
+            for _ in 0..4 {
+                s = s.mutate(&mut rng);
+            }
+            s.tree()
+        } else {
+            let mut s = Hyper::random(&mut rng);
+            for _ in 0..4 {
+                s = s.mutate(&mut rng);
+            }
+            s.tree()
+        };
+        if valid(&t) {
+            out.push(t);
+        }
+    }
+    out
+}
+
+/// Aptitud de todo el corpus `reps` veces: (huella de los resultados, segundos de la pasada más
+/// rápida; con otros programas usando la CPU, la mínima es la medida más estable). La huella
+/// (aciertos y aptitud exacta de cada árbol) permite comprobar que una optimización no cambia
+/// ningún resultado.
+pub fn bench_fitness(corpus: &[Tree], target: &Target, reps: usize) -> (u64, f64) {
+    let mut best = f64::MAX;
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for _ in 0..reps.max(1) {
+        let t0 = Instant::now();
+        h = 0xcbf2_9ce4_8422_2325;
+        for t in corpus {
+            let (hits, score) = std::hint::black_box(fitness(t, target));
+            h = (h ^ hits as u64).wrapping_mul(0x100_0000_01b3);
+            h = (h ^ score.to_bits()).wrapping_mul(0x100_0000_01b3);
+        }
+        best = best.min(t0.elapsed().as_secs_f64());
+    }
+    (h, best)
 }

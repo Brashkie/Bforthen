@@ -22,8 +22,10 @@
 //!
 //! Cuando dos términos comparten dos factores se **fusionan** (u⊗v⊗w + u⊗v⊗w' = u⊗v⊗(w+w'))
 //! y el rango baja. Los coeficientes se limitan a {−1, 0, 1}.
-
-use crate::rng::Rng;
+//!
+//! La búsqueda corre en el kernel Zig `kernels/zig/flips.zig` (factores como máscaras de bits,
+//! reducción incremental), en paralelo; este módulo la orquesta y **demuestra** cada resultado
+//! con las ecuaciones de Brent, de forma independiente del kernel.
 
 /// Un término de rango uno: coeficientes de A, de B y de C.
 pub type Term = [Vec<i8>; 3];
@@ -178,104 +180,6 @@ impl Scheme {
     }
 }
 
-/// Signo σ con x = σ·y (σ = ±1), si existe.
-fn same_up_to_sign(x: &[i8], y: &[i8]) -> Option<i8> {
-    if x == y {
-        return Some(1);
-    }
-    if x.iter().zip(y).all(|(&a, &b)| a == -b) {
-        return Some(-1);
-    }
-    None
-}
-
-/// x + λ·y, si todos los coeficientes quedan en {−1, 0, 1}.
-fn combine(x: &[i8], y: &[i8], lambda: i8) -> Option<Vec<i8>> {
-    x.iter()
-        .zip(y)
-        .map(|(&a, &b)| {
-            let c = a + lambda * b;
-            (-1..=1).contains(&c).then_some(c)
-        })
-        .collect()
-}
-
-fn is_zero(x: &[i8]) -> bool {
-    x.iter().all(|&c| c == 0)
-}
-
-/// Fusiona dos términos que comparten dos factores (salvo signo). Devuelve si lo hizo.
-fn reduce_once(s: &mut Scheme) -> bool {
-    let r = s.terms.len();
-    for a in 0..r {
-        for b in a + 1..r {
-            for f in 0..3 {
-                let (g, h) = ((f + 1) % 3, (f + 2) % 3);
-                let (Some(sg), Some(sh)) = (
-                    same_up_to_sign(&s.terms[a][g], &s.terms[b][g]),
-                    same_up_to_sign(&s.terms[a][h], &s.terms[b][h]),
-                ) else {
-                    continue;
-                };
-                // t_a + t_b = g⊗h⊗(f_a + σ_g σ_h f_b)
-                if let Some(merged) = combine(&s.terms[a][f], &s.terms[b][f], sg * sh) {
-                    s.terms[a][f] = merged;
-                    s.terms.swap_remove(b);
-                    if is_zero(&s.terms[a][f]) {
-                        s.terms.swap_remove(a);
-                    }
-                    return true;
-                }
-            }
-        }
-    }
-    false
-}
-
-/// Un flip aleatorio. Devuelve si se aplicó.
-fn flip(s: &mut Scheme, rng: &mut Rng) -> bool {
-    let r = s.terms.len();
-    if r < 2 {
-        return false;
-    }
-    let a = rng.below(r as u64) as usize;
-    let f = rng.below(3) as usize;
-    let partners: Vec<(usize, i8)> = (0..r)
-        .filter(|&b| b != a)
-        .filter_map(|b| same_up_to_sign(&s.terms[a][f], &s.terms[b][f]).map(|sg| (b, sg)))
-        .collect();
-    if partners.is_empty() {
-        return false;
-    }
-    let (b, sigma) = partners[rng.below(partners.len() as u64) as usize];
-    let lambda: i8 = if rng.below(2) == 0 { 1 } else { -1 };
-    // dos orientaciones: modificar (g de a, h de b) o (h de a, g de b)
-    let (g, h) = if rng.below(2) == 0 {
-        ((f + 1) % 3, (f + 2) % 3)
-    } else {
-        ((f + 2) % 3, (f + 1) % 3)
-    };
-    // u_b = σ·u_a:  t_a + t_b = u_a⊗(g_a + λσ g_b)⊗h_a + u_b⊗g_b⊗(h_b − λ h_a)
-    let (Some(ga), Some(hb)) = (
-        combine(&s.terms[a][g], &s.terms[b][g], lambda * sigma),
-        combine(&s.terms[b][h], &s.terms[a][h], -lambda),
-    ) else {
-        return false;
-    };
-    s.terms[a][g] = ga;
-    s.terms[b][h] = hb;
-    // un factor nulo anula el término
-    let mut i = 0;
-    while i < s.terms.len() {
-        if s.terms[i].iter().any(|x| is_zero(x)) {
-            s.terms.swap_remove(i);
-        } else {
-            i += 1;
-        }
-    }
-    true
-}
-
 #[derive(Clone, Debug)]
 pub struct WalkResult {
     pub best: Scheme,
@@ -283,8 +187,32 @@ pub struct WalkResult {
     pub restarts: u64,
 }
 
-/// Paseo aleatorio por el grafo de flips hasta alcanzar `target` (o agotar `max_flips`).
-/// Si en `plateau` flips no baja el rango, vuelve a empezar desde el algoritmo trivial.
+/// Semilla del hilo `t` (el hilo 0 usa la semilla dada).
+fn thread_seed(seed: u64, t: usize) -> u64 {
+    seed ^ (t as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+impl Scheme {
+    /// Esquema a partir de los coeficientes del kernel (término a término: u, v, w).
+    fn from_coefs(n: usize, m: usize, p: usize, coefs: &[i8]) -> Scheme {
+        let width = n * m + m * p + n * p;
+        let terms = coefs
+            .chunks_exact(width)
+            .map(|c| {
+                [
+                    c[..n * m].to_vec(),
+                    c[n * m..n * m + m * p].to_vec(),
+                    c[n * m + m * p..].to_vec(),
+                ]
+            })
+            .collect();
+        Scheme { n, m, p, terms }
+    }
+}
+
+/// Paseo aleatorio por el grafo de flips hasta alcanzar `target` (o agotar `max_flips`), en un
+/// hilo y reproducible con la semilla. Si en `plateau` flips no baja el rango, vuelve a
+/// empezar desde el algoritmo trivial.
 pub fn walk(
     n: usize,
     m: usize,
@@ -294,10 +222,13 @@ pub fn walk(
     max_flips: u64,
     plateau: u64,
 ) -> WalkResult {
-    walk_until(n, m, p, target, seed, max_flips, plateau, None)
+    walk_until(n, m, p, target, seed, max_flips, plateau, None, 1)
 }
 
-/// Como [`walk`], con un instante límite opcional.
+/// Como [`walk`], con un instante límite opcional y `threads` paseos independientes en
+/// paralelo (semillas distintas). En cuanto uno llega al objetivo, paran todos; se queda el de
+/// menor rango. El kernel es Zig (`kernels/zig/flips.zig`); el resultado lo comprueba quien
+/// llama con [`Scheme::is_correct`] (ecuaciones de Brent, en Rust).
 #[allow(clippy::too_many_arguments)]
 pub fn walk_until(
     n: usize,
@@ -308,32 +239,62 @@ pub fn walk_until(
     max_flips: u64,
     plateau: u64,
     deadline: Option<std::time::Instant>,
+    threads: usize,
 ) -> WalkResult {
-    let mut rng = Rng::new(seed);
-    let start = Scheme::standard(n, m, p);
-    let mut best = start.clone();
-    let mut cur = start.clone();
-    let (mut flips, mut restarts, mut since, mut iters) = (0u64, 0u64, 0u64, 0u64);
-    while flips < max_flips
-        && best.rank() > target
-        && iters < max_flips.saturating_mul(50)
-        && deadline.is_none_or(|d| iters % 4096 != 0 || std::time::Instant::now() < d)
-    {
-        iters += 1;
-        if flip(&mut cur, &mut rng) {
-            flips += 1;
-            since += 1;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    let threads = threads.max(1);
+    let stop = AtomicU32::new(0);
+    let (tx, rx) = channel::<()>();
+    let walks = std::thread::scope(|sc| {
+        let handles: Vec<_> = (0..threads)
+            .map(|t| {
+                let (tx, stop) = (tx.clone(), &stop);
+                sc.spawn(move || {
+                    let r = crate::zk::flip_walk(
+                        n,
+                        m,
+                        p,
+                        target,
+                        thread_seed(seed, t),
+                        max_flips,
+                        plateau,
+                        stop,
+                    );
+                    let _ = tx.send(());
+                    r
+                })
+            })
+            .collect();
+        drop(tx);
+        // el tiempo límite lo vigila este hilo: al vencer, levanta el indicador de parada
+        let (mut deadline, mut done) = (deadline, 0);
+        while done < threads {
+            let got = match deadline {
+                Some(d) => rx.recv_timeout(d.saturating_duration_since(std::time::Instant::now())),
+                None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match got {
+                Ok(()) => done += 1,
+                Err(RecvTimeoutError::Timeout) => {
+                    stop.store(1, Ordering::Relaxed);
+                    deadline = None;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
         }
-        while reduce_once(&mut cur) {}
-        if cur.rank() < best.rank() {
-            debug_assert!(cur.is_correct());
-            best = cur.clone();
-            since = 0;
-        }
-        if since > plateau {
-            cur = start.clone();
-            restarts += 1;
-            since = 0;
+        handles
+            .into_iter()
+            .map(|h| h.join().expect("un paseo del kernel de flips falló"))
+            .collect::<Vec<_>>()
+    });
+    let mut best = Scheme::standard(n, m, p);
+    let (mut flips, mut restarts) = (0, 0);
+    for w in walks.into_iter().flatten() {
+        flips += w.flips;
+        restarts += w.restarts;
+        if w.rank < best.rank() {
+            best = Scheme::from_coefs(n, m, p, &w.coefs);
         }
     }
     WalkResult {

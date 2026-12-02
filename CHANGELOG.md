@@ -4,6 +4,65 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: referencia demostrada en SPARK del kernel Zig de matrices
+- `verify/spark/src/bforthen-factors.ad[sb]` (`Bforthen.Factors`): las operaciones de bits de
+  `kernels/zig/flips.zig` sobre las máscaras +1/−1 (`Neg`, `Is_Zero`, `Sign`, `Combine`), con
+  contratos coeficiente a coeficiente que `gnatprove` demuestra para toda entrada: 34
+  comprobaciones nuevas, 127/127 en el proyecto, 0 justificadas, 0 `pragma Assume`.
+- Se comprobó que la prueba sirve: con la cancelación +1/−1 de `Combine` rota a propósito,
+  `gnatprove` no la demuestra («cannot prove Valid (R)»).
+- `zk_factor_ops` (Zig) expone las mismas funciones que usa la búsqueda, y `selftest-spark` (y
+  la tarea de integridad de cada sesión autónoma) las compara con la referencia: 76 456 casos
+  (1458 exhaustivos), 0 discrepancias. Con el mismo fallo metido en Zig, la comparación lo
+  detecta al instante.
+- Petición `F` en el protocolo de `bforthen-spark`; 1 prueba nueva (`tests/fase15.rs`).
+
+### Añadido: `bforthen medir` y evaluador evolutivo en Zig
+- CLI `medir [escala]`: banco de los kernels calientes de cada lenguaje (ASM, Rust, Zig) en un
+  hilo, con entradas fijas y huella de los resultados, para comparar versiones: si el tiempo baja
+  y la huella no cambia, la mejora es real y no altera nada.
+- `kernels/zig/gpeval.zig` (`zk_gp_values`): el evaluador de la búsqueda evolutiva pasa de Rust
+  a Zig (vectorial, tablas con `comptime`). Eliminado el evaluador Rust duplicado (~250 líneas).
+  Aptitud por fórmula, mejor de 5 pasadas: 30,7 → 22,7 µs (−26 %), huella idéntica; 300 000
+  árboles comparados uno a uno con la versión anterior sin ninguna diferencia.
+- MCD de 128 bits (Zig y `rational::gcd` de Rust): un paso de Euclides cuando un operando cabe en
+  64 bits, en lugar de ~128 vueltas del algoritmo binario. Racionales `Q` de todo el motor: 116,6 →
+  107,6 µs por fórmula (−8 %), huella idéntica.
+- Medido y descartado: multiplicación de 64 bits antes de la de 128 (más lenta) y `u128 mod u64`
+  con `div` en ASM (igual que lo que ya genera LLVM). Detalle en `docs/LENGUAJES.md`.
+- `build.rs` vigila todos los `.zig` de `kernels/zig` (antes un cambio en un archivo importado no
+  recompilaba la biblioteca).
+- 4 pruebas nuevas (`tests/fase15.rs`): el evaluador Zig contra `eval.rs` en 40 000 fórmulas,
+  `i128::MIN / −1`, árbol mal formado y flips en paralelo.
+
+### Cambiado: búsqueda de matrices en Zig y en paralelo
+- `kernels/zig/flips.zig` (`zk_flip_walk`): el grafo de flips pasa de Rust a Zig, con factores
+  como máscaras de bits y reducción incremental. Misma secuencia de flips que antes y, en un hilo,
+  53× más rápido en 2×2×3 y 86× en 3×3×3 (10⁶ flips: 37,7 s → 0,71 s y 161,7 s → 1,87 s).
+- `tensor::walk_until` lanza un paseo por hilo (antes usaba 1 de los 12): el primero que llega al
+  objetivo para a los demás. 2×3×4 con 20 productos (el mejor conocido) en 1,1 s; la sesión
+  autónoma 1 se quedó en 21 tras 600 s.
+- Eliminado el código duplicado en Rust (`flip`, `reduce_once`, `combine`…): el kernel vive en un
+  solo sitio y Rust solo orquesta y demuestra (ecuaciones de Brent).
+
+### Añadido: barra de progreso en `autonomo`
+- `core/src/barra.rs`: última línea de la terminal, redibujada cada segundo: porcentaje de la
+  sesión, tiempo restante, horas acumuladas del total y tarea en curso con su tiempo. Cabe en 80
+  columnas; los mensajes se escriben por encima. Si la salida va a un archivo, no se dibuja.
+  Cada redibujo es una sola escritura en la terminal y se omite si el texto no cambió.
+- `core/src/sistema.rs`: `autonomo` baja la prioridad del proceso (Windows: por debajo de lo
+  normal, con `SetPriorityClass` de kernel32; Unix: `nice +10`). Usa toda la CPU libre pero cede
+  al instante a los demás programas. `BF_PRIORIDAD=normal` lo desactiva.
+- `BF_HILOS=n` limita los hilos de trabajo de todos los comandos (por defecto, todos los lógicos).
+- 1 prueba nueva (`tests/fase14.rs`).
+
+### Corregido: caída de la sesión autónoma 1
+- `gp.rs`: `i128::MIN % −1` desbordaba en la división de la búsqueda evolutiva (con `primos`) y
+  tiraba la sesión entera; ahora la división y las potencias usan operaciones comprobadas con
+  `i128::MIN`. Prueba de regresión en `gp.rs`.
+- `autonomo`: un pánico dentro de una tarea se registra como `ERROR … PÁNICO: …` y la sesión sigue
+  con la siguiente tarea, en vez de perder la sesión.
+
 ### Añadido: catálogo de hallazgos para GitHub
 - `core/src/latex.rs`: fórmulas del motor en LaTeX (recorriendo el árbol de la expresión), para
   Markdown con matemáticas de GitHub; también el texto de los registros (`ζ(3)`, `4n − 2`, `n⁶`).

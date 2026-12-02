@@ -47,6 +47,32 @@ se escribe en el proyecto.
   aporta la aritmética `f128` por software); enlace Rust en `core/src/zk.rs`.
 - Kernel de redes de ordenación `zk_net_children` (fase 0.8): aplica cada comparador al conjunto
   de salidas 0/1 posibles, un bitset de 2ⁿ bits, con una máscara y un desplazamiento.
+- Kernel del grafo de flips `zk_flip_walk` (`kernels/zig/flips.zig`): búsqueda de algoritmos de
+  multiplicación de matrices. Cada factor en {−1, 0, 1} son dos máscaras de bits (+1 y −1), así
+  que comparar, negar y sumar factores son pocas operaciones de bits; arrays fijos, sin memoria
+  dinámica, y reducción incremental (tras un flip solo se revisan los términos modificados).
+  Rust lanza un paseo por hilo con un indicador de parada atómico compartido y **demuestra**
+  cada resultado con las ecuaciones de Brent, de forma independiente del kernel. Frente a la
+  versión anterior en Rust, misma secuencia de flips y 53–86 veces más rápido por hilo.
+- Evaluador de la búsqueda evolutiva `zk_gp_values` (`kernels/zig/gpeval.zig`): racionales i128
+  exactos por vectores (cada nodo, para los 24 puntos o los 300 pares (n, k) de una suma),
+  tablas de factoriales, Fibonacci y binomiales calculadas con `comptime`. El MCD da un paso de
+  Euclides cuando un operando cabe en 64 bits. Rust lo contrasta con `eval.rs` (independiente)
+  en `tests/fase15.rs`.
+
+#### Lo que se midió y se descartó (`bforthen medir`, mejor de 5 pasadas, misma huella)
+| Cambio | Aptitud por fórmula | Decisión |
+|---|---|---|
+| Evaluador Rust anterior | 30,7 µs | sustituido |
+| Zig por vectores (misma aritmética) | 30,0 µs (−2 %) | se queda solo porque reúne la evaluación en un sitio |
+| + paso de Euclides en el MCD | **22,7 µs (−26 %)** | ✅ |
+| + multiplicación de 64 bits antes de la de 128 | 25,3 µs (peor) | ❌ LLVM ya lo resuelve bien |
+| + `u128 mod u64` con `div` en ASM | 33,8 µs frente a 33,3 µs | ❌ la rutina de LLVM ya usa `div` |
+
+Conclusión: Rust, Zig y C compilan con LLVM; el mismo algoritmo da casi el mismo código máquina.
+Un lenguaje aporta velocidad cuando da algo que los otros no (máscaras de bits y `comptime` en
+Zig, instrucciones que el compilador no emite en ASM); la mayor parte de la ganancia sale del
+algoritmo.
 
 ### C: biblioteca de algoritmos clásicos
 - `kernels/c/`: 39 sucesiones generadas por **algoritmos** (Euclides, criba de Eratóstenes,
@@ -69,12 +95,20 @@ se escribe en el proyecto.
 
 ### Ada/SPARK: prueba formal
 - `verify/spark/src/bforthen-arith.ad[sb]`: paquete `Bforthen.Arith` con contratos demostrados por
-  `gnatprove` (93/93 comprobaciones, sin justificaciones ni `pragma Assume`). Incluye `Mulmod`, cuyo
+  `gnatprove` (127/127 comprobaciones en todo el proyecto, sin justificaciones ni `pragma Assume`). Incluye `Mulmod`, cuyo
   contrato dice `resultado = a·b mod (2⁶¹ − 1)` con enteros matemáticos de 128 bits, además de
   `Addmod`, `Submod`, `Negmod`, `Reduce`, `Powmod` y suma y producto `i64` con detección exacta de desbordamiento.
+- `verify/spark/src/bforthen-factors.ad[sb]`: paquete `Bforthen.Factors`, **referencia demostrada del
+  kernel Zig de matrices** (`kernels/zig/flips.zig`). Las mismas operaciones de bits sobre las
+  máscaras +1/−1 (`Neg`, `Is_Zero`, `Sign`, `Combine`), con contratos que dicen, coeficiente a
+  coeficiente, que equivalen a negar, comparar y sumar X + λ·Y en {−1, 0, 1}. La parte «existe un
+  coeficiente que…» se demuestra con un lema fantasma (`Some_Bit`, invariante de bucle). Se
+  comprobó que la prueba falla si se rompe la cancelación +1/−1 de `Combine`.
 - Es la **referencia demostrada** del kernel ASM. El ejecutable `bforthen-spark` (proceso aparte,
   protocolo de texto) se compila desde `core/build.rs` con `gnatmake`, de forma opcional;
-  `bforthen selftest-spark` le envía millones de casos y los compara con el ASM.
+  `bforthen selftest-spark` le envía millones de casos y los compara con el ASM y con el kernel Zig
+  de flips (`zk_factor_ops`, las mismas funciones que usa la búsqueda): 0 discrepancias, y con
+  la cancelación rota en Zig a propósito, la comparación la detecta al instante.
 - Demostración: `gnatprove -P verify/spark/bforthen_spark.gpr` (nivel 2, avisos como errores).
 
 ## Herramientas detectadas en este equipo (2026-11-30)

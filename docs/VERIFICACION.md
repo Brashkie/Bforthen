@@ -137,8 +137,13 @@ cálculo de las constantes, no en el algoritmo.
 | `Checked_Add`, `Checked_Mul` | `Ok` ⇔ el resultado matemático cabe en `i64`, y entonces `R` es ese resultado |
 | `Powmod (B, E)` | solo ausencia de errores y resultado canónico (< p) |
 | todo el paquete | ausencia de errores en tiempo de ejecución: desbordamientos, rangos, divisiones |
+| `Bforthen.Factors.Neg (X)` | coeficiente a coeficiente, `Coef (Result, I) = −Coef (X, I)`, y el resultado es válido |
+| `Bforthen.Factors.Is_Zero (X)` | `Result` ⇔ todos los coeficientes son 0 |
+| `Bforthen.Factors.Sign (X, Y)` | `Result = 1` ⇔ X = Y; `−1` ⇒ X = −Y; `0` ⇒ ni X = Y ni X = −Y |
+| `Bforthen.Factors.Combine (X, Y, λ)` | `Ok` ⇔ todos los coeficientes de X + λ·Y están en {−1, 0, 1}, y entonces `R` es válido y es X + λ·Y |
 
-Resultado: **93/93 comprobaciones demostradas** (CVC5, Z3 y Alt-Ergo), con 0 justificadas,
+Resultado: **127/127 comprobaciones demostradas** (CVC5, Z3 y Alt-Ergo; 93 de `Bforthen.Arith` y 34
+de `Bforthen.Factors`, el modelo del kernel Zig de matrices), con 0 justificadas,
 0 sin demostrar y 0 `pragma Assume`. `Mulmod` usa el mismo plegado de Mersenne que el ASM; las
 cotas no lineales del producto se dan al demostrador con `pragma Assert` intermedios, que
 también se demuestran.

@@ -52,6 +52,7 @@
 
 pub mod arch;
 pub mod autonomo;
+pub mod barra;
 pub mod bigint;
 pub mod canon;
 pub mod catalogo;
@@ -65,6 +66,7 @@ pub mod fingerprint;
 pub mod fit;
 pub mod gp;
 pub mod latex;
+pub mod medir;
 pub mod mine;
 pub mod modp;
 pub mod parse;
@@ -76,6 +78,7 @@ pub mod selftest;
 pub mod selftest_asm;
 pub mod selftest_enum;
 pub mod selftest_fp;
+pub mod sistema;
 pub mod sortnet;
 pub mod spark;
 pub mod tensor;

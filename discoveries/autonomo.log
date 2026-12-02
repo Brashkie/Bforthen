@@ -51,3 +51,44 @@
 2026-12-02T00:27:19Z  FIN     matrices  2x3x3, semilla 8666491150175397756, 29 s  29.0 s  nuevos=0  15 productos (79702 flips; registrado 15, mejor conocido 15)
 2026-12-02T00:27:20Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.3 s  nuevos=0  1000289 casos, 0 discrepancias
 2026-12-02T00:27:20Z  PAUSA    autonomo  ciclos=2 nuevos=0 sesion=37 s acumulado=0.02 h de 0.03 h
+2026-12-02T13:22:52Z  INICIO   autonomo  horas=24 semilla=1796217772543695676 hilos=12 huella=f7d70a829a809923 fin_unix=1796228572 ciclo=0
+2026-12-02T13:22:53Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.4 s  nuevos=0  1000289 casos, 0 discrepancias
+2026-12-02T13:22:57Z  FIN     sucesiones  tamaño 9, 120 términos  4.1 s  nuevos=0  29 con fórmula, 10 sin fórmula pendientes
+2026-12-02T13:23:05Z  FIN     mineria  tamaño 8, verificar 3000  3.9 s  nuevos=0  1660 demostradas, 1100 conjeturas, 1 descartadas
+2026-12-02T13:23:07Z  FIN     fracciones  coeficientes ≤ 5  1.8 s  nuevos=0  95474 fracciones evaluadas, 37 identidades (37 conjeturas)
+2026-12-02T13:33:07Z  FIN     matrices  2x2x3, semilla 10955018223965346136, 600 s  600.0 s  nuevos=0  11 productos (47046402 flips; registrado 11, mejor conocido 11)
+2026-12-02T13:33:08Z  FIN     redes  n = 9, ancho 2000  0.4 s  nuevos=0  25 comparadores, profundidad 9 (registrado 25, óptimo 25)
+2026-12-02T13:43:08Z  FIN     evolutiva  tribonacci, semilla 10509912623814111916, 600 s  600.3 s  nuevos=0  sin fórmula (mejor 9/24 puntos)
+2026-12-02T13:43:11Z  FIN     fracciones  coeficientes ≤ 6  2.9 s  nuevos=0  191118 fracciones evaluadas, 41 identidades (41 conjeturas)
+2026-12-02T13:53:11Z  FIN     matrices  2x3x3, semilla 15508943433263766983, 600 s  600.0 s  nuevos=0  15 productos (490191 flips; registrado 15, mejor conocido 15)
+2026-12-02T13:53:12Z  FIN     redes  n = 10, ancho 2000  0.6 s  nuevos=0  31 comparadores, profundidad 12 (registrado 30, óptimo 29)
+2026-12-02T14:03:12Z  FIN     evolutiva  perrin, semilla 16586095750177672531, 600 s  600.2 s  nuevos=0  sin fórmula (mejor 9/24 puntos)
+2026-12-02T14:03:16Z  FIN     fracciones  coeficientes ≤ 7  3.9 s  nuevos=0  371972 fracciones evaluadas, 43 identidades (43 conjeturas)
+2026-12-02T14:13:16Z  FIN     matrices  2x2x4, semilla 13283125945572363359, 600 s  600.0 s  nuevos=0  14 productos (24589120 flips; registrado 14, mejor conocido 14)
+2026-12-02T14:13:18Z  FIN     redes  n = 11, ancho 2000  2.0 s  nuevos=0  36 comparadores, profundidad 10 (registrado 35, óptimo 35)
+2026-12-02T14:23:19Z  FIN     evolutiva  bell, semilla 1508911692817955819, 600 s  600.8 s  nuevos=0  sin fórmula (mejor 8/24 puntos)
+2026-12-02T14:23:27Z  FIN     fracciones  coeficientes ≤ 8  8.6 s  nuevos=0  676816 fracciones evaluadas, 46 identidades (46 conjeturas)
+2026-12-02T14:33:27Z  FIN     matrices  3x3x3, semilla 14726694390266250439, 600 s  600.0 s  nuevos=0  23 productos (4741637 flips; registrado 23, mejor conocido 23)
+2026-12-02T14:33:31Z  FIN     redes  n = 12, ancho 2000  3.6 s  nuevos=0  39 comparadores, profundidad 10 (registrado 39, óptimo 39)
+2026-12-02T14:43:31Z  FIN     evolutiva  particiones, semilla 6993775467944686675, 600 s  600.2 s  nuevos=0  sin fórmula (mejor 10/24 puntos)
+2026-12-02T14:53:31Z  FIN     matrices  2x3x4, semilla 13053621494969149839, 600 s  600.0 s  nuevos=1  21 productos (8844650 flips; registrado 22, mejor conocido 20)
+2026-12-02T14:53:32Z  FIN     redes  n = 9, ancho 4000  0.8 s  nuevos=0  25 comparadores, profundidad 10 (registrado 25, óptimo 25)
+2026-12-02T15:03:32Z  FIN     evolutiva  phi, semilla 5661152270535177275, 600 s  600.3 s  nuevos=0  sin fórmula (mejor 16/24 puntos)
+2026-12-02T15:13:32Z  FIN     matrices  2x4x4, semilla 4388411397580192023, 600 s  600.0 s  nuevos=1  31 productos (4054690 flips; registrado —, mejor conocido 26)
+2026-12-02T15:13:41Z  FIN     redes  n = 10, ancho 4000  8.6 s  nuevos=0  30 comparadores, profundidad 10 (registrado 30, óptimo 29)
+2026-12-02T17:57:27Z  REANUDA  autonomo  horas=24 semilla=1796217772543695676 hilos=12 huella=1af98dd7949eae6f fin_unix=1796245047 ciclo=5
+2026-12-02T18:02:34Z  REANUDA  autonomo  horas=24 semilla=1796217772543695676 hilos=12 huella=bd855c4d9b42a937 fin_unix=1796245354 ciclo=5
+2026-12-02T18:12:39Z  FIN     matrices  2x4x4, semilla 4388411397580192023, 600 s  600.3 s  nuevos=0  31 productos (3464885 flips; registrado 31, mejor conocido 26)
+2026-12-02T18:13:50Z  FIN     redes  n = 10, ancho 4000  70.6 s  nuevos=0  30 comparadores, profundidad 10 (registrado 30, óptimo 29)
+2026-12-02T18:23:57Z  FIN     evolutiva  primos, semilla 4651607659624989635, 600 s  607.1 s  nuevos=0  sin fórmula (mejor 21/24 puntos)
+2026-12-02T18:35:12Z  FIN     matrices  3x3x4, semilla 15223985652031183455, 600 s  659.9 s  nuevos=1  32 productos (982532 flips; registrado 35, mejor conocido 29)
+2026-12-02T18:39:24Z  FIN     redes  n = 11, ancho 4000  211.8 s  nuevos=0  35 comparadores, profundidad 10 (registrado 35, óptimo 35)
+2026-12-02T18:49:53Z  FIN     evolutiva  sigma, semilla 17225249844765175275, 600 s  628.7 s  nuevos=0  sin fórmula (mejor 14/24 puntos)
+2026-12-02T18:59:53Z  FIN     matrices  3x4x4, semilla 11057471708683535735, 600 s  600.0 s  nuevos=0  48 productos (442192 flips; registrado —, mejor conocido 38)
+2026-12-02T18:59:58Z  FIN     redes  n = 12, ancho 4000  5.3 s  nuevos=0  39 comparadores, profundidad 10 (registrado 39, óptimo 39)
+2026-12-02T19:10:09Z  FIN     evolutiva  divisores, semilla 4532417734039539747, 600 s  611.0 s  nuevos=0  sin fórmula (mejor 19/24 puntos)
+2026-12-02T19:20:10Z  FIN     matrices  4x4x4, semilla 5831613106017587759, 600 s  600.4 s  nuevos=1  63 productos (796652 flips; registrado —, mejor conocido 49)
+2026-12-02T19:20:12Z  FIN     redes  n = 9, ancho 8000  1.7 s  nuevos=0  25 comparadores, profundidad 9 (registrado 25, óptimo 25)
+2026-12-02T19:30:13Z  FIN     evolutiva  collatz, semilla 3803788554512285915, 600 s  601.1 s  nuevos=0  sin fórmula (mejor 10/24 puntos)
+2026-12-02T19:40:13Z  FIN     matrices  2x2x3, semilla 1753554248879404151, 600 s  600.0 s  nuevos=0  11 productos (48737604 flips; registrado 11, mejor conocido 11)
+2026-12-02T19:40:16Z  FIN     redes  n = 10, ancho 8000  2.8 s  nuevos=0  30 comparadores, profundidad 10 (registrado 30, óptimo 29)

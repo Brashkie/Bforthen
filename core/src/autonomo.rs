@@ -255,7 +255,18 @@ impl Run {
     ) {
         progress(&format!("[ciclo {}] {name} ({params})…", self.state.cycle));
         let t = Instant::now();
-        let r = f(self);
+        // un pánico en una tarea (un fallo del motor) queda como ERROR en el registro y la
+        // sesión sigue con la siguiente; perderlo todo por una tarea sería peor
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self))).unwrap_or_else(
+            |p| {
+                let msg = p
+                    .downcast_ref::<&str>()
+                    .map(|s| s.to_string())
+                    .or_else(|| p.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "sin mensaje".into());
+                Err(format!("PÁNICO: {msg}"))
+            },
+        );
         let secs = t.elapsed().as_secs_f64();
         let st = self.stats.entry(name.to_string()).or_default();
         st.runs += 1;
@@ -483,6 +494,7 @@ impl Run {
             .remaining()
             .min(Duration::from_secs(self.cfg.task_secs));
         let params = format!("{n}x{m}x{p}, semilla {seed}, {} s", budget.as_secs());
+        let threads = self.cfg.threads;
         self.task("matrices", &params, progress, |_| {
             let known = tensor::best_known(n, m, p).unwrap_or(1);
             let prev = matrix_records().get(&(n, m, p)).copied();
@@ -497,6 +509,7 @@ impl Run {
                 u64::MAX / 64,
                 200_000,
                 Some(Instant::now() + budget),
+                threads,
             );
             let mut s = r.best;
             if !s.is_correct() {

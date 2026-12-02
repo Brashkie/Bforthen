@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Kernels de la búsqueda (Zig): el evaluador de `kernels/zig/gpeval.zig` frente al evaluador
+//! independiente de `core/src/eval.rs`, y el grafo de flips de `kernels/zig/flips.zig`.
+
+use bforthen::eval::{self, Env};
+use bforthen::expr::Arena;
+use bforthen::gp::{self, G, Point};
+use bforthen::parse::parse;
+use bforthen::rational::{Error, Q};
+use bforthen::tensor;
+
+/// Valores de referencia en n = 0…23 con el evaluador de Rust.
+fn reference(t: &[G]) -> Vec<Result<Q, Error>> {
+    let mut a = Arena::new();
+    let id = parse(&mut a, &gp::to_text(t)).expect("texto del árbol");
+    let v = a.var_index("n").unwrap();
+    (0..gp::NP)
+        .map(|n| {
+            let mut env = Env::new();
+            env.set(v, Q::int(n as i128));
+            eval::eval(&a, id, &mut env)
+        })
+        .collect()
+}
+
+#[test]
+fn evaluador_zig_coincide_con_eval() {
+    let (mut exact, mut total) = (0, 0);
+    for seed in 0..20u64 {
+        for t in gp::bench_corpus(2000, seed) {
+            for (n, (z, r)) in gp::values(&t).iter().zip(reference(&t)).enumerate() {
+                total += 1;
+                let ok = match (z, &r) {
+                    (Point::Val(q), Ok(w)) => {
+                        exact += 1;
+                        q == w
+                    }
+                    // desbordar significa «no se sabe»: en cualquiera de los dos lados es
+                    // compatible con todo (el de la búsqueda puede desbordar antes, porque no
+                    // reduce igual las fracciones intermedias; y si un operando desborda y otro
+                    // es indefinido, eval informa del primero). Lo que nunca puede pasar es un
+                    // valor distinto, o indefinido frente a un valor.
+                    (_, Err(Error::Overflow)) | (Point::Overflow, _) => true,
+                    (Point::Undef, Err(Error::Domain | Error::DivZero)) => true,
+                    _ => false,
+                };
+                assert!(ok, "{} en n = {n}: Zig {z:?}, eval {r:?}", gp::to_text(&t));
+            }
+        }
+    }
+    // la mayoría de los puntos se comparan con valor exacto
+    assert!(exact * 2 > total, "{exact} de {total}");
+}
+
+#[test]
+fn minimo_de_i128_entre_menos_uno() {
+    // regresión de la sesión autónoma 1: (−2 · 2^126) / (−1) = 2^127 no cabe en i128
+    use G::*;
+    let t = [
+        Div, Mul, Neg, Two, Pow, Two, Mul, Two, Sub, Pow, Two, Mul, Two, Three, One, Neg, One,
+    ];
+    assert!(gp::valid(&t));
+    assert!(gp::values(&t).iter().all(|p| *p == Point::Overflow));
+    // −2 · 2^126 = i128::MIN sí cabe
+    assert_eq!(gp::values(&t[1..15])[0], Point::Val(Q::int(i128::MIN)));
+}
+
+#[test]
+fn arbol_mal_formado_no_rompe_nada() {
+    // un árbol incompleto se rechaza como indefinido, sin leer fuera del array
+    assert!(
+        gp::values(&[G::Add, G::One])
+            .iter()
+            .all(|p| *p == Point::Undef)
+    );
+}
+
+#[test]
+fn flips_en_paralelo_alcanzan_el_optimo_2x2x2() {
+    let r = tensor::walk_until(2, 2, 2, 7, 11, 1_000_000, 200_000, None, 4);
+    assert_eq!(r.best.rank(), 7);
+    assert!(r.best.is_correct());
+}
+
+/// Modelo coeficiente a coeficiente (el mismo de `verify/spark/src/bforthen-factors.ads`).
+fn coefs(f: (u32, u32), len: u32) -> Vec<i32> {
+    (0..len)
+        .map(|i| i32::from(f.0 >> i & 1 == 1) - i32::from(f.1 >> i & 1 == 1))
+        .collect()
+}
+
+#[test]
+fn factores_zig_coinciden_con_el_modelo() {
+    // todas las parejas de factores de 4 coeficientes y λ = ±1
+    let all: Vec<(u32, u32)> = (0..81u32)
+        .map(|mut v| {
+            let (mut p, mut n) = (0, 0);
+            for i in 0..4 {
+                match v % 3 {
+                    1 => p |= 1 << i,
+                    2 => n |= 1 << i,
+                    _ => {}
+                }
+                v /= 3;
+            }
+            (p, n)
+        })
+        .collect();
+    for &x in &all {
+        for &y in &all {
+            for l in [1, -1] {
+                let (s, r) = bforthen::zk::factor_ops(x, y, l).unwrap();
+                let (cx, cy) = (coefs(x, 4), coefs(y, 4));
+                let neg: Vec<i32> = cy.iter().map(|c| -c).collect();
+                let want_s = if cx == cy {
+                    1
+                } else if cx == neg {
+                    -1
+                } else {
+                    0
+                };
+                assert_eq!(s, want_s, "{x:?} {y:?}");
+                let sum: Vec<i32> = cx.iter().zip(&cy).map(|(a, b)| a + l * b).collect();
+                if sum.iter().all(|c| (-1..=1).contains(c)) {
+                    let r = r.expect("debía caber");
+                    assert_eq!(r.0 & r.1, 0);
+                    assert_eq!(coefs(r, 4), sum);
+                } else {
+                    assert!(r.is_none());
+                }
+            }
+        }
+    }
+    // entrada no válida: un coeficiente +1 y −1 a la vez
+    assert!(bforthen::zk::factor_ops((1, 1), (0, 0), 1).is_none());
+}

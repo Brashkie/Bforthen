@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! `bforthen medir`: banco de medición de los kernels calientes de cada lenguaje, con entradas
+//! fijas (misma semilla) y una huella de los resultados. Sirve para comparar antes y después de
+//! cada optimización: si el tiempo baja y la huella no cambia, la mejora es real y no altera
+//! ningún resultado.
+//!
+//! Todo se mide en un hilo, para que el número no dependa de cuántos núcleos haya libres.
+
+use std::hint::black_box;
+use std::time::Instant;
+
+use crate::rng::Rng;
+
+/// Una medición: qué kernel, en qué lenguaje, cuánto tarda y huella de lo que calculó.
+pub struct Row {
+    pub kernel: &'static str,
+    pub lang: &'static str,
+    /// Nanosegundos por operación.
+    pub ns: f64,
+    pub unit: &'static str,
+    pub print: u64,
+}
+
+fn fnv(h: u64, x: u64) -> u64 {
+    (h ^ x).wrapping_mul(0x100_0000_01b3)
+}
+
+/// Mide `f` sobre `items` repitiendo hasta ~`ms` milisegundos (mínimo una pasada). Devuelve
+/// (ns por elemento, huella de la última pasada).
+fn time<T>(items: &[T], ms: u64, mut f: impl FnMut(&T) -> u64) -> (f64, u64) {
+    let t0 = Instant::now();
+    let (mut passes, mut print) = (0u64, 0);
+    while passes == 0 || t0.elapsed().as_millis() < ms as u128 {
+        print = items
+            .iter()
+            .fold(0xcbf2_9ce4_8422_2325, |h, x| fnv(h, f(x)));
+        passes += 1;
+    }
+    let ns = t0.elapsed().as_nanos() as f64 / (passes as f64 * items.len() as f64);
+    (ns, black_box(print))
+}
+
+/// Todas las mediciones. `scale` multiplica el tamaño de cada prueba (1 = unos segundos).
+pub fn run(scale: u64) -> Vec<Row> {
+    let scale = scale.max(1);
+    let ms = 400 * scale;
+    let mut rows = Vec::new();
+    let mut rng = Rng::new(0xB4_3D1D);
+
+    // MCD de 64 bits: ASM contra Stein portable (mismos pares)
+    let pairs: Vec<(u64, u64)> = (0..100_000)
+        .map(|_| (rng.next_u64(), rng.next_u64() >> rng.below(40)))
+        .collect();
+    let (ns, print) = time(&pairs, ms, |&(a, b)| crate::arch::gcd_u64(a, b));
+    rows.push(Row {
+        kernel: "MCD u64 (bf_gcd_u64)",
+        lang: "ASM",
+        ns,
+        unit: "llamada",
+        print,
+    });
+    let (ns, print) = time(&pairs, ms, |&(a, b)| {
+        black_box(crate::arch::gcd_u64_ref as fn(u64, u64) -> u64)(a, b)
+    });
+    rows.push(Row {
+        kernel: "MCD u64 (Stein, referencia)",
+        lang: "Rust",
+        ns,
+        unit: "llamada",
+        print,
+    });
+
+    // multiplicación módulo 2⁶¹ − 1
+    let p = crate::modp::P;
+    let mpairs: Vec<(u64, u64)> = (0..100_000)
+        .map(|_| (rng.next_u64() % p, rng.next_u64() % p))
+        .collect();
+    let (ns, print) = time(&mpairs, ms, |&(a, b)| crate::arch::mulmod61(a, b));
+    rows.push(Row {
+        kernel: "mulmod 2⁶¹−1 (mulmod61)",
+        lang: "ASM",
+        ns,
+        unit: "llamada",
+        print,
+    });
+    let (ns, print) = time(&mpairs, ms, |&(a, b)| {
+        black_box(crate::modp::mulmod_ref as fn(u64, u64) -> u64)(a, b)
+    });
+    rows.push(Row {
+        kernel: "mulmod 2⁶¹−1 (referencia)",
+        lang: "Rust",
+        ns,
+        unit: "llamada",
+        print,
+    });
+
+    // aptitud de la búsqueda evolutiva: árboles fijos contra Catalan (catalan_dp)
+    if let Some(seq) = crate::ck::find("catalan_dp") {
+        let terms = crate::ck::terms(seq.id, crate::gp::NP).unwrap_or_default();
+        let target: crate::gp::Target =
+            std::array::from_fn(|i| terms.get(i).and_then(|t| t.to_i128()));
+        let corpus = crate::gp::bench_corpus(2000, 0xB4_6E0);
+        let (print, secs) = crate::gp::bench_fitness(&corpus, &target, 5 * scale as usize);
+        rows.push(Row {
+            kernel: "aptitud evolutiva (zk_gp_values)",
+            lang: "Zig",
+            ns: secs * 1e9 / corpus.len() as f64,
+            unit: "fórmula",
+            print,
+        });
+    }
+
+    // racionales exactos de Rust (Q, i128): el evaluador de referencia sobre el mismo corpus
+    {
+        let corpus = crate::gp::bench_corpus(400, 0xB4_6E0);
+        let mut forms = Vec::new();
+        for t in &corpus {
+            let mut a = crate::expr::Arena::new();
+            if let (Ok(id), Some(v)) = (
+                crate::parse::parse(&mut a, &crate::gp::to_text(t)),
+                a.var_index("n"),
+            ) {
+                forms.push((a, id, v));
+            }
+        }
+        let (ns, print) = time(&forms, ms, |(a, id, v)| {
+            (0..crate::gp::NP as i128).fold(0u64, |h, n| {
+                let mut env = crate::eval::Env::new();
+                env.set(*v, crate::rational::Q::int(n));
+                let x = match crate::eval::eval(a, *id, &mut env) {
+                    Ok(q) => (q.num() as u64) ^ (q.den() as u64).rotate_left(32),
+                    Err(e) => e as u64,
+                };
+                fnv(h, x)
+            })
+        });
+        rows.push(Row {
+            kernel: "evaluador exacto Q (eval.rs)",
+            lang: "Rust",
+            ns,
+            unit: "fórmula",
+            print,
+        });
+    }
+
+    // fracciones continuas en f64 con aceleración (búsqueda masiva)
+    let cfs: Vec<([i64; 2], [i64; 3])> = (0..2000)
+        .map(|_| {
+            (
+                [rng.range(1, 6), rng.range(0, 6)],
+                [rng.range(-6, 6), rng.range(-6, 6), rng.range(1, 6)],
+            )
+        })
+        .collect();
+    let (ns, print) = time(&cfs, ms, |(a, b)| match crate::zk::cf_f64(a, b) {
+        crate::zk::Fast::Converged(v, _) => v.to_bits(),
+        _ => 0,
+    });
+    rows.push(Row {
+        kernel: "fracción continua f64 (zk_cf_f64)",
+        lang: "Zig",
+        ns,
+        unit: "fracción",
+        print,
+    });
+
+    // grafo de flips: 3×3×3, objetivo inalcanzable, flips fijos
+    let flips = 200_000 * scale;
+    let t0 = Instant::now();
+    let r = crate::tensor::walk(3, 3, 3, 1, 0xB4_F11, flips, 200_000);
+    let secs = t0.elapsed().as_secs_f64();
+    let print = r
+        .best
+        .terms
+        .iter()
+        .flatten()
+        .flatten()
+        .fold(fnv(0, r.restarts), |h, &c| fnv(h, c as u8 as u64));
+    rows.push(Row {
+        kernel: "grafo de flips 3×3×3 (zk_flip_walk)",
+        lang: "Zig",
+        ns: secs * 1e9 / r.flips.max(1) as f64,
+        unit: "flip",
+        print,
+    });
+    rows
+}
+
+/// Tabla legible: ns por operación, operaciones por segundo y huella.
+pub fn table(rows: &[Row]) -> String {
+    let mut s = format!(
+        "{:<38} {:<5} {:>10} {:>13} {:<9} huella\n",
+        "kernel", "leng.", "ns/op", "op/s", "op ="
+    );
+    for r in rows {
+        s.push_str(&format!(
+            "{:<38} {:<5} {:>10.1} {:>13.0} {:<9} {:016x}\n",
+            r.kernel,
+            r.lang,
+            r.ns,
+            1e9 / r.ns,
+            r.unit,
+            r.print
+        ));
+    }
+    s
+}

@@ -113,7 +113,14 @@ fn build_zig(
         .join("kernels")
         .join("zig")
         .join("zk.zig");
-    println!("cargo:rerun-if-changed={}", src.display());
+    // zk.zig importa los demás .zig de la carpeta: se vigilan todos
+    if let Some(dir) = src.parent().and_then(|d| std::fs::read_dir(d).ok()) {
+        for f in dir.flatten() {
+            if f.path().extension().is_some_and(|e| e == "zig") {
+                println!("cargo:rerun-if-changed={}", f.path().display());
+            }
+        }
+    }
     let lib = out.join(if msvc { "zk.lib" } else { "libzk.a" });
     let _ = std::fs::remove_file(&lib);
     let mut emit = std::ffi::OsString::from("-femit-bin=");
@@ -217,6 +224,8 @@ fn build_spark(manifest: &std::path::Path, out: &std::path::Path) {
         "bforthen.ads",
         "bforthen-arith.ads",
         "bforthen-arith.adb",
+        "bforthen-factors.ads",
+        "bforthen-factors.adb",
         "bforthen_spark.adb",
     ] {
         println!("cargo:rerun-if-changed={}", src.join(f).display());

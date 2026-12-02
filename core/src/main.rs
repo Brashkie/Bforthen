@@ -66,9 +66,7 @@ fn arg_u64(args: &[String], i: usize, default: u64) -> Result<u64, String> {
 }
 
 fn threads() -> usize {
-    std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4)
+    bforthen::sistema::hilos()
 }
 
 fn show_point(r: &Result<bforthen::fingerprint::Dual, Point>) -> String {
@@ -958,7 +956,7 @@ fn cmd_matrices(args: &[String]) -> Result<bool, String> {
         n * m * p
     );
     let t0 = std::time::Instant::now();
-    let r = tensor::walk(n, m, p, target, seed, max_flips, 200_000);
+    let r = tensor::walk_until(n, m, p, target, seed, max_flips, 200_000, None, threads());
     let mut best = r.best.clone();
     best.normalize();
     let s: &Scheme = &best;
@@ -1250,6 +1248,16 @@ fn cmd_autonomo(args: &[String]) -> Result<bool, String> {
         Run::new(cfg)
     };
     println!("Bforthen · fase 1.0 · ejecución autónoma");
+    let low = bforthen::sistema::prioridad_baja();
+    println!(
+        "{} hilos · prioridad {} (BF_HILOS=n limita los hilos; BF_PRIORIDAD=normal la deja normal)",
+        threads(),
+        if low {
+            "baja: cede la CPU a los demás programas"
+        } else {
+            "normal"
+        }
+    );
     println!(
         "{} · esta sesión: {:.2} h · trabajado: {:.2} h de {} h · ciclo {} · semilla {}",
         if resume { "reanudación" } else { "inicio" },
@@ -1265,7 +1273,27 @@ fn cmd_autonomo(args: &[String]) -> Result<bool, String> {
         run.state().seed
     );
     println!("registro: discoveries/autonomo.log · informe: discoveries/informe-autonomo.md\n");
-    run.run(|s| println!("{s}"))?;
+    let session = run.state().end_unix.saturating_sub(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs()),
+    );
+    let total = (run.state().hours * 3600.0) as u64;
+    let bar = bforthen::barra::Barra::new(session, run.state().done_secs, total);
+    let r = run.run(|s| {
+        // "[ciclo N] tarea (parámetros)…" abre una tarea; "    FIN …" o "    ERROR …" la cierra
+        if let Some(rest) = s.strip_prefix("[ciclo ") {
+            let name = rest
+                .split_once("] ")
+                .map(|(_, t)| t.split(" (").next().unwrap_or(t));
+            bar.task(name);
+        } else if s.starts_with("    ") {
+            bar.task(None);
+        }
+        bar.println(s);
+    });
+    bar.finish();
+    r?;
     let left = run.state().total_left();
     if left > 0 {
         println!(
@@ -1290,6 +1318,7 @@ fn main() -> ExitCode {
         Some("selftest-huellas") => cmd_selftest_huellas(rest),
         Some("selftest-spark") => cmd_selftest_spark(rest),
         Some("selftest-asm") => cmd_selftest_asm(rest),
+        Some("medir") => cmd_medir(rest),
         Some("zeilberger") => cmd_zeilberger(rest),
         Some("catalogo") => cmd_catalogo(),
         Some("selftest-zeilberger") => cmd_selftest_zeilberger(rest),
@@ -1458,5 +1487,14 @@ fn cmd_catalogo() -> Result<bool, String> {
         size as f64 / 1024.0,
         t.elapsed().as_secs_f64()
     );
+    Ok(true)
+}
+
+fn cmd_medir(args: &[String]) -> Result<bool, String> {
+    let scale = arg_u64(args, 0, 1)?;
+    println!("Bforthen · medición de kernels (1 hilo, entradas fijas)");
+    println!("Para comparar dos versiones: mismo comando en ambas; la huella debe coincidir.\n");
+    let rows = bforthen::medir::run(scale);
+    print!("{}", bforthen::medir::table(&rows));
     Ok(true)
 }

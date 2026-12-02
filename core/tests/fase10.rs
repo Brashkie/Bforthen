@@ -72,6 +72,7 @@ fn paseo_con_limite_de_tiempo() {
         u64::MAX / 64,
         200_000,
         Some(Instant::now() + Duration::from_secs(2)),
+        2,
     );
     assert!(t.elapsed() < Duration::from_secs(10), "{:?}", t.elapsed());
     assert!(r.best.is_correct());

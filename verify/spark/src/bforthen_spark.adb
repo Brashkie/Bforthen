@@ -8,10 +8,14 @@
 --    N a     →  −a mod p           R x    →  x mod p (x < 2^64) P b e  →  b^e mod p
 --    X a b   →  1 r | 0  (producto i64 con detección de desbordamiento)
 --    D a b   →  1 r | 0  (suma i64 con detección de desbordamiento)
+--    F xp xn yp yn l  →  s 1 rp rn | s 0  (factores del grafo de flips: s = Sign (X, Y) y
+--                        X + l·Y con Combine; máscaras de 32 bits, l = ±1)
 --
 --  Responde una línea por petición; ERR si la petición no es válida.
 with Ada.Text_IO;     use Ada.Text_IO;
 with Bforthen.Arith;  use Bforthen.Arith;
+with Bforthen.Factors;
+with Interfaces;
 
 procedure Bforthen_Spark with SPARK_Mode => Off is
 
@@ -86,6 +90,37 @@ procedure Bforthen_Spark with SPARK_Mode => Off is
       return U64 (V);
    end U;
 
+   --  F xp xn yp yn l: operaciones demostradas de Bforthen.Factors.
+   procedure Factor_Request is
+      use Bforthen.Factors;
+      function Mask (V : Wide) return Interfaces.Unsigned_32 is
+      begin
+         if V not in 0 .. 2**32 - 1 then
+            Bad := True;
+            return 0;
+         end if;
+         return Interfaces.Unsigned_32 (V);
+      end Mask;
+      XP : constant Wide := Next;
+      XN : constant Wide := Next;
+      YP : constant Wide := Next;
+      YN : constant Wide := Next;
+      L  : constant Wide := Next;
+      X  : constant Factor := (P => Mask (XP), N => Mask (XN));
+      Y  : constant Factor := (P => Mask (YP), N => Mask (YN));
+      Ok : Boolean;
+      R  : Factor;
+   begin
+      if Bad or else not Valid (X) or else not Valid (Y) or else L not in -1 | 1 then
+         Put_Line ("ERR");
+         return;
+      end if;
+      Combine (X, Y, Integer (L), Ok, R);
+      Put_Line
+        (Img (Wide (Sign (X, Y))) & " "
+         & (if Ok then "1 " & Img (Wide (R.P)) & " " & Img (Wide (R.N)) else "0"));
+   end Factor_Request;
+
    Op   : Character;
    X, Y : Wide;
    Ok   : Boolean;
@@ -103,6 +138,10 @@ begin
       end if;
       Op := Line (Pos);
       Pos := Pos + 1;
+      if Op = 'F' then
+         Factor_Request;
+         goto Continue;
+      end if;
       X := Next;
       Y := (if Op in 'N' | 'R' then 0 else Next);
       Out_Line := 0;

@@ -369,6 +369,7 @@ como **oráculo demostrado** para el kernel ASM.
 | `gnatprove -P verify/spark/bforthen_spark.gpr` (nivel 2) | **93/93 demostradas**: 56 de ejecución, 14 asertos, 7 contratos funcionales, 7 de terminación y 9 de inicialización. 0 justificadas, 0 `pragma Assume`, 0 avisos. ~5 min |
 | `Mulmod`: `Result = A·B mod p` para toda entrada | demostrado (26 comprobaciones) |
 | `selftest-spark 10000000` | **10 000 289 casos, 0 discrepancias**, en 45 s con 12 procesos. Unos 7·10⁶ son `mulmod` ASM, incluidos los 361 pares de valores límite; unos 4,3·10⁵ por cada una de `addmod`, `submod`, `negmod`, `reduce`, `powmod` y suma y producto `i64` |
+| `Bforthen.Factors` (2026-12-02) | **34 comprobaciones más demostradas** (127/127 en total, ~10 s); con la cancelación +1/−1 de `Combine` rota a propósito, `gnatprove` no lo demuestra. `selftest-spark 2000000`: 76 456 casos de factores contra el kernel Zig (1458 exhaustivos de 3 coeficientes), 0 discrepancias; con el mismo fallo metido en Zig, la comparación lo detecta |
 
 Hay una limitación: la corrección funcional de `Powmod` no está demostrada, solo su ausencia
 de errores. Se compara con `modp::pow` en la validación cruzada.

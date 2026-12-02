@@ -337,3 +337,13 @@ export fn zk_net_children(words: usize, state: [*]const u64, masks: [*]const u64
         pop[c] = total;
     }
 }
+
+// Búsqueda de algoritmos de multiplicación de matrices (grafo de flips): `zk_flip_walk`.
+comptime {
+    _ = @import("flips.zig");
+}
+
+// Evaluador vectorial de la búsqueda evolutiva: `zk_gp_values`.
+comptime {
+    _ = @import("gpeval.zig");
+}
