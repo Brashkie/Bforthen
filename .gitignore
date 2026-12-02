@@ -1,0 +1,20 @@
+# compilacion (Rust, Zig, GNAT/SPARK)
+core/target/
+verify/spark/obj/
+.zig-cache/
+zig-out/
+*.exe
+*.o
+*.obj
+*.ali
+*.a
+*.lib
+
+# estado local de la ejecucion autonoma (cambia en cada sesion)
+discoveries/autonomo.estado
+
+# editor y sistema
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

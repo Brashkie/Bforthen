@@ -1,0 +1,1462 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! CLI de Bforthen.
+//!
+//! ```text
+//! bforthen eval  "<expresión>" [var=valor ...]
+//! bforthen canon "<expresión>"
+//! bforthen huella "<expresión>"
+//! bforthen igual "<expresión A>" "<expresión B>"
+//! bforthen selftest [cantidad] [semilla]
+//! bforthen selftest-huellas [pares mulmod] [expresiones] [semilla]
+//! ```
+
+use std::process::ExitCode;
+
+use bforthen::canon::canon;
+use bforthen::eval::{Env, eval};
+use bforthen::expr::Arena;
+use bforthen::fingerprint::{Point, Space, fingerprint, trace_full};
+use bforthen::modp::P;
+use bforthen::parse::parse;
+use bforthen::rational::Q;
+use bforthen::{arch, cf, ck, enumerate, fit, mine, prove, selftest, selftest_enum, selftest_fp};
+
+const USO: &str = "uso:
+  bforthen verificar \"<L>\" \"<R>\"                 demuestra o comprueba L = R para n ≥ 0
+  bforthen minar <tamaño> [MB] [verificar] [sem] busca identidades nuevas y las verifica
+  bforthen ajustar [tamaño] [MB] [términos] [sem] fórmula cerrada de cada sucesión de la biblioteca C
+  bforthen comparar <sucesión> \"<fórmula>\" [t]   comprueba (o demuestra) una fórmula para una sucesión
+  bforthen sucesiones [términos]                 catálogo de algoritmos C y sus primeros términos
+  bforthen fracciones [k]                        fracciones continuas para constantes (coef. ≤ k)
+  bforthen fraccion \"<a(n)>\" \"<b(n)>\"            identifica una fracción continua concreta
+  bforthen matrices [n m p] [objetivo] [sem]     busca algoritmos de multiplicación de matrices (Strassen)
+  bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
+  bforthen evolucionar [nombres|todas] [s] [sem] búsqueda evolutiva de fórmulas grandes (fase 0.9)
+  bforthen autonomo <h total> [h sesión] [s] [sem] ejecución autónoma acumulable por sesiones (1.0)
+  bforthen autonomo reanudar [h sesión]          continúa la ejecución guardada
+  bforthen enumerar <tamaño> [memoria MB] [sem]  enumera todas las fórmulas hasta ese tamaño
+  bforthen eval  \"<expresión>\" [var=valor ...]   evalúa de forma exacta
+  bforthen canon \"<expresión>\"                   muestra la forma canónica
+  bforthen huella \"<expresión>\"                  huella en n = 0..23
+  bforthen igual \"<A>\" \"<B>\"                     ¿tienen A y B la misma huella?
+  bforthen selftest [cantidad] [semilla]         comprobación masiva (fase 0.1)
+  bforthen selftest-huellas [pares] [expr] [sem] comprobación masiva (fase 0.2)
+  bforthen selftest-spark [casos] [sem]          kernel ASM contra la referencia SPARK (fase 0.7)
+  bforthen selftest-asm [casos] [sem]            kernels de kernels/asm contra referencias Rust
+  bforthen zeilberger <sucesión|\"T(n)\"> \"<suma>\" demuestra una suma por Zeilberger (o: registro)
+  bforthen selftest-zeilberger [casos] [sem]     afirmaciones aleatorias: ninguna falsa demostrada
+  bforthen catalogo                              discoveries/catalogo.md: todos los hallazgos con fórmulas
+
+ejemplos:
+  bforthen eval  \"sum(k, 1, n, k^3)\" n=10
+  bforthen canon \"(n + 1)*2 - 2*n\"
+  bforthen igual \"sum(k, 1, n, k^3)\" \"(n*(n+1)/2)^2\"";
+
+/// Semilla fija de la CLI: las huellas de `huella` e `igual` son reproducibles.
+const CLI_SEED: u64 = 0xB4F0;
+
+fn arg_u64(args: &[String], i: usize, default: u64) -> Result<u64, String> {
+    match args.get(i) {
+        None => Ok(default),
+        Some(s) => s
+            .replace('_', "")
+            .parse()
+            .map_err(|_| format!("número no válido: {s}")),
+    }
+}
+
+fn threads() -> usize {
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+}
+
+fn show_point(r: &Result<bforthen::fingerprint::Dual, Point>) -> String {
+    match r {
+        Ok(d) => match d.exact {
+            Some(q) => q.to_string(),
+            None => format!("≡ {} (mod p)", d.r),
+        },
+        Err(Point::Undef) => "indefinido".into(),
+        Err(Point::Unknown) => "desconocido".into(),
+        Err(Point::Val(_)) => unreachable!(),
+    }
+}
+
+fn cmd_huella(args: &[String]) -> Result<(), String> {
+    let src = args.first().ok_or(USO)?;
+    let mut a = Arena::new();
+    let n = a.var_index("n").ok_or("demasiadas variables")?;
+    let e = parse(&mut a, src)?;
+    let sp = Space::new(n, CLI_SEED);
+    let fp = fingerprint(&a, e, &sp);
+    println!("expresión : {}", a.show(e));
+    println!(
+        "huella    : {:016x}   (puntos desconocidos: {})",
+        fp.hash, fp.unknown
+    );
+    for (nv, r) in sp.points.iter().zip(trace_full(&a, e, &sp)) {
+        println!("  n = {nv:>3}   {}", show_point(&r));
+    }
+    Ok(())
+}
+
+fn cmd_igual(args: &[String]) -> Result<bool, String> {
+    let (sa, sb) = (args.first().ok_or(USO)?, args.get(1).ok_or(USO)?);
+    let mut a = Arena::new();
+    let n = a.var_index("n").ok_or("demasiadas variables")?;
+    let (ea, eb) = (parse(&mut a, sa)?, parse(&mut a, sb)?);
+    let sp = Space::new(n, CLI_SEED);
+    let (ta, tb) = (trace_full(&a, ea, &sp), trace_full(&a, eb, &sp));
+    let (fa, fb) = (fingerprint(&a, ea, &sp), fingerprint(&a, eb, &sp));
+    println!("A: {}   huella {:016x}", a.show(ea), fa.hash);
+    println!("B: {}   huella {:016x}", a.show(eb), fb.hash);
+    let as_point =
+        |r: &Result<bforthen::fingerprint::Dual, Point>| r.map_or_else(|e| e, |d| Point::Val(d.r));
+    for (k, nv) in sp.points.iter().enumerate() {
+        if as_point(&ta[k]) != as_point(&tb[k]) {
+            println!(
+                "DISTINTAS: en n = {nv}, A = {} y B = {}",
+                show_point(&ta[k]),
+                show_point(&tb[k])
+            );
+            return Ok(false);
+        }
+    }
+    let unknown = fa.unknown.max(fb.unknown);
+    println!(
+        "MISMA HUELLA: coinciden en los {} puntos n = {}..{}{}",
+        sp.points.len(),
+        sp.points[0],
+        sp.points[sp.points.len() - 1],
+        if unknown > 0 {
+            format!(" ({unknown} desconocidos)")
+        } else {
+            String::new()
+        }
+    );
+    println!("(es evidencia, no demostración: la verificación exacta llega en la fase 0.4)");
+    Ok(true)
+}
+
+fn cmd_selftest_huellas(args: &[String]) -> Result<bool, String> {
+    let pairs = arg_u64(args, 0, 100_000_000)?;
+    let exprs = arg_u64(args, 1, 1_000_000)?;
+    let seed = arg_u64(args, 2, 0xB4_0202)?;
+    let th = threads();
+    println!("Bforthen · fase 0.2 · comprobación masiva");
+    println!(
+        "kernel: {}   p = 2^61 - 1 = {P}   hilos: {th}\n",
+        arch::KERNEL
+    );
+
+    let m = selftest_fp::run_mulmod(pairs, seed, th);
+    println!("1. KERNEL mulmod (ASM frente a referencia u128)");
+    println!("   pares de casos límite      {:>14}", m.edge_pairs);
+    println!("   pares aleatorios           {:>14}", m.random_pairs);
+    println!("   discrepancias              {:>14}", m.mismatches);
+    println!(
+        "   tiempo                     {:>12.2} s\n",
+        m.elapsed.as_secs_f64()
+    );
+    for ex in &m.examples {
+        println!("   · {ex}");
+    }
+
+    let f = selftest_fp::run_fingerprints(exprs, seed, th);
+    let pct = |x: u64| 100.0 * x as f64 / f.points.max(1) as f64;
+    println!("2. HUELLAS frente a evaluación exacta");
+    println!("   expresiones                {:>14}", f.exprs);
+    println!("   puntos comparados          {:>14}", f.points);
+    println!(
+        "     valor exacto = residuo   {:>14}  ({:.2} %)",
+        f.exact_value,
+        pct(f.exact_value)
+    );
+    println!(
+        "     error exacto = indefinido{:>14}  ({:.2} %)",
+        f.exact_undef,
+        pct(f.exact_undef)
+    );
+    println!(
+        "     la huella llega donde el exacto se desborda {:>8}  ({:.2} %)",
+        f.beyond_exact,
+        pct(f.beyond_exact)
+    );
+    println!(
+        "     desconocido              {:>14}  ({:.4} %)",
+        f.unknown,
+        pct(f.unknown)
+    );
+    println!("3. HUELLA invariante por forma canónica");
+    println!("   expresiones comprobadas    {:>14}", f.canon_checked);
+    println!(
+        "   tiempo total {:.2} s   ·   {:.0} huellas/s ({} puntos cada una)\n",
+        f.elapsed.as_secs_f64(),
+        f.fp_per_sec,
+        24
+    );
+    println!(
+        "FALLOS  kernel: {}   huella≠exacto: {}   huella≠canónica: {}",
+        m.mismatches, f.value_fail, f.canon_fail
+    );
+    for ex in &f.examples {
+        println!("  · {ex}");
+    }
+    let ok = m.mismatches == 0 && f.failures() == 0;
+    println!(
+        "\n{}",
+        if ok {
+            "RESULTADO: SUPERADO (0 discrepancias)"
+        } else {
+            "RESULTADO: FALLIDO"
+        }
+    );
+    Ok(ok)
+}
+
+fn parse_value(s: &str) -> Result<Q, String> {
+    let bad = || format!("valor no válido: {s}");
+    match s.split_once('/') {
+        Some((n, d)) => Q::new(
+            n.trim().parse().map_err(|_| bad())?,
+            d.trim().parse().map_err(|_| bad())?,
+        )
+        .map_err(|e| e.to_string()),
+        None => Ok(Q::int(s.trim().parse().map_err(|_| bad())?)),
+    }
+}
+
+fn cmd_eval(args: &[String]) -> Result<(), String> {
+    let src = args.first().ok_or(USO)?;
+    let mut a = Arena::new();
+    let e = parse(&mut a, src)?;
+    let mut env = Env::new();
+    for kv in &args[1..] {
+        let (k, v) = kv
+            .split_once('=')
+            .ok_or_else(|| format!("se esperaba var=valor: {kv}"))?;
+        let idx = a.var_index(k.trim()).ok_or("demasiadas variables")?;
+        env.set(idx, parse_value(v)?);
+    }
+    match eval(&a, e, &mut env) {
+        Ok(q) => println!("{q}"),
+        Err(err) => println!("error: {err}"),
+    }
+    Ok(())
+}
+
+fn cmd_canon(args: &[String]) -> Result<(), String> {
+    let src = args.first().ok_or(USO)?;
+    let mut a = Arena::new();
+    let e = parse(&mut a, src)?;
+    let c = canon(&mut a, e);
+    println!("entrada : {}   ({} nodos)", a.show(e), a.size(e));
+    println!("canónica: {}   ({} nodos)", a.show(c), a.size(c));
+    Ok(())
+}
+
+fn cmd_selftest(args: &[String]) -> Result<bool, String> {
+    let count: u64 = args
+        .first()
+        .map(|s| s.replace('_', "").parse())
+        .transpose()
+        .map_err(|_| "cantidad no válida")?
+        .unwrap_or(1_000_000);
+    let seed: u64 = args
+        .get(1)
+        .map(|s| s.parse())
+        .transpose()
+        .map_err(|_| "semilla no válida")?
+        .unwrap_or(0xB4_0127);
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
+    println!("Bforthen · fase 0.1 · comprobación masiva");
+    println!("expresiones: {count}   semilla: {seed}   hilos: {threads}\n");
+    let r = selftest::run(count, seed, threads);
+    let secs = r.elapsed.as_secs_f64();
+    let pct = |x: u64| 100.0 * x as f64 / r.evals.max(1) as f64;
+    println!("expresiones generadas        {:>12}", r.exprs);
+    println!("evaluaciones comparadas      {:>12}", r.evals);
+    println!(
+        "  mismo valor exacto         {:>12}  ({:.2} %)",
+        r.same_value,
+        pct(r.same_value)
+    );
+    println!(
+        "  mismo error matemático     {:>12}  ({:.2} %)",
+        r.same_error,
+        pct(r.same_error)
+    );
+    println!(
+        "  desbordamiento (no compar.){:>12}  ({:.2} %)",
+        r.overflow_skip,
+        pct(r.overflow_skip)
+    );
+    println!(
+        "  canon evita desbordamiento {:>12}  ({:.2} %)",
+        r.canon_rescued,
+        pct(r.canon_rescued)
+    );
+    println!(
+        "fuera de rango i64 (sin comprobar canonicidad) {:>6}  ({:.4} % de las expresiones)",
+        r.out_of_range,
+        100.0 * r.out_of_range as f64 / r.exprs.max(1) as f64
+    );
+    println!(
+        "tamaño medio  entrada → canónica   {:.2} → {:.2} nodos",
+        r.nodes_in as f64 / r.exprs.max(1) as f64,
+        r.nodes_out as f64 / r.exprs.max(1) as f64
+    );
+    println!(
+        "tiempo  {secs:.2} s   ·   {:.0} expresiones/s\n",
+        r.exprs as f64 / secs
+    );
+    println!(
+        "FALLOS  valor: {}   idempotencia: {}   canonicidad: {}",
+        r.value_fail, r.idempotence_fail, r.variant_fail
+    );
+    for ex in &r.examples {
+        println!("  · {ex}");
+    }
+    let ok = r.failures() == 0;
+    println!(
+        "\n{}",
+        if ok {
+            "RESULTADO: SUPERADO (0 discrepancias)"
+        } else {
+            "RESULTADO: FALLIDO"
+        }
+    );
+    Ok(ok)
+}
+
+fn cmd_enumerar(args: &[String]) -> Result<bool, String> {
+    let max = arg_u64(args, 0, 7)?.clamp(1, 20) as u8;
+    let mem_mb = arg_u64(args, 1, 1200)?;
+    let seed = arg_u64(args, 2, 0xB4_0303)?;
+    let th = threads();
+    println!("Bforthen · fase 0.3 · enumeración ascendente con equivalencia observacional");
+    println!("tamaño máximo: {max}   memoria máx.: {mem_mb} MB   hilos: {th}");
+    println!("hojas: n 1 2 3 · unarias: -x x! fib Σ₀ Σ₁ · binarias: + - * / ^ C\n");
+    println!(
+        "{:>4} {:>15} {:>13} {:>12} {:>15} {:>13} {:>13} {:>9} {:>12}",
+        "tam",
+        "candidatas",
+        "desconocidas",
+        "indefinidas",
+        "ya existían",
+        "repetidas",
+        "clases nuevas",
+        "tiempo",
+        "cand./s"
+    );
+    let t0 = std::time::Instant::now();
+    let rep = enumerate::run(max, th, (mem_mb as usize) << 20, seed, |s| {
+        println!(
+            "{:>4} {:>15} {:>13} {:>12} {:>15} {:>13} {:>13} {:>8.2}s {:>12.0}",
+            s.size,
+            s.candidates,
+            s.unknown,
+            s.all_undef,
+            s.dup_old,
+            s.dup_same,
+            s.new_classes,
+            s.elapsed.as_secs_f64(),
+            s.candidates as f64 / s.elapsed.as_secs_f64().max(1e-9)
+        );
+    });
+    let total_secs = t0.elapsed().as_secs_f64();
+    let cand: u64 = rep.sizes.iter().map(|s| s.candidates).sum();
+    let done = rep.classes.by_size.len() - 1;
+    println!(
+        "\ntotal: {cand} candidatas en {total_secs:.2} s ({:.0}/s) · {} clases distintas · memoria ~{} MB",
+        cand as f64 / total_secs,
+        rep.classes.len(),
+        rep.memory_bytes >> 20
+    );
+    match &rep.stopped {
+        Some(why) => println!("DETENIDO por memoria en {why}. Tamaños completos: 1..{done}"),
+        None => println!("Tamaños completos: 1..{done}"),
+    }
+
+    println!("\nEjemplos de igualdades encontradas (candidata ≡ clase más pequeña ya existente):");
+    let mut shown = 0;
+    for &(g, old) in rep.samples.iter().rev() {
+        let (cand_s, old_s) = (
+            enumerate::show_gen(&rep.classes, g),
+            enumerate::show_class(&rep.classes, old),
+        );
+        if shown < 8 && cand_s.len() > old_s.len() + 4 {
+            println!("  {cand_s}  ≡  {old_s}");
+            shown += 1;
+        }
+    }
+
+    if let Some(last) = rep.classes.by_size.get(done) {
+        println!("\nAlgunas clases de tamaño {done}:");
+        let step = (last.len() / 6).max(1);
+        for id in last.clone().step_by(step).take(6) {
+            println!("  {}", enumerate::show_class(&rep.classes, id));
+        }
+    }
+
+    let v = selftest_enum::validate(&rep, 20_000, seed);
+    println!("\nVALIDACIÓN CRUZADA con el evaluador independiente de la fase 0.2:");
+    println!(
+        "  clases {}   puntos {}   referencia desconocida {}   discrepancias {}",
+        v.classes, v.points, v.unknown_ref, v.mismatches
+    );
+    for ex in &v.examples {
+        println!("  · {ex}");
+    }
+    let ok = v.mismatches == 0;
+    println!(
+        "\n{}",
+        if ok {
+            "RESULTADO: SUPERADO (0 discrepancias)"
+        } else {
+            "RESULTADO: FALLIDO"
+        }
+    );
+    Ok(ok)
+}
+
+fn cmd_verificar(args: &[String]) -> Result<bool, String> {
+    let (l, r) = (args.first().ok_or(USO)?, args.get(1).ok_or(USO)?);
+    let mut a = Arena::new();
+    let n = a.var_index("n").ok_or("variables")?;
+    let (el, er) = (parse(&mut a, l)?, parse(&mut a, r)?);
+    println!("L = {}", a.show(el));
+    println!("R = {}", a.show(er));
+    let ord = |e| match prove::order(&a, e, n) {
+        Some(o) => format!("C-finita, orden ≤ {} desde n = {}", o.r, o.start),
+        None => "no C-finita según las reglas (no demostrable por este método)".into(),
+    };
+    println!("  L: {}", ord(el));
+    println!("  R: {}", ord(er));
+    let v = prove::verify(&a, el, er, n);
+    println!("{v}");
+    Ok(!matches!(v, prove::Verdict::Refuted { .. }))
+}
+
+/// Busca la carpeta `discoveries/` en el directorio actual o en sus padres.
+fn discoveries_dir() -> Option<std::path::PathBuf> {
+    let mut d = std::env::current_dir().ok()?;
+    loop {
+        let c = d.join("discoveries");
+        if c.is_dir() {
+            return Some(c);
+        }
+        if !d.pop() {
+            return None;
+        }
+    }
+}
+
+fn cmd_minar(args: &[String]) -> Result<bool, String> {
+    let max = arg_u64(args, 0, 8)?.clamp(2, 12) as u8;
+    let mem_mb = arg_u64(args, 1, 1200)?;
+    let max_verify = arg_u64(args, 2, 3000)? as usize;
+    let seed = arg_u64(args, 3, 0xB4_0404)?;
+    let th = threads();
+    println!("Bforthen · fase 0.4 · minería de identidades");
+    println!(
+        "tamaño máximo: {max}   memoria máx.: {mem_mb} MB   verificar hasta: {max_verify}   hilos: {th}\n"
+    );
+    let t0 = std::time::Instant::now();
+    let r = mine::mine(max, th, (mem_mb as usize) << 20, seed, max_verify, |s| {
+        println!(
+            "  enumerado tamaño {:>2}: {:>11} candidatas, {:>9} clases nuevas",
+            s.size, s.candidates, s.new_classes
+        );
+    });
+    let f = &r.funnel;
+    println!("\nEMBUDO DE FILTROS");
+    println!("  igualdades registradas                 {:>10}", f.pairs);
+    println!("  − débiles (pocos puntos o constantes)  {:>10}", f.weak);
+    println!(
+        "  − álgebra escolar (+ − × ÷ ^)          {:>10}",
+        f.algebraic
+    );
+    println!(
+        "  − plegado de constantes                {:>10}",
+        f.const_fold
+    );
+    println!("  − casos de una ley genérica            {:>10}", f.generic);
+    println!(
+        "  = supervivientes                       {:>10}",
+        f.survivors
+    );
+    println!(
+        "  → una por función (la más pequeña)     {:>10}",
+        f.distinct
+    );
+    println!(
+        "  → verificadas (las más pequeñas)       {:>10}",
+        f.verified
+    );
+    let count = |tag: &str| {
+        r.identities
+            .iter()
+            .filter(|i| i.verdict.tag() == tag)
+            .count()
+    };
+    println!(
+        "\nVERIFICACIÓN EXACTA: {} DEMOSTRADAS · {} CONJETURAS · {} INDECIDIDAS · {} DESCARTADAS",
+        count("DEMOSTRADO"),
+        count("CONJETURA"),
+        count("INDECIDIDO"),
+        count("DESCARTADO")
+    );
+    println!(
+        "tiempos: filtros {:.2} s · verificación {:.2} s · total {:.2} s",
+        r.filter_time.as_secs_f64(),
+        r.verify_time.as_secs_f64(),
+        t0.elapsed().as_secs_f64()
+    );
+    for tag in ["DEMOSTRADO", "CONJETURA", "DESCARTADO"] {
+        let list: Vec<_> = r
+            .identities
+            .iter()
+            .filter(|i| i.verdict.tag() == tag)
+            .collect();
+        if list.is_empty() {
+            continue;
+        }
+        println!(
+            "\n{tag} (las {} más pequeñas de {}):",
+            list.len().min(25),
+            list.len()
+        );
+        for i in list.iter().take(25) {
+            println!("  {}  =  {}", i.lhs, i.rhs);
+        }
+    }
+
+    println!("\nIDENTIDADES DE CONTROL");
+    for c in &r.controls {
+        println!("  {}", c.name);
+        println!("    verificación: {}", c.verdict);
+        match &c.rediscovered {
+            Some(s) => println!("    redescubierta por la minería como:  {s}"),
+            None => println!("    no redescubierta (fuera de la gramática o del tamaño {max})"),
+        }
+    }
+
+    if let Some(dir) = discoveries_dir() {
+        let path = dir.join("identidades.log");
+        let existing = std::fs::read_to_string(&path).unwrap_or_default();
+        let date = mine::utc_now();
+        let mut added = 0;
+        let mut text = String::new();
+        for i in r
+            .identities
+            .iter()
+            .filter(|i| i.verdict.tag() != "DESCARTADO")
+        {
+            let key = format!("identidad  {} = {}  ", i.lhs, i.rhs);
+            if !existing.contains(&key) {
+                text.push_str(&mine::log_line(&date, i));
+                text.push('\n');
+                added += 1;
+            }
+        }
+        use std::io::Write as _;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+        file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        println!("\n{added} identidades nuevas añadidas a {}", path.display());
+    }
+    let refuted = count("DESCARTADO");
+    println!(
+        "\n{}",
+        if refuted == 0 {
+            "RESULTADO: todas las supervivientes resistieron la verificación exacta"
+        } else {
+            "ATENCIÓN: algunas igualdades de la huella no resistieron la verificación exacta"
+        }
+    );
+    Ok(true)
+}
+
+fn cmd_sucesiones(args: &[String]) -> Result<bool, String> {
+    let show = arg_u64(args, 0, 12)? as usize;
+    let cat = ck::catalog();
+    println!(
+        "Bforthen · fase 0.5 · biblioteca C de algoritmos clásicos ({} sucesiones)\n",
+        cat.len()
+    );
+    for s in &cat {
+        let t = ck::terms(s.id, show)?;
+        let shown: Vec<String> = t.iter().map(|x| x.to_string()).collect();
+        let ord = match s.order {
+            Some((r, st)) => format!("recurrencia orden {r} (n ≥ {st})"),
+            None => "—".into(),
+        };
+        println!("{:<19} {:<12} {:<30} {}", s.name, s.family, ord, s.desc);
+        println!("{:<19} {}", "", shown.join(", "));
+    }
+    Ok(true)
+}
+
+fn cmd_comparar(args: &[String]) -> Result<bool, String> {
+    let (name, formula) = (args.first().ok_or(USO)?, args.get(1).ok_or(USO)?);
+    let count = arg_u64(args, 2, fit::DEFAULT_TERMS as u64)? as usize;
+    let seq = ck::find(name)
+        .ok_or_else(|| format!("no hay ninguna sucesión «{name}» (ver `bforthen sucesiones`)"))?;
+    let terms = ck::terms(seq.id, count)?;
+    println!("{}: {}", seq.name, seq.desc);
+    println!(
+        "a(n) = {formula}   ({} términos del algoritmo C)",
+        terms.len()
+    );
+    let v = fit::verify_formula(&seq, &terms, formula)?;
+    match &v {
+        prove::Verdict::Proved { .. } => {
+            println!("{v}\n  (usando la recurrencia declarada por el algoritmo C)")
+        }
+        prove::Verdict::Refuted { n, lhs, rhs } => {
+            println!("DESCARTADO: en n = {n} el algoritmo da {lhs} y la fórmula {rhs}")
+        }
+        _ => println!("{v}"),
+    }
+    Ok(!matches!(v, prove::Verdict::Refuted { .. }))
+}
+
+fn cmd_ajustar(args: &[String]) -> Result<bool, String> {
+    let max = arg_u64(args, 0, 9)?.clamp(2, 12) as u8;
+    let mem_mb = arg_u64(args, 1, 1200)?;
+    let count = arg_u64(args, 2, fit::DEFAULT_TERMS as u64)? as usize;
+    let seed = arg_u64(args, 3, 0xB4_0505)?;
+    let th = threads();
+    println!("Bforthen · fase 0.5 · fórmulas cerradas para sucesiones de algoritmos");
+    let targets = fit::load_targets(count)?;
+    println!(
+        "{} sucesiones (biblioteca C) · {count} términos cada una · tamaño máximo {max} · {th} hilos\n",
+        targets.len()
+    );
+    let r = fit::fit_all(targets, max, th, (mem_mb as usize) << 20, seed, |s| {
+        println!(
+            "  enumerado tamaño {:>2}: {:>11} candidatas, {:>9} clases nuevas",
+            s.size, s.candidates, s.new_classes
+        );
+    });
+    if let Some(why) = &r.stopped {
+        println!("  (enumeración detenida: {why})");
+    }
+    println!(
+        "\n{} clases · enumeración {:.1} s · búsqueda {:.2} s · verificación {:.2} s\n",
+        r.classes,
+        r.enum_time.as_secs_f64(),
+        r.match_time.as_secs_f64(),
+        r.verify_time.as_secs_f64()
+    );
+    let mut fam = String::new();
+    for f in &r.fits {
+        let s = &f.target.seq;
+        if s.family != fam {
+            fam = s.family.clone();
+            println!("[{fam}]");
+        }
+        match &f.outcome {
+            fit::Outcome::Found {
+                formula,
+                size,
+                verdict,
+            } => {
+                let ev = match verdict {
+                    prove::Verdict::Proved { order, checked, .. } => {
+                        format!("orden ≤ {order}, {checked} términos")
+                    }
+                    prove::Verdict::Conjecture { checked, .. } => {
+                        format!("{checked} términos exactos")
+                    }
+                    prove::Verdict::Refuted { n, .. } => format!("falla en n = {n}"),
+                    prove::Verdict::Undecided { checked } => format!("{checked} términos"),
+                };
+                println!(
+                    "  {:<19} {:<10} a(n) = {formula}   (tamaño {size}; {ev})",
+                    s.name,
+                    verdict.tag()
+                );
+            }
+            fit::Outcome::NotFound => {
+                println!(
+                    "  {:<19} {:<10} ninguna fórmula de tamaño ≤ {max}",
+                    s.name, "SIN-FORMULA"
+                )
+            }
+            fit::Outcome::TooFewTerms => {
+                println!("  {:<19} {:<10} menos de 24 términos", s.name, "—")
+            }
+        }
+    }
+    let count_tag = |tag: &str| {
+        r.fits
+            .iter()
+            .filter(|f| matches!(&f.outcome, fit::Outcome::Found { verdict, .. } if verdict.tag() == tag))
+            .count()
+    };
+    let none = r
+        .fits
+        .iter()
+        .filter(|f| !matches!(f.outcome, fit::Outcome::Found { .. }))
+        .count();
+    println!(
+        "\nRESUMEN: {} DEMOSTRADAS · {} CONJETURAS · {} DESCARTADAS · {} INDECIDIDAS · {} sin fórmula de tamaño ≤ {max}",
+        count_tag("DEMOSTRADO"),
+        count_tag("CONJETURA"),
+        count_tag("DESCARTADO"),
+        count_tag("INDECIDIDO"),
+        none
+    );
+
+    if let Some(dir) = discoveries_dir() {
+        let path = dir.join("sucesiones.log");
+        let existing = std::fs::read_to_string(&path).unwrap_or_default();
+        let date = mine::utc_now();
+        let mut text = String::new();
+        let mut added = 0;
+        for f in &r.fits {
+            let Some(line) = fit::log_line(&date, f) else {
+                continue;
+            };
+            // clave sin fecha: sucesión + fórmula + estado
+            let key = &line[date.len()..];
+            let key = key.split("  [").next().unwrap_or(key);
+            if !existing.contains(key) {
+                text.push_str(&line);
+                text.push('\n');
+                added += 1;
+            }
+        }
+        use std::io::Write as _;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+        file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        println!("{added} resultados nuevos añadidos a {}", path.display());
+    }
+    Ok(count_tag("DESCARTADO") == 0)
+}
+
+fn show_cf_finding(f: &cf::Finding) {
+    let z = f.zig.as_ref();
+    println!(
+        "  {:<10} a(n) = {:<26} b(n) = {:<18} →  x = {}",
+        f.tag(),
+        cf::show_poly(&f.cf.a),
+        cf::show_poly(&f.cf.b),
+        f.identity()
+    );
+    println!(
+        "             {:.1} cifras  (Zig f128 {:.1} · Fortran real(16) {})  x ≈ {}{}",
+        f.digits(),
+        z.map_or(0.0, |c| c.digits),
+        f.fortran.map_or("—".to_string(), |d| format!("{d:.1}")),
+        z.map_or("?", |c| c.value.as_str()),
+        f.known
+            .map_or(String::new(), |k| format!("   [conocida: {k}]"))
+    );
+}
+
+fn cmd_fracciones(args: &[String]) -> Result<bool, String> {
+    let k = arg_u64(args, 0, 5)?.clamp(1, 8) as i64;
+    let th = threads();
+    println!("Bforthen · fase 0.6 · fracciones continuas polinómicas para constantes");
+    println!(
+        "constantes: e, π, ζ(2), ζ(3), ln 2 · transformaciones (p + q·c)/(r + s·c) con |p|,|q|,|r|,|s| ≤ {} · {th} hilos",
+        cf::MOBIUS_BOUND
+    );
+    if cf::fortran_path().is_none() {
+        println!("AVISO: verificador Fortran no disponible; solo se confirmará con Zig f128");
+    }
+    let r = cf::search(k, th);
+    println!("tabla de transformaciones: {} valores\n", r.table);
+    for s in &r.families {
+        println!("familia {}: {}", s.name, s.desc);
+        println!(
+            "  {} fracciones · {} convergen · {} lentas · {} divergen · {} identificadas",
+            s.members, s.converged, s.slow, s.diverged, s.hits
+        );
+    }
+    println!(
+        "\nbúsqueda {:.2} s · confirmación (Zig f128 + Fortran real(16)) {:.2} s",
+        r.search_time.as_secs_f64(),
+        r.confirm_time.as_secs_f64()
+    );
+    println!(
+        "\n{} identidades primarias (sin contar las colas desplazadas):",
+        r.findings.len()
+    );
+    let mut last = -1;
+    for f in &r.findings {
+        if f.constant.id != last {
+            last = f.constant.id;
+            let n = r.findings.iter().filter(|x| x.constant.id == last).count();
+            println!("\n[{}] {n}", f.constant.symbol);
+        }
+        show_cf_finding(f);
+    }
+    let count = |t: &str| r.findings.iter().filter(|f| f.tag() == t).count();
+    println!(
+        "\nRESUMEN: {} CONJETURAS · {} INDECIDIDAS · {} DESCARTADAS",
+        count("CONJETURA"),
+        count("INDECIDIDO"),
+        count("DESCARTADO")
+    );
+    println!("\nFRACCIONES CLÁSICAS DE CONTROL");
+    for (name, a, b) in cf::KNOWN {
+        let found = r
+            .findings
+            .iter()
+            .find(|f| f.cf.a == a && f.cf.b == b && f.tag() == "CONJETURA");
+        match found {
+            Some(f) => println!(
+                "  {name}: REDESCUBIERTA ({:.1} cifras, x = {})",
+                f.digits(),
+                f.identity()
+            ),
+            None => println!("  {name}: no redescubierta"),
+        }
+    }
+    if let Some(dir) = discoveries_dir() {
+        let path = dir.join("fracciones.log");
+        let existing = std::fs::read_to_string(&path).unwrap_or_default();
+        let date = mine::utc_now();
+        let mut text = String::new();
+        let mut added = 0;
+        for f in &r.findings {
+            let line = cf::log_line(&date, f);
+            let key = line[date.len()..]
+                .split("  [")
+                .next()
+                .unwrap_or("")
+                .to_string();
+            if !existing.contains(&key) {
+                text.push_str(&line);
+                text.push('\n');
+                added += 1;
+            }
+        }
+        use std::io::Write as _;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+        file.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        println!("\n{added} resultados nuevos añadidos a {}", path.display());
+    }
+    Ok(true)
+}
+
+fn cmd_fraccion(args: &[String]) -> Result<bool, String> {
+    let (ta, tb) = (args.first().ok_or(USO)?, args.get(1).ok_or(USO)?);
+    let c = cf::Cf::new(cf::poly_coeffs(ta)?, cf::poly_coeffs(tb)?);
+    println!(
+        "x = a(0) + b(1)/(a(1) + b(2)/(a(2) + …)),  a(n) = {},  b(n) = {}",
+        cf::show_poly(&c.a),
+        cf::show_poly(&c.b)
+    );
+    let (fast, found) = cf::identify(&c, threads());
+    match fast {
+        bforthen::zk::Fast::Diverged => {
+            println!("no se puede evaluar: algún convergente no es finito")
+        }
+        bforthen::zk::Fast::Slow(x, e) => {
+            println!("converge demasiado despacio: x ≈ {x} (error relativo estimado {e:.1e})")
+        }
+        bforthen::zk::Fast::Converged(x, _) => match &found {
+            None => println!(
+                "x ≈ {x:.15}: no coincide con (p + q·c)/(r + s·c), |p|,|q|,|r|,|s| ≤ 12, para e, π, ζ(2), ζ(3), ln 2"
+            ),
+            Some(f) => show_cf_finding(f),
+        },
+    }
+    Ok(found.is_none_or(|f| f.tag() != "DESCARTADO"))
+}
+
+fn cmd_selftest_spark(args: &[String]) -> Result<bool, String> {
+    let n = arg_u64(args, 0, 2_000_000)? as usize;
+    let seed = arg_u64(args, 1, 0x5_9A4C)?;
+    println!(
+        "Bforthen · fase 0.7 · kernel {} contra la referencia Ada/SPARK demostrada",
+        arch::KERNEL
+    );
+    let exe = bforthen::spark::reference_path()
+        .ok_or("referencia SPARK no disponible: instala GNAT y recompila")?;
+    println!("referencia: {exe}");
+    let r = bforthen::spark::cross_check(n, seed, threads())?;
+    let total: u64 = r.cases.iter().sum();
+    for (name, c) in bforthen::spark::OPS.iter().zip(r.cases) {
+        println!("  {name:<26} {c:>10} casos");
+    }
+    println!(
+        "  total                      {total:>10} casos en {:.2} s",
+        r.elapsed.as_secs_f64()
+    );
+    for f in &r.failures {
+        println!("  FALLO {f}");
+    }
+    println!(
+        "\nRESULTADO: {}",
+        if r.mismatches == 0 {
+            "0 discrepancias".to_string()
+        } else {
+            format!("{} DISCREPANCIAS", r.mismatches)
+        }
+    );
+    Ok(r.mismatches == 0)
+}
+
+fn append_log(name: &str, lines: &[String]) -> Result<usize, String> {
+    let Some(dir) = discoveries_dir() else {
+        return Ok(0);
+    };
+    let path = dir.join(name);
+    let existing = std::fs::read_to_string(&path).unwrap_or_default();
+    let mut text = String::new();
+    let mut added = 0;
+    for l in lines {
+        // clave: la línea sin la fecha (primer campo)
+        let key = l.split_once("  ").map_or(l.as_str(), |x| x.1);
+        if !existing.contains(key) {
+            text.push_str(l);
+            text.push('\n');
+            added += 1;
+        }
+    }
+    use std::io::Write as _;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .map_err(|e| e.to_string())?;
+    Ok(added)
+}
+
+fn cmd_matrices(args: &[String]) -> Result<bool, String> {
+    use bforthen::tensor::{self, Scheme};
+    let n = arg_u64(args, 0, 2)?.clamp(1, 5) as usize;
+    let m = arg_u64(args, 1, n as u64)?.clamp(1, 5) as usize;
+    let p = arg_u64(args, 2, n as u64)?.clamp(1, 5) as usize;
+    let target = arg_u64(args, 3, if (n, m, p) == (2, 2, 2) { 7 } else { 1 })? as usize;
+    let seed = arg_u64(args, 4, 0xB4_0808)?;
+    let max_flips = arg_u64(args, 5, 20_000_000)?;
+    println!("Bforthen · fase 0.8 · algoritmos de multiplicación de matrices");
+    println!(
+        "{n}×{m} por {m}×{p}: algoritmo trivial con {} productos; objetivo {target} · grafo de flips, coeficientes en {{−1, 0, 1}}",
+        n * m * p
+    );
+    let t0 = std::time::Instant::now();
+    let r = tensor::walk(n, m, p, target, seed, max_flips, 200_000);
+    let mut best = r.best.clone();
+    best.normalize();
+    let s: &Scheme = &best;
+    let (ok, total) = s.brent();
+    println!(
+        "\nmejor algoritmo: {} productos ({} flips, {} reinicios, {:.2} s)",
+        s.rank(),
+        r.flips,
+        r.restarts,
+        t0.elapsed().as_secs_f64()
+    );
+    println!("ecuaciones de Brent: {ok}/{total} exactas");
+    // prueba adicional con matrices aleatorias
+    let mut rng = bforthen::rng::Rng::new(seed ^ 77);
+    let mut agree = true;
+    for _ in 0..1000 {
+        let a: Vec<i64> = (0..n * m).map(|_| rng.range(-1000, 1000)).collect();
+        let b: Vec<i64> = (0..m * p).map(|_| rng.range(-1000, 1000)).collect();
+        let mut c = vec![0i64; n * p];
+        for i in 0..n {
+            for j in 0..p {
+                c[i * p + j] = (0..m).map(|k| a[i * m + k] * b[k * p + j]).sum();
+            }
+        }
+        agree &= s.multiply(&a, &b) == c;
+    }
+    let proved = ok == total;
+    println!(
+        "1000 pares de matrices aleatorias: {}",
+        if agree {
+            "iguales al producto directo"
+        } else {
+            "DIFERENCIAS"
+        }
+    );
+    println!(
+        "\n{}: el algoritmo multiplica correctamente cualquier par de matrices {n}×{m} y {m}×{p}\n",
+        if proved { "DEMOSTRADO" } else { "INCORRECTO" }
+    );
+    for l in s.show() {
+        println!("  {l}");
+    }
+    // Solo se registra si mejora el método escolar y lo ya registrado para esa forma.
+    let prev = bforthen::autonomo::matrix_records()
+        .get(&(n, m, p))
+        .copied();
+    if proved && s.rank() < n * m * p && prev.is_none_or(|r| s.rank() < r) {
+        let line = format!(
+            "{}  DEMOSTRADO  matrices {n}x{m}x{p}  {} productos (trivial {})  [ecuaciones de Brent {ok}/{total}]  {}",
+            mine::utc_now(),
+            s.rank(),
+            n * m * p,
+            s.show().join("; ")
+        );
+        let added = append_log("algoritmos.log", &[line])?;
+        println!("\n{added} resultado nuevo añadido a discoveries/algoritmos.log");
+    }
+    Ok(proved && agree)
+}
+
+fn cmd_ordenacion(args: &[String]) -> Result<bool, String> {
+    use bforthen::sortnet;
+    let n_max = arg_u64(args, 0, 8)?.clamp(2, sortnet::MAX_N as u64) as usize;
+    let width = arg_u64(args, 1, 2000)? as usize;
+    let seeds = arg_u64(args, 2, 6)?;
+    println!("Bforthen · fase 0.8 · redes de ordenación");
+    println!(
+        "búsqueda en haz (ancho {width}, hasta {seeds} semillas) sobre conjuntos de salidas 0/1, kernel Zig\n"
+    );
+    let res = sortnet::search(n_max, width, seeds, threads());
+    println!(
+        "  n  comparadores  óptimo  profundidad  óptima   verificación                  tiempo"
+    );
+    let mut lines = Vec::new();
+    let mut all_opt = true;
+    // Solo se registra una red si tiene menos comparadores que la mejor registrada para ese n.
+    let records = bforthen::autonomo::network_records();
+    for r in &res {
+        let opt = sortnet::OPTIMAL_SIZE[r.n];
+        all_opt &= r.size == opt && r.proved;
+        println!(
+            "  {:<2} {:>12} {:>7} {:>12} {:>7}   {:<29} {:.2} s",
+            r.n,
+            r.size,
+            opt,
+            r.depth,
+            sortnet::OPTIMAL_DEPTH[r.n],
+            if r.proved {
+                format!("DEMOSTRADO (2^{} entradas 0/1)", r.n)
+            } else {
+                "NO ORDENA".to_string()
+            },
+            r.elapsed.as_secs_f64()
+        );
+        if r.proved && records.get(&r.n).is_none_or(|&b| r.size < b) {
+            lines.push(format!(
+                "{}  DEMOSTRADO  red-ordenacion n={}  {} comparadores (optimo conocido {}), profundidad {}  [principio 0-1: {} entradas]  {}",
+                mine::utc_now(),
+                r.n,
+                r.size,
+                opt,
+                r.depth,
+                1u64 << r.n,
+                sortnet::show(r.n, &r.net)
+            ));
+        }
+    }
+    if let Some(r) = res.last() {
+        println!(
+            "\nred para n = {} ({} comparadores, {} capas):",
+            r.n, r.size, r.depth
+        );
+        for (k, l) in sortnet::layers(r.n, &r.net).iter().enumerate() {
+            let s: Vec<String> = l.iter().map(|(i, j)| format!("({i},{j})")).collect();
+            println!("  capa {}: {}", k + 1, s.join(" "));
+        }
+    }
+    let added = append_log("algoritmos.log", &lines)?;
+    println!(
+        "\n{}\n{added} resultados nuevos añadidos a discoveries/algoritmos.log",
+        if all_opt {
+            "RESULTADO: todas las redes alcanzan el tamaño óptimo conocido"
+        } else {
+            "RESULTADO: alguna red no alcanza el óptimo conocido"
+        }
+    );
+    Ok(res.iter().all(|r| r.proved))
+}
+
+fn cmd_evolucionar(args: &[String]) -> Result<bool, String> {
+    use bforthen::gp;
+    let which = args.first().map(String::as_str).unwrap_or("todas");
+    let secs = arg_u64(args, 1, 60)?;
+    let seed = arg_u64(args, 2, 0xB4_0909)?;
+    let th = threads();
+    println!("Bforthen · fase 0.9 · búsqueda evolutiva de fórmulas (sumas de dos variables)");
+    let cat = ck::catalog();
+    let names: Vec<String> = if which == "todas" {
+        println!(
+            "objetivos: sucesiones de la biblioteca C sin fórmula de tamaño ≤ 9 (enumeración completa)…"
+        );
+        let targets = fit::load_targets(fit::DEFAULT_TERMS)?;
+        let r = fit::fit_all(targets, 9, th, 1200 << 20, 0xB4_0505, |_| {});
+        r.fits
+            .iter()
+            .filter(|f| !matches!(f.outcome, fit::Outcome::Found { .. }))
+            .map(|f| f.target.seq.name.clone())
+            .collect()
+    } else {
+        which.split(',').map(str::to_string).collect()
+    };
+    println!(
+        "{} objetivos · {secs} s por objetivo · {th} islas de 3000 individuos\n",
+        names.len()
+    );
+    let mut lines = Vec::new();
+    let mut big = 0;
+    for name in &names {
+        let seq = cat
+            .iter()
+            .find(|s| &s.name == name)
+            .ok_or_else(|| format!("no hay ninguna sucesión «{name}»"))?;
+        let terms = ck::terms(seq.id, fit::DEFAULT_TERMS)?;
+        let target: gp::Target = std::array::from_fn(|i| terms.get(i).and_then(|t| t.to_i128()));
+        let prm = gp::Params {
+            population: 3000,
+            islands: th,
+            time_limit: std::time::Duration::from_secs(secs),
+            seed: seed ^ seq.id as u64,
+        };
+        let o = gp::evolve_all(&target, &prm, 0.75);
+        let text = gp::to_text(&o.best);
+        let mut a = bforthen::expr::Arena::new();
+        let shown = bforthen::parse::parse(&mut a, &text)
+            .map(|e| a.show(e))
+            .unwrap_or(text.clone());
+        if o.solved() {
+            let v = fit::verify_formula(seq, &terms, &text)?;
+            let size = o.best.len();
+            if size > 15 && v.tag() != "DESCARTADO" {
+                big += 1;
+            }
+            println!(
+                "  {:<14} {:<10} a(n) = {shown}   [especie {}]",
+                seq.name,
+                v.tag(),
+                o.species
+            );
+            println!(
+                "  {:<14} tamaño {size} · {} generaciones · {:.1}·10⁶ evaluaciones · {:.1} s · {v}",
+                "",
+                o.generations,
+                o.evaluations as f64 / 1e6,
+                o.elapsed.as_secs_f64()
+            );
+            let proof = (v.tag() == "CONJETURA")
+                .then(|| bforthen::zeil::prove_sequence(&seq.name, &shown).ok())
+                .flatten();
+            if let Some(p) = &proof {
+                println!(
+                    "  {:<14} DEMOSTRADO por Zeilberger: {} · {}",
+                    "", p.recurrence, p.certificate
+                );
+                lines.push(bforthen::zeil::log_line(
+                    &mine::utc_now(),
+                    &seq.name,
+                    &shown,
+                    p,
+                ));
+            } else if v.tag() != "DESCARTADO" {
+                lines.push(format!(
+                    "{}  {:<10}  evolutiva  {}  a(n) = {shown}  [tamaño {size}; {v}]",
+                    mine::utc_now(),
+                    v.tag(),
+                    seq.name
+                ));
+            }
+        } else {
+            println!(
+                "  {:<14} {:<10} mejor: {}/{} puntos con {shown} (tamaño {}, {:.0} s)",
+                seq.name,
+                "SIN-FORMULA",
+                o.hits,
+                o.points,
+                o.best.len(),
+                o.elapsed.as_secs_f64()
+            );
+        }
+    }
+    let added = append_log("evolutiva.log", &lines)?;
+    println!(
+        "\n{} fórmulas verificadas, {big} de tamaño > 15 · {added} resultados nuevos en discoveries/evolutiva.log",
+        lines.len()
+    );
+    Ok(true)
+}
+
+fn cmd_autonomo(args: &[String]) -> Result<bool, String> {
+    use bforthen::autonomo::{Config, Run};
+    let resume = args.first().map(String::as_str) == Some("reanudar");
+    let hours: f64 = if resume {
+        0.0
+    } else {
+        args.first()
+            .map(|s| {
+                s.replace(',', ".")
+                    .parse()
+                    .map_err(|_| format!("horas no válidas: {s}"))
+            })
+            .transpose()?
+            .unwrap_or(24.0)
+    };
+    let parse_h = |i: usize| -> Result<Option<f64>, String> {
+        args.get(i)
+            .map(|s| {
+                s.replace(',', ".")
+                    .parse::<f64>()
+                    .map_err(|_| format!("horas no válidas: {s}"))
+            })
+            .transpose()
+    };
+    // autonomo <horas> [horas de esta sesión] [s por tarea] [semilla]
+    // autonomo reanudar [horas de esta sesión]
+    let session_hours = parse_h(1)?;
+    let task_secs = if resume {
+        600
+    } else {
+        arg_u64(args, 2, 600)?.max(10)
+    };
+    let now_ns = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos() as u64);
+    let seed = if resume {
+        0
+    } else {
+        arg_u64(args, 3, now_ns ^ 0xB4_1000)?
+    };
+    let cfg = Config {
+        hours,
+        threads: threads(),
+        mem_mb: 1200,
+        seed,
+        task_secs,
+        session_hours,
+    };
+    let mut run = if resume {
+        Run::resume(cfg).ok_or("no hay ninguna ejecución guardada (discoveries/autonomo.estado)")?
+    } else {
+        Run::new(cfg)
+    };
+    println!("Bforthen · fase 1.0 · ejecución autónoma");
+    println!(
+        "{} · esta sesión: {:.2} h · trabajado: {:.2} h de {} h · ciclo {} · semilla {}",
+        if resume { "reanudación" } else { "inicio" },
+        run.state().end_unix.saturating_sub(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs())
+        ) as f64
+            / 3600.0,
+        run.state().done_secs as f64 / 3600.0,
+        run.state().hours,
+        run.state().cycle,
+        run.state().seed
+    );
+    println!("registro: discoveries/autonomo.log · informe: discoveries/informe-autonomo.md\n");
+    run.run(|s| println!("{s}"))?;
+    let left = run.state().total_left();
+    if left > 0 {
+        println!(
+            "\nsesión terminada: faltan {:.2} h. Para continuar otro día: bforthen autonomo reanudar [horas]",
+            left as f64 / 3600.0
+        );
+    } else {
+        println!("\nejecución completa: informe en discoveries/informe-autonomo.md");
+    }
+    Ok(true)
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let rest = args.get(1..).unwrap_or(&[]);
+    let result = match args.first().map(String::as_str) {
+        Some("eval") => cmd_eval(rest).map(|_| true),
+        Some("canon") => cmd_canon(rest).map(|_| true),
+        Some("selftest") => cmd_selftest(rest),
+        Some("huella") => cmd_huella(rest).map(|_| true),
+        Some("igual") => cmd_igual(rest),
+        Some("selftest-huellas") => cmd_selftest_huellas(rest),
+        Some("selftest-spark") => cmd_selftest_spark(rest),
+        Some("selftest-asm") => cmd_selftest_asm(rest),
+        Some("zeilberger") => cmd_zeilberger(rest),
+        Some("catalogo") => cmd_catalogo(),
+        Some("selftest-zeilberger") => cmd_selftest_zeilberger(rest),
+        Some("enumerar") => cmd_enumerar(rest),
+        Some("verificar") => cmd_verificar(rest),
+        Some("minar") => cmd_minar(rest),
+        Some("sucesiones") => cmd_sucesiones(rest),
+        Some("ajustar") => cmd_ajustar(rest),
+        Some("comparar") => cmd_comparar(rest),
+        Some("fracciones") => cmd_fracciones(rest),
+        Some("fraccion") => cmd_fraccion(rest),
+        Some("matrices") => cmd_matrices(rest),
+        Some("ordenacion") => cmd_ordenacion(rest),
+        Some("evolucionar") => cmd_evolucionar(rest),
+        Some("autonomo") => cmd_autonomo(rest),
+        _ => Err(USO.to_string()),
+    };
+    match result {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(e) => {
+            eprintln!("{e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn cmd_selftest_asm(args: &[String]) -> Result<bool, String> {
+    let n = arg_u64(args, 0, 20_000_000)?;
+    let seed = arg_u64(args, 1, 0xA5_3B)?;
+    println!("Bforthen · kernels ASM ({})", arch::KERNEL);
+    println!(
+        "bf_gcd_u64 (kernels/asm/bf_x86_64.S) contra Stein en Rust y Euclides con divisiones\n"
+    );
+    let r = bforthen::selftest_asm::check(n, seed);
+    println!("  casos            {:>12}", r.cases);
+    println!("  discrepancias    {:>12}", r.mismatches);
+    for f in &r.failures {
+        println!("  FALLO {f}");
+    }
+    println!("\n  tiempo por llamada:");
+    println!("    ASM bf_gcd_u64     {:>6.1} ns", r.ns[0]);
+    println!("    Rust (Stein)       {:>6.1} ns", r.ns[1]);
+    println!("    Rust (Euclides)    {:>6.1} ns", r.ns[2]);
+    println!(
+        "\nRESULTADO: {}",
+        if r.mismatches == 0 {
+            "0 discrepancias".to_string()
+        } else {
+            format!("{} DISCREPANCIAS", r.mismatches)
+        }
+    );
+    Ok(r.mismatches == 0)
+}
+
+fn cmd_zeilberger(args: &[String]) -> Result<bool, String> {
+    use bforthen::zeil;
+    println!("Bforthen · demostrador de Zeilberger (creative telescoping)\n");
+    if args.first().map(String::as_str) == Some("registro") {
+        return zeilberger_registro();
+    }
+    let (Some(target), Some(sum)) = (args.first(), args.get(1)) else {
+        return Err(
+            "uso: bforthen zeilberger <sucesión|\"T(n)\"> \"sum(k, lo, hi, F(n,k))\"".into(),
+        );
+    };
+    let t = std::time::Instant::now();
+    let r = if bforthen::ck::find(target).is_some() {
+        zeil::prove_sequence(target, sum)
+    } else {
+        zeil::prove_closed(sum, target)
+    };
+    match r {
+        Ok(p) => {
+            println!("DEMOSTRADO: {sum} = {target} para todo n ≥ 0\n");
+            println!("  recurrencia común   {}", p.recurrence);
+            println!("  certificado         {}", p.certificate);
+            println!(
+                "  identidades         {} puntos evaluados (principal y frontera)",
+                p.points
+            );
+            println!(
+                "  válido desde        n₀ = {} (antes, {} valores iniciales comprobados)",
+                p.n0, p.initial
+            );
+            println!("  tiempo              {:.2} s", t.elapsed().as_secs_f64());
+            Ok(true)
+        }
+        Err(e) => {
+            println!("SIN DEMOSTRAR: {e}");
+            Ok(false)
+        }
+    }
+}
+
+/// Intenta demostrar las CONJETURAS de `discoveries/evolutiva.log` y añade las demostradas.
+fn zeilberger_registro() -> Result<bool, String> {
+    use bforthen::{registro, zeil};
+    let mut lines = Vec::new();
+    for l in registro::read_lines("evolutiva.log") {
+        let f: Vec<&str> = l.split("  ").collect();
+        if f.len() < 5 || f[1].trim() != "CONJETURA" {
+            continue;
+        }
+        let name = f[3].trim();
+        let Some(formula) = f[4].strip_prefix("a(n) = ") else {
+            continue;
+        };
+        let t = std::time::Instant::now();
+        match zeil::prove_sequence(name, formula) {
+            Ok(p) => {
+                println!(
+                    "  DEMOSTRADO   {name:<14} {formula}\n               {}\n               {}  (n₀ = {}, {:.2} s)",
+                    p.recurrence,
+                    p.certificate,
+                    p.n0,
+                    t.elapsed().as_secs_f64()
+                );
+                lines.push(zeil::log_line(&mine::utc_now(), name, formula, &p));
+            }
+            Err(e) => println!("  sin demostrar {name:<13} {e}"),
+        }
+    }
+    let added = bforthen::registro::append_unique("evolutiva.log", &lines)?;
+    println!("\n{added} demostraciones nuevas añadidas a discoveries/evolutiva.log");
+    Ok(true)
+}
+
+fn cmd_selftest_zeilberger(args: &[String]) -> Result<bool, String> {
+    let n = arg_u64(args, 0, 3000)?;
+    let seed = arg_u64(args, 1, 0x2E11)?;
+    println!("Bforthen · solidez del demostrador de Zeilberger");
+    println!(
+        "{n} afirmaciones (verdaderas conocidas, alteradas y aleatorias); cada demostrada se\ncontrasta después con 60 valores exactos, sin usar la demostración\n"
+    );
+    let t = std::time::Instant::now();
+    let r = bforthen::zeil::soundness(n, seed);
+    println!("  afirmaciones           {:>8}", r.tried);
+    println!("  demostradas            {:>8}", r.proved);
+    println!("  demostradas y falsas   {:>8}", r.wrong);
+    for e in &r.examples {
+        println!("  FALLO {e}");
+    }
+    println!(
+        "  tiempo                 {:>8.1} s",
+        t.elapsed().as_secs_f64()
+    );
+    println!(
+        "\nRESULTADO: {}",
+        if r.wrong == 0 {
+            "ninguna afirmación falsa demostrada".to_string()
+        } else {
+            format!("{} AFIRMACIONES FALSAS DEMOSTRADAS", r.wrong)
+        }
+    );
+    Ok(r.wrong == 0)
+}
+
+fn cmd_catalogo() -> Result<bool, String> {
+    let t = std::time::Instant::now();
+    let path = bforthen::catalogo::write(&mine::utc_now())?;
+    let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    println!(
+        "Catálogo escrito en {} ({:.1} KB, {:.2} s)",
+        path.display(),
+        size as f64 / 1024.0,
+        t.elapsed().as_secs_f64()
+    );
+    Ok(true)
+}

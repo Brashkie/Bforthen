@@ -1,0 +1,15 @@
+[package]
+name = "bforthen"
+version = "0.1.0"
+edition = "2024"
+description = "Bforthen: motor de descubrimiento de fórmulas y algoritmos matemáticos (núcleo)"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Fase 0.x: sin dependencias externas, solo std.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

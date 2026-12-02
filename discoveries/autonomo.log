@@ -1,0 +1,53 @@
+2026-12-01T23:40:31Z  INICIO   autonomo  horas=0.25 semilla=20261201 hilos=12 huella=4e11ae34c65126cf fin_unix=1796169331 ciclo=0
+2026-12-01T23:40:32Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.4 s  nuevos=0  1000289 casos, 0 discrepancias
+2026-12-01T23:40:37Z  FIN     sucesiones  tamaño 9, 120 términos  4.2 s  nuevos=0  29 con fórmula, 10 sin fórmula pendientes
+2026-12-01T23:41:26Z  FIN     mineria  tamaño 8, verificar 3000  44.1 s  nuevos=0  1660 demostradas, 1100 conjeturas, 1 descartadas
+2026-12-01T23:41:29Z  FIN     fracciones  coeficientes ≤ 5  2.4 s  nuevos=0  95474 fracciones evaluadas, 37 identidades (37 conjeturas)
+2026-12-01T23:42:29Z  FIN     matrices  2x2x3, semilla 14829662405623635653, 60 s  60.0 s  nuevos=0  11 productos (4432807 flips; registrado 11, mejor conocido 11)
+2026-12-01T23:42:29Z  FIN     redes  n = 9, ancho 2000  0.4 s  nuevos=0  25 comparadores, profundidad 9 (registrado 25, óptimo 25)
+2026-12-01T23:43:33Z  FIN     evolutiva  tribonacci, semilla 10835411572543264113, 60 s  64.5 s  nuevos=0  sin fórmula (mejor 8/24 puntos)
+2026-12-01T23:43:37Z  FIN     fracciones  coeficientes ≤ 6  3.1 s  nuevos=4  191118 fracciones evaluadas, 41 identidades (41 conjeturas)
+2026-12-01T23:44:37Z  FIN     matrices  2x3x3, semilla 14011430427947548986, 60 s  60.0 s  nuevos=0  15 productos (80626 flips; registrado 15, mejor conocido 15)
+2026-12-01T23:44:37Z  FIN     redes  n = 10, ancho 2000  0.7 s  nuevos=0  31 comparadores, profundidad 12 (registrado 30, óptimo 29)
+2026-12-01T23:45:38Z  FIN     evolutiva  perrin, semilla 4990597500904849838, 60 s  60.6 s  nuevos=0  sin fórmula (mejor 8/24 puntos)
+2026-12-01T23:45:42Z  FIN     fracciones  coeficientes ≤ 7  4.0 s  nuevos=2  371972 fracciones evaluadas, 43 identidades (43 conjeturas)
+2026-12-01T23:45:43Z  FIN     matrices  2x2x4, semilla 17338650546386694162, 60 s  0.9 s  nuevos=1  14 productos (41233 flips; registrado —, mejor conocido 14)
+2026-12-01T23:45:44Z  FIN     redes  n = 11, ancho 2000  1.5 s  nuevos=1  36 comparadores, profundidad 10 (registrado —, óptimo 35)
+2026-12-01T23:46:45Z  FIN     evolutiva  bell, semilla 7373826067216396422, 60 s  60.6 s  nuevos=0  sin fórmula (mejor 6/24 puntos)
+2026-12-01T23:46:52Z  FIN     fracciones  coeficientes ≤ 8  7.4 s  nuevos=3  676816 fracciones evaluadas, 46 identidades (46 conjeturas)
+2026-12-01T23:47:52Z  FIN     matrices  3x3x3, semilla 16981246985521568314, 60 s  60.0 s  nuevos=0  23 productos (641461 flips; registrado 23, mejor conocido 23)
+2026-12-01T23:47:55Z  FIN     redes  n = 12, ancho 2000  2.4 s  nuevos=1  39 comparadores, profundidad 10 (registrado —, óptimo 39)
+2026-12-01T23:48:55Z  FIN     evolutiva  particiones, semilla 8756395999111191214, 60 s  60.5 s  nuevos=0  sin fórmula (mejor 9/24 puntos)
+2026-12-01T23:49:55Z  FIN     matrices  2x3x4, semilla 11782530602521498338, 60 s  60.0 s  nuevos=1  22 productos (1085313 flips; registrado —, mejor conocido 20)
+2026-12-01T23:49:56Z  FIN     redes  n = 9, ancho 4000  0.8 s  nuevos=0  25 comparadores, profundidad 10 (registrado 25, óptimo 25)
+2026-12-01T23:50:56Z  FIN     evolutiva  phi, semilla 11370370554759936054, 60 s  60.3 s  nuevos=0  sin fórmula (mejor 13/24 puntos)
+2026-12-01T23:51:57Z  FIN     matrices  2x4x4, semilla 7930917565799163370, 60 s  60.0 s  nuevos=1  32 productos (433803 flips; registrado —, mejor conocido 26)
+2026-12-01T23:51:58Z  FIN     redes  n = 10, ancho 4000  1.3 s  nuevos=0  30 comparadores, profundidad 10 (registrado 30, óptimo 29)
+2026-12-01T23:53:00Z  FIN     evolutiva  primos, semilla 9536833686664039230, 60 s  62.0 s  nuevos=0  sin fórmula (mejor 16/24 puntos)
+2026-12-01T23:54:00Z  FIN     matrices  3x3x4, semilla 2993295860873208338, 60 s  60.0 s  nuevos=1  35 productos (343573 flips; registrado —, mejor conocido 29)
+2026-12-01T23:54:02Z  FIN     redes  n = 11, ancho 4000  2.5 s  nuevos=1  35 comparadores, profundidad 10 (registrado 36, óptimo 35)
+2026-12-01T23:55:03Z  FIN     evolutiva  sigma, semilla 14516039372208062086, 60 s  61.0 s  nuevos=0  sin fórmula (mejor 13/24 puntos)
+2026-12-01T23:55:32Z  FIN     matrices  3x4x4, semilla 17983855198791979658, 28 s  28.2 s  nuevos=1  48 productos (78643 flips; registrado —, mejor conocido 38)
+2026-12-01T23:55:33Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.4 s  nuevos=0  1000289 casos, 0 discrepancias
+2026-12-01T23:55:33Z  FIN     autonomo  ciclos=8 nuevos=17 duracion=902 s
+2026-12-02T00:08:21Z  INICIO   autonomo  horas=24 semilla=1796170101742260820 hilos=12 huella=fa7f05d74fff7f69 fin_unix=1796256501 ciclo=0
+2026-12-02T00:08:26Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  4.7 s  nuevos=0  1000289 casos, 0 discrepancias
+2026-12-02T00:08:35Z  FIN     sucesiones  tamaño 9, 120 términos  9.0 s  nuevos=0  29 con fórmula, 10 sin fórmula pendientes
+2026-12-02T00:09:30Z  FIN     mineria  tamaño 8, verificar 3000  48.6 s  nuevos=0  1660 demostradas, 1100 conjeturas, 1 descartadas
+2026-12-02T00:09:34Z  FIN     fracciones  coeficientes ≤ 5  3.6 s  nuevos=0  95474 fracciones evaluadas, 37 identidades (37 conjeturas)
+2026-12-02T00:17:05Z  INICIO   autonomo  horas=24 semilla=1796170625204215924 hilos=12 huella=fa7f05d74fff7f69 fin_unix=1796257025 ciclo=0
+2026-12-02T00:17:06Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.2 s  nuevos=0  1000289 casos, 0 discrepancias
+2026-12-02T00:17:10Z  FIN     sucesiones  tamaño 9, 120 términos  3.8 s  nuevos=0  29 con fórmula, 10 sin fórmula pendientes
+2026-12-02T00:17:56Z  FIN     mineria  tamaño 8, verificar 3000  40.7 s  nuevos=0  1660 demostradas, 1100 conjeturas, 1 descartadas
+2026-12-02T00:18:00Z  FIN     fracciones  coeficientes ≤ 5  3.2 s  nuevos=0  95474 fracciones evaluadas, 37 identidades (37 conjeturas)
+2026-12-02T00:25:59Z  INICIO   autonomo  horas=0.03 semilla=7 hilos=12 huella=0626ba385e490f03 fin_unix=1796171195 ciclo=0
+2026-12-02T00:26:01Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.4 s  nuevos=0  1000289 casos, 0 discrepancias
+2026-12-02T00:26:05Z  FIN     sucesiones  tamaño 9, 120 términos  3.7 s  nuevos=0  29 con fórmula, 10 sin fórmula pendientes
+2026-12-02T00:26:42Z  FIN     mineria  tamaño 8, verificar 3000  33.2 s  nuevos=0  1660 demostradas, 1100 conjeturas, 1 descartadas
+2026-12-02T00:26:43Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.4 s  nuevos=0  1000289 casos, 0 discrepancias
+2026-12-02T00:26:43Z  PAUSA    autonomo  ciclos=1 nuevos=0 sesion=44 s acumulado=0.01 h de 0.03 h
+2026-12-02T00:26:43Z  REANUDA  autonomo  horas=0.03 semilla=7 hilos=12 huella=0626ba385e490f03 fin_unix=1796171239 ciclo=1
+2026-12-02T00:26:50Z  FIN     fracciones  coeficientes ≤ 6  2.5 s  nuevos=0  191118 fracciones evaluadas, 41 identidades (41 conjeturas)
+2026-12-02T00:27:19Z  FIN     matrices  2x3x3, semilla 8666491150175397756, 29 s  29.0 s  nuevos=0  15 productos (79702 flips; registrado 15, mejor conocido 15)
+2026-12-02T00:27:20Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.3 s  nuevos=0  1000289 casos, 0 discrepancias
+2026-12-02T00:27:20Z  PAUSA    autonomo  ciclos=2 nuevos=0 sesion=37 s acumulado=0.02 h de 0.03 h

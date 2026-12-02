@@ -1,0 +1,621 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Enteros y racionales de precisión arbitraria, propios (sin dependencias).
+//!
+//! - [`Nat`]: natural en base 2³² (palabras de 32 bits, orden little-endian, sin ceros a la izquierda).
+//! - [`Int`]: entero con signo.
+//! - [`BigQ`]: racional reducido con denominador positivo.
+//!
+//! Prioridad: corrección y simplicidad. La división es larga bit a bit y el MCD es binario
+//! (solo desplazamientos y restas); de sobra para verificar identidades.
+
+use std::cmp::Ordering;
+use std::fmt;
+
+use crate::rational::{Error, Q};
+
+// ---- naturales -------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
+pub struct Nat(Vec<u32>);
+
+impl Nat {
+    pub fn zero() -> Nat {
+        Nat(Vec::new())
+    }
+    pub fn one() -> Nat {
+        Nat(vec![1])
+    }
+    pub fn from_u128(mut x: u128) -> Nat {
+        let mut v = Vec::new();
+        while x > 0 {
+            v.push(x as u32);
+            x >>= 32;
+        }
+        Nat(v)
+    }
+    fn trim(mut self) -> Nat {
+        while self.0.last() == Some(&0) {
+            self.0.pop();
+        }
+        self
+    }
+    pub fn is_zero(&self) -> bool {
+        self.0.is_empty()
+    }
+    pub fn is_one(&self) -> bool {
+        self.0 == [1]
+    }
+    /// Lee un natural en decimal (solo cifras). `None` si el texto no es válido.
+    pub fn from_decimal(s: &str) -> Option<Nat> {
+        if s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let mut n = Nat::zero();
+        for chunk in s.as_bytes().chunks(9) {
+            let v = chunk
+                .iter()
+                .fold(0u32, |v, &c| v * 10 + u32::from(c - b'0'));
+            n = n
+                .mul_small(10u32.pow(chunk.len() as u32))
+                .add(&Nat::from_u128(v as u128));
+        }
+        Some(n.trim())
+    }
+    /// Resto de la división entre `m` (m > 0).
+    pub fn rem_u64(&self, m: u64) -> u64 {
+        let mut r: u128 = 0;
+        for &d in self.0.iter().rev() {
+            r = ((r << 32) | d as u128) % m as u128;
+        }
+        r as u64
+    }
+    pub fn bits(&self) -> u64 {
+        match self.0.last() {
+            None => 0,
+            Some(&top) => self.0.len() as u64 * 32 - top.leading_zeros() as u64,
+        }
+    }
+    pub fn to_u128(&self) -> Option<u128> {
+        if self.0.len() > 4 {
+            return None;
+        }
+        Some(
+            self.0
+                .iter()
+                .rev()
+                .fold(0u128, |acc, &w| (acc << 32) | w as u128),
+        )
+    }
+    fn bit(&self, i: u64) -> bool {
+        let w = (i / 32) as usize;
+        w < self.0.len() && (self.0[w] >> (i % 32)) & 1 == 1
+    }
+
+    pub fn cmp_nat(&self, o: &Nat) -> Ordering {
+        self.0
+            .len()
+            .cmp(&o.0.len())
+            .then_with(|| self.0.iter().rev().cmp(o.0.iter().rev()))
+    }
+
+    pub fn add(&self, o: &Nat) -> Nat {
+        let (a, b) = if self.0.len() >= o.0.len() {
+            (self, o)
+        } else {
+            (o, self)
+        };
+        let mut r = Vec::with_capacity(a.0.len() + 1);
+        let mut carry = 0u64;
+        for (i, &x) in a.0.iter().enumerate() {
+            let s = x as u64 + *b.0.get(i).unwrap_or(&0) as u64 + carry;
+            r.push(s as u32);
+            carry = s >> 32;
+        }
+        if carry > 0 {
+            r.push(carry as u32);
+        }
+        Nat(r)
+    }
+
+    /// `self − o`; requiere `self ≥ o`.
+    pub fn sub(&self, o: &Nat) -> Nat {
+        debug_assert!(self.cmp_nat(o) != Ordering::Less);
+        let mut r = self.0.clone();
+        sub_in_place(&mut r, &o.0);
+        Nat(r).trim()
+    }
+
+    pub fn mul(&self, o: &Nat) -> Nat {
+        if self.is_zero() || o.is_zero() {
+            return Nat::zero();
+        }
+        let mut r = vec![0u32; self.0.len() + o.0.len()];
+        for (i, &x) in self.0.iter().enumerate() {
+            let mut carry = 0u64;
+            for (j, &y) in o.0.iter().enumerate() {
+                let t = r[i + j] as u64 + x as u64 * y as u64 + carry;
+                r[i + j] = t as u32;
+                carry = t >> 32;
+            }
+            r[i + o.0.len()] = carry as u32;
+        }
+        Nat(r).trim()
+    }
+
+    /// Fibonacci F(m) por duplicación rápida (O(log m) productos):
+    /// F(2j) = F(j)·(2F(j+1) − F(j)),  F(2j+1) = F(j)² + F(j+1)².
+    pub fn fib(m: u128) -> Nat {
+        let (mut f0, mut f1) = (Nat::zero(), Nat::one()); // (F(j), F(j+1)), j = 0
+        for bit in (0..128 - m.leading_zeros()).rev() {
+            let t = f1.add(&f1).sub(&f0); // 2F(j+1) − F(j) ≥ 0
+            let a = f0.mul(&t); // F(2j)
+            let b = f0.mul(&f0).add(&f1.mul(&f1)); // F(2j+1)
+            if (m >> bit) & 1 == 1 {
+                f1 = a.add(&b);
+                f0 = b;
+            } else {
+                f0 = a;
+                f1 = b;
+            }
+        }
+        f0
+    }
+
+    /// `selfᵉ` por cuadrados sucesivos.
+    pub fn pow(&self, mut e: u128) -> Nat {
+        let (mut base, mut acc) = (self.clone(), Nat::one());
+        while e > 0 {
+            if e & 1 == 1 {
+                acc = acc.mul(&base);
+            }
+            e >>= 1;
+            if e > 0 {
+                base = base.mul(&base);
+            }
+        }
+        acc
+    }
+
+    pub fn mul_small(&self, m: u32) -> Nat {
+        let mut r = Vec::with_capacity(self.0.len() + 1);
+        let mut carry = 0u64;
+        for &x in &self.0 {
+            let t = x as u64 * m as u64 + carry;
+            r.push(t as u32);
+            carry = t >> 32;
+        }
+        r.push(carry as u32);
+        Nat(r).trim()
+    }
+
+    pub fn divrem_small(&self, d: u32) -> (Nat, u32) {
+        assert!(d != 0);
+        let mut q = vec![0u32; self.0.len()];
+        let mut rem = 0u64;
+        for i in (0..self.0.len()).rev() {
+            let cur = (rem << 32) | self.0[i] as u64;
+            q[i] = (cur / d as u64) as u32;
+            rem = cur % d as u64;
+        }
+        (Nat(q).trim(), rem as u32)
+    }
+
+    /// División larga bit a bit: (cociente, resto).
+    pub fn divrem(&self, d: &Nat) -> (Nat, Nat) {
+        assert!(!d.is_zero(), "división entre cero");
+        if self.cmp_nat(d) == Ordering::Less {
+            return (Nat::zero(), self.clone());
+        }
+        if d.0.len() == 1 {
+            let (q, r) = self.divrem_small(d.0[0]);
+            return (q, Nat::from_u128(r as u128));
+        }
+        let n = self.bits();
+        let mut q = vec![0u32; self.0.len()];
+        let mut r: Vec<u32> = Vec::with_capacity(d.0.len() + 1);
+        for i in (0..n).rev() {
+            shl1_in_place(&mut r, self.bit(i));
+            if cmp_slices(&r, &d.0) != Ordering::Less {
+                sub_in_place(&mut r, &d.0);
+                while r.last() == Some(&0) {
+                    r.pop();
+                }
+                q[(i / 32) as usize] |= 1 << (i % 32);
+            }
+        }
+        (Nat(q).trim(), Nat(r).trim())
+    }
+
+    /// MCD binario (Stein): solo desplazamientos y restas.
+    pub fn gcd(a: &Nat, b: &Nat) -> Nat {
+        if a.is_zero() {
+            return b.clone();
+        }
+        if b.is_zero() {
+            return a.clone();
+        }
+        if a.is_one() || b.is_one() {
+            return Nat::one();
+        }
+        // Si uno cabe en 64 bits: un resto lineal (rem_u64) y el kernel ASM `bf_gcd_u64`.
+        // Sin esto, Stein con operandos de tamaños muy distintos da una vuelta por bit del
+        // grande, cada una de coste lineal: cuadrático.
+        for (small, big) in [(a, b), (b, a)] {
+            if let Some(s) = small.to_u128().filter(|&s| s <= u64::MAX as u128) {
+                let r = big.rem_u64(s as u64);
+                return Nat::from_u128(crate::arch::gcd_u64(s as u64, r) as u128);
+            }
+        }
+        let (mut u, mut v) = (a.0.clone(), b.0.clone());
+        let tz = |x: &[u32]| -> u64 {
+            let mut i = 0;
+            while x[i] == 0 {
+                i += 1;
+            }
+            i as u64 * 32 + x[i].trailing_zeros() as u64
+        };
+        let shift = tz(&u).min(tz(&v));
+        let tu = tz(&u);
+        shr_in_place(&mut u, tu);
+        loop {
+            let tv = tz(&v);
+            shr_in_place(&mut v, tv);
+            if cmp_slices(&u, &v) == Ordering::Greater {
+                std::mem::swap(&mut u, &mut v);
+            }
+            sub_in_place(&mut v, &u);
+            while v.last() == Some(&0) {
+                v.pop();
+            }
+            if v.is_empty() {
+                break;
+            }
+        }
+        Nat(u).shl(shift)
+    }
+
+    pub fn shl(&self, k: u64) -> Nat {
+        if self.is_zero() {
+            return Nat::zero();
+        }
+        let (words, bits) = ((k / 32) as usize, (k % 32) as u32);
+        let mut r = vec![0u32; words];
+        if bits == 0 {
+            r.extend_from_slice(&self.0);
+        } else {
+            let mut carry = 0u32;
+            for &x in &self.0 {
+                r.push((x << bits) | carry);
+                carry = x >> (32 - bits);
+            }
+            r.push(carry);
+        }
+        Nat(r).trim()
+    }
+}
+
+fn cmp_slices(a: &[u32], b: &[u32]) -> Ordering {
+    let la = a.iter().rposition(|&x| x != 0).map_or(0, |i| i + 1);
+    let lb = b.iter().rposition(|&x| x != 0).map_or(0, |i| i + 1);
+    la.cmp(&lb)
+        .then_with(|| a[..la].iter().rev().cmp(b[..lb].iter().rev()))
+}
+
+/// `a −= b` (requiere a ≥ b).
+fn sub_in_place(a: &mut [u32], b: &[u32]) {
+    let mut borrow = 0i64;
+    for (i, x) in a.iter_mut().enumerate() {
+        let t = *x as i64 - *b.get(i).unwrap_or(&0) as i64 - borrow;
+        if t < 0 {
+            *x = (t + (1i64 << 32)) as u32;
+            borrow = 1;
+        } else {
+            *x = t as u32;
+            borrow = 0;
+        }
+    }
+    debug_assert_eq!(borrow, 0);
+}
+
+fn shl1_in_place(a: &mut Vec<u32>, low: bool) {
+    let mut carry = low as u32;
+    for x in a.iter_mut() {
+        let nc = *x >> 31;
+        *x = (*x << 1) | carry;
+        carry = nc;
+    }
+    if carry > 0 {
+        a.push(carry);
+    }
+}
+
+fn shr_in_place(a: &mut Vec<u32>, k: u64) {
+    let (words, bits) = ((k / 32) as usize, (k % 32) as u32);
+    a.drain(..words.min(a.len()));
+    if bits > 0 {
+        for i in 0..a.len() {
+            let hi = if i + 1 < a.len() {
+                a[i + 1] << (32 - bits)
+            } else {
+                0
+            };
+            a[i] = (a[i] >> bits) | hi;
+        }
+    }
+    while a.last() == Some(&0) {
+        a.pop();
+    }
+}
+
+impl fmt::Display for Nat {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_zero() {
+            return f.write_str("0");
+        }
+        let mut parts = Vec::new();
+        let mut x = self.clone();
+        while !x.is_zero() {
+            let (q, r) = x.divrem_small(1_000_000_000);
+            parts.push(r);
+            x = q;
+        }
+        write!(f, "{}", parts.pop().unwrap())?;
+        for p in parts.iter().rev() {
+            write!(f, "{p:09}")?;
+        }
+        Ok(())
+    }
+}
+
+// ---- enteros -------------------------------------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
+pub struct Int {
+    neg: bool,
+    mag: Nat,
+}
+
+impl Int {
+    pub fn zero() -> Int {
+        Int::default()
+    }
+    pub fn from_i128(x: i128) -> Int {
+        Int {
+            neg: x < 0,
+            mag: Nat::from_u128(x.unsigned_abs()),
+        }
+    }
+    pub fn from_nat(mag: Nat) -> Int {
+        Int { neg: false, mag }
+    }
+    /// Lee un entero en decimal, con `-` opcional.
+    pub fn from_decimal(s: &str) -> Option<Int> {
+        match s.strip_prefix('-') {
+            Some(rest) => Some(Int::make(true, Nat::from_decimal(rest)?)),
+            None => Some(Int::from_nat(Nat::from_decimal(s)?)),
+        }
+    }
+    fn make(neg: bool, mag: Nat) -> Int {
+        Int {
+            neg: neg && !mag.is_zero(),
+            mag,
+        }
+    }
+    pub fn is_zero(&self) -> bool {
+        self.mag.is_zero()
+    }
+    pub fn is_neg(&self) -> bool {
+        self.neg
+    }
+    pub fn mag(&self) -> &Nat {
+        &self.mag
+    }
+    pub fn to_i128(&self) -> Option<i128> {
+        let m = self.mag.to_u128()?;
+        if self.neg {
+            if m <= i128::MAX as u128 + 1 {
+                Some((m as i128).wrapping_neg())
+            } else {
+                None
+            }
+        } else {
+            i128::try_from(m).ok()
+        }
+    }
+    pub fn neg(&self) -> Int {
+        Int::make(!self.neg, self.mag.clone())
+    }
+    pub fn add(&self, o: &Int) -> Int {
+        if self.neg == o.neg {
+            return Int::make(self.neg, self.mag.add(&o.mag));
+        }
+        match self.mag.cmp_nat(&o.mag) {
+            Ordering::Less => Int::make(o.neg, o.mag.sub(&self.mag)),
+            _ => Int::make(self.neg, self.mag.sub(&o.mag)),
+        }
+    }
+    pub fn sub(&self, o: &Int) -> Int {
+        self.add(&o.neg())
+    }
+    pub fn mul(&self, o: &Int) -> Int {
+        Int::make(self.neg != o.neg, self.mag.mul(&o.mag))
+    }
+}
+
+impl fmt::Display for Int {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.neg {
+            f.write_str("-")?;
+        }
+        write!(f, "{}", self.mag)
+    }
+}
+
+// ---- racionales ---------------------------------------------------------------------------
+
+/// Racional `n/d` reducido con `d > 0`. La igualdad estructural es igualdad matemática.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct BigQ {
+    n: Int,
+    d: Nat,
+}
+
+impl BigQ {
+    pub fn zero() -> BigQ {
+        BigQ {
+            n: Int::zero(),
+            d: Nat::one(),
+        }
+    }
+    pub fn one() -> BigQ {
+        BigQ::int(Int::from_i128(1))
+    }
+    pub fn int(n: Int) -> BigQ {
+        BigQ { n, d: Nat::one() }
+    }
+    pub fn from_i128(x: i128) -> BigQ {
+        BigQ::int(Int::from_i128(x))
+    }
+    pub fn from_nat(n: Nat) -> BigQ {
+        BigQ::int(Int::from_nat(n))
+    }
+    pub fn from_q(q: Q) -> BigQ {
+        BigQ::new(Int::from_i128(q.num()), Nat::from_u128(q.den() as u128)).expect("den > 0")
+    }
+    pub fn new(n: Int, d: Nat) -> Result<BigQ, Error> {
+        if d.is_zero() {
+            return Err(Error::DivZero);
+        }
+        if d.is_one() || n.is_zero() {
+            return Ok(BigQ {
+                d: if n.is_zero() { Nat::one() } else { d },
+                n,
+            });
+        }
+        let g = Nat::gcd(&n.mag, &d);
+        if g.is_one() {
+            return Ok(BigQ { n, d });
+        }
+        let nm = n.mag.divrem(&g).0;
+        Ok(BigQ {
+            n: Int::make(n.neg, nm),
+            d: d.divrem(&g).0,
+        })
+    }
+    pub fn num(&self) -> &Int {
+        &self.n
+    }
+    pub fn den(&self) -> &Nat {
+        &self.d
+    }
+    pub fn is_int(&self) -> bool {
+        self.d.is_one()
+    }
+    pub fn is_zero(&self) -> bool {
+        self.n.is_zero()
+    }
+    pub fn to_i128(&self) -> Option<i128> {
+        if self.is_int() {
+            self.n.to_i128()
+        } else {
+            None
+        }
+    }
+    /// Tamaño aproximado en bits (numerador + denominador).
+    pub fn bits(&self) -> u64 {
+        self.n.mag.bits() + self.d.bits()
+    }
+    pub fn neg(&self) -> BigQ {
+        BigQ {
+            n: self.n.neg(),
+            d: self.d.clone(),
+        }
+    }
+    pub fn add(&self, o: &BigQ) -> BigQ {
+        if self.is_int() && o.is_int() {
+            return BigQ::int(self.n.add(&o.n));
+        }
+        let n = self
+            .n
+            .mul(&Int::make(false, o.d.clone()))
+            .add(&o.n.mul(&Int::make(false, self.d.clone())));
+        BigQ::new(n, self.d.mul(&o.d)).expect("den > 0")
+    }
+    pub fn sub(&self, o: &BigQ) -> BigQ {
+        self.add(&o.neg())
+    }
+    pub fn mul(&self, o: &BigQ) -> BigQ {
+        if self.is_int() && o.is_int() {
+            return BigQ::int(self.n.mul(&o.n));
+        }
+        // Reducción cruzada: (a/b)(c/d) = (a/g₁ · c/g₂) / (b/g₂ · d/g₁) con g₁ = mcd(a, d),
+        // g₂ = mcd(c, b). Como a/b y c/d ya están reducidos, el resultado también lo está, y
+        // los MCD son de los factores (más pequeños), no del producto.
+        let g1 = Nat::gcd(&self.n.mag, &o.d);
+        let g2 = Nat::gcd(&o.n.mag, &self.d);
+        let div = |x: &Nat, g: &Nat| if g.is_one() { x.clone() } else { x.divrem(g).0 };
+        let n = div(&self.n.mag, &g1).mul(&div(&o.n.mag, &g2));
+        let d = div(&self.d, &g2).mul(&div(&o.d, &g1));
+        if n.is_zero() {
+            return BigQ::zero();
+        }
+        BigQ {
+            n: Int::make(self.n.neg != o.n.neg, n),
+            d,
+        }
+    }
+    pub fn recip(&self) -> Result<BigQ, Error> {
+        if self.n.is_zero() {
+            return Err(Error::DivZero);
+        }
+        Ok(BigQ {
+            n: Int::make(self.n.neg, self.d.clone()),
+            d: self.n.mag.clone(),
+        })
+    }
+    pub fn div(&self, o: &BigQ) -> Result<BigQ, Error> {
+        Ok(self.mul(&o.recip()?))
+    }
+    /// Potencia entera; `0^0 = 1`, `0^k` con k < 0 es división entre cero.
+    /// Devuelve `Overflow` si el resultado superaría `max_bits`.
+    pub fn pow(&self, e: i128, max_bits: u64) -> Result<BigQ, Error> {
+        if e < 0 {
+            return self
+                .recip()?
+                .pow(e.checked_neg().ok_or(Error::Overflow)?, max_bits);
+        }
+        if e == 0 {
+            return Ok(BigQ::one());
+        }
+        if self.is_zero() {
+            return Ok(BigQ::zero());
+        }
+        let unit = self.is_int() && self.n.mag.is_one();
+        if unit {
+            return Ok(if self.n.neg && e % 2 == 1 {
+                self.clone()
+            } else {
+                BigQ::one()
+            });
+        }
+        if (self.bits().saturating_sub(1) as u128).saturating_mul(e as u128) > max_bits as u128 {
+            return Err(Error::Overflow);
+        }
+        // (n/d)ᵉ = nᵉ/dᵉ, ya reducido: mcd(n, d) = 1 ⇒ mcd(nᵉ, dᵉ) = 1. Sin ningún MCD.
+        let e = e as u128;
+        Ok(BigQ {
+            n: Int::make(self.n.neg && e % 2 == 1, self.n.mag.pow(e)),
+            d: self.d.pow(e),
+        })
+    }
+}
+
+impl fmt::Display for BigQ {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_int() {
+            write!(f, "{}", self.n)
+        } else {
+            write!(f, "{}/{}", self.n, self.d)
+        }
+    }
+}
