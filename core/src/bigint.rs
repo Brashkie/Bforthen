@@ -388,6 +388,12 @@ impl Int {
     pub fn from_nat(mag: Nat) -> Int {
         Int { neg: false, mag }
     }
+    pub fn is_negative(&self) -> bool {
+        self.neg
+    }
+    pub fn is_odd(&self) -> bool {
+        self.mag.rem_u64(2) == 1
+    }
     /// Lee un entero en decimal, con `-` opcional.
     pub fn from_decimal(s: &str) -> Option<Int> {
         match s.strip_prefix('-') {
@@ -507,6 +513,10 @@ impl BigQ {
     }
     pub fn den(&self) -> &Nat {
         &self.d
+    }
+    /// `Some(false)` si vale 1, `Some(true)` si vale −1; `None` en otro caso.
+    pub fn unit_sign(&self) -> Option<bool> {
+        (self.is_int() && self.n.mag.is_one()).then_some(self.n.neg)
     }
     pub fn is_int(&self) -> bool {
         self.d.is_one()

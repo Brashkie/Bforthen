@@ -140,14 +140,21 @@ pub fn binom(n: i128, k: i128) -> R<Q> {
     if k < 0 || (n >= 0 && k > n) {
         return Ok(Q::ZERO);
     }
-    let k = if n >= 0 { k.min(n - k) } else { k }; // simetría solo para n >= 0
+    // C(−m, k) = (−1)^k C(m + k − 1, m − 1): con m pequeño y k grande, el producto corto
+    let (top, sign) = if n >= 0 {
+        (n, false)
+    } else {
+        let t = k.checked_sub(n).and_then(|t| t.checked_sub(1));
+        (t.ok_or(Error::Overflow)?, k % 2 == 1)
+    };
+    let k = k.min(top - k);
     if k > MAX_BINOM_K {
         return Err(Error::Overflow);
     }
     let mut acc = Q::ONE;
     for i in 0..k {
-        let f = n.checked_sub(i).ok_or(Error::Overflow)?;
+        let f = top.checked_sub(i).ok_or(Error::Overflow)?;
         acc = acc.mul(Q::int(f))?.div(Q::int(i + 1))?;
     }
-    Ok(acc)
+    if sign { acc.neg() } else { Ok(acc) }
 }

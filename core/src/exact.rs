@@ -147,8 +147,25 @@ fn eval_big(a: &Arena, id: Id, env: &mut ExactEnv) -> Result<BigQ, Error> {
         }
         Node::Pow(b, e) => {
             let base = eval_big(a, b, env)?;
-            let k = int_arg(&eval_big(a, e, env)?)?;
-            base.pow(k, env.lim.max_bits)?
+            let ev = eval_big(a, e, env)?;
+            if !ev.is_int() {
+                return Err(Error::Domain);
+            }
+            match ev.num().to_i128() {
+                Some(k) => base.pow(k, env.lim.max_bits)?,
+                // exponente fuera de i128 (p. ej. 40!): exacto solo con base 0, 1 o −1, que
+                // dependen del signo o de la paridad del exponente
+                None => match base.unit_sign() {
+                    Some(false) => BigQ::one(),
+                    Some(true) if ev.num().is_odd() => base,
+                    Some(true) => BigQ::one(),
+                    None if base.is_zero() && ev.num().is_negative() => {
+                        return Err(Error::DivZero);
+                    }
+                    None if base.is_zero() => BigQ::zero(),
+                    None => return Err(Error::Overflow),
+                },
+            }
         }
         Node::Fact(x) => {
             let k = int_arg(&eval_big(a, x, env)?)?;
@@ -185,17 +202,24 @@ fn eval_big(a: &Arena, id: Id, env: &mut ExactEnv) -> Result<BigQ, Error> {
             if k < 0 || (n >= 0 && k > n) {
                 return Ok(BigQ::zero());
             }
-            let k = if n >= 0 { k.min(n - k) } else { k };
+            // C(−m, k) = (−1)^k C(m + k − 1, m − 1): con m pequeño y k grande, el producto corto
+            let (top, sign) = if n >= 0 {
+                (n, false)
+            } else {
+                let t = k.checked_sub(n).and_then(|t| t.checked_sub(1));
+                (t.ok_or(Error::Overflow)?, k % 2 == 1)
+            };
+            let k = k.min(top - k);
             if k > env.lim.max_binom_k {
                 return Err(Error::Overflow);
             }
             env.spend(k as u128)?;
             let mut acc = BigQ::one();
             for i in 0..k {
-                let f = BigQ::from_i128(n.checked_sub(i).ok_or(Error::Overflow)?);
+                let f = BigQ::from_i128(top.checked_sub(i).ok_or(Error::Overflow)?);
                 acc = acc.mul(&f).div(&BigQ::from_i128(i + 1))?;
             }
-            acc
+            if sign { acc.neg() } else { acc }
         }
         Node::Sum { var, lo, hi, body } => {
             let lo = int_arg(&eval_big(a, lo, env)?)?;

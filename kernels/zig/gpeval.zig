@@ -284,17 +284,26 @@ fn binom(n: i128, k: i128) Val {
             }
         }
     }
-    const kk = if (n >= 0) @min(k, n - k) else k;
+    // C(−m, k) = (−1)^k C(m + k − 1, m − 1): con m pequeño y k grande, el producto corto
+    var top = n;
+    var negate = false;
+    if (n < 0) {
+        const t = @subWithOverflow(k, n);
+        if (t[1] != 0) return OV;
+        top = t[0] - 1;
+        negate = @rem(k, 2) != 0;
+    }
+    const kk = @min(k, top - k);
     if (kk > MAX_BINOM_K) return OV;
     var acc: i128 = 1;
     var i: i128 = 0;
     while (i < kk) : (i += 1) {
-        const f = @subWithOverflow(n, i);
+        const f = @subWithOverflow(top, i);
         if (f[1] != 0) return OV;
         acc = cmul(acc, f[0]) orelse return OV;
-        acc = @divTrunc(acc, i + 1); // exacta: acc = C(n, i + 1)
+        acc = @divTrunc(acc, i + 1); // exacta: acc = C(top, i + 1)
     }
-    return int(acc);
+    return int(if (negate) -acc else acc);
 }
 
 // ---- evaluación por vectores ----------------------------------------------------------------
