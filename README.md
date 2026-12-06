@@ -53,14 +53,16 @@ Todo lo demás (enteros grandes, hashing, generadores aleatorios, analizadores�
 
 | Lenguaje | Papel |
 |---|---|
-| **Rust** | Núcleo: AST, enumeración paralela, deduplicación, orquestación |
-| **ASM x86-64** | Aritmética modular (huellas), MCD binario y operaciones críticas (`kernels/asm/`) |
-| **Zig** | Evaluación en `f128` y kernels numéricos |
-| **C** | Biblioteca de algoritmos clásicos (generadores de sucesiones) |
-| **Fortran** | Verificador independiente en `real(16)` |
-| **Ada/SPARK** | Núcleo aritmético con contratos demostrados formalmente |
+| **Rust** | Núcleo: AST, enumeración paralela, deduplicación, demostradores, orquestación |
+| **ASM x86-64** | Multiplicación módulo 2⁶¹ − 1 (huellas) y MCD binario (`kernels/asm/`) |
+| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros y módulo 2), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación |
+| **C** | Biblioteca de 39 algoritmos clásicos con enteros grandes propios (generadores de sucesiones) |
+| **Fortran** | Verificador independiente: fracciones continuas en `real(16)` y algoritmos de matrices (ecuaciones de Brent) |
+| **Ada/SPARK** | Referencia demostrada formalmente de la aritmética del ASM y de los factores del kernel de matrices |
 
-Detalle en [docs/LENGUAJES.md](docs/LENGUAJES.md).
+Cada pieza va en el lenguaje que mejor la resuelve, sin copias del mismo código en dos
+lenguajes, y cada cambio se mide antes de quedarse (`bforthen medir`, con huella de resultados).
+Detalle, mediciones y lo que se probó y se descartó en [docs/LENGUAJES.md](docs/LENGUAJES.md).
 
 ## Documentación
 
@@ -80,11 +82,11 @@ Bforthen/
 ├── core/            Rust + ASM: núcleo del motor
 ├── kernels/
 │   ├── asm/         ASM x86-64: kernels en ensamblador propio (bf_x86_64.S)
-│   ├── zig/         Zig: aritmética f128, fracciones continuas
+│   ├── zig/         Zig: matrices (flips.zig), evaluador evolutivo (gpeval.zig), f128 (zk.zig)
 │   └── c/           C: biblioteca de algoritmos clásicos
 ├── verify/
-│   ├── fortran/     Fortran: verificador independiente real(16)
-│   └── spark/       Ada/SPARK: kernels con prueba formal
+│   ├── fortran/     Fortran: verificador independiente (real(16) y ecuaciones de Brent)
+│   └── spark/       Ada/SPARK: referencias con prueba formal
 ├── discoveries/     Hallazgos del motor (registros que solo crecen y catalogo.md)
 ├── docs/            Documentación técnica
 ├── media/           Imágenes (logo, banners, diagramas)
@@ -120,13 +122,24 @@ Bforthen/
   confirmadas con 24–31 cifras. Registro en `discoveries/fracciones.log`.
 
 - **Fase 0.7 ✅:** prueba formal en Ada/SPARK. `gnatprove` demuestra, para toda entrada, que la
-  multiplicación módulo 2⁶¹ − 1 es correcta (93/93 comprobaciones). El kernel ASM, comparado con
-  esa referencia demostrada en 10 millones de casos, da 0 discrepancias.
+  multiplicación módulo 2⁶¹ − 1 es correcta y, desde 2026-12, también las operaciones de factores
+  del kernel de matrices (comparar, sumar, carriles SIMD y módulo 2): 141/141 comprobaciones,
+  sin justificaciones. Los kernels ASM y Zig, comparados con esa referencia en millones de
+  casos, dan 0 discrepancias.
 
 - **Fase 0.8 ✅:** descubrimiento de algoritmos. Partiendo del método escolar, el motor redescubre
   la multiplicación de matrices 2×2 con 7 productos (Strassen) y la de 3×3 con 23 (Laderman, el
   mejor resultado conocido), y las redes de ordenación de tamaño óptimo hasta n = 9. Todo queda
   **demostrado** (ecuaciones de Brent, principio 0-1). Registro en `discoveries/algoritmos.log`.
+  Después, con búsqueda módulo 2 y levantamiento a los enteros, alcanzó **los mejores algoritmos
+  conocidos** para 2×4·4×4 (26 productos), 3×3·3×4 (29) y 4×4·4×4 (49), y las redes óptimas
+  para 11 y 12 entradas. Cada algoritmo de matrices se comprueba en Rust y, aparte, en Fortran.
+
+  | Matrices | 2×4·4×4 | 3×3·3×4 | 4×4·4×4 | 3×4·4×4 | 3×3·3×5 | 4×4·4×5 | 4×5·5×5 | 5×5·5×5 |
+  |---|---|---|---|---|---|---|---|---|
+  | Método escolar | 32 | 36 | 64 | 48 | 45 | 80 | 100 | 125 |
+  | **Bforthen** | **26** | **29** | **49** | 39 | 37 | 63 | 84 | 106 |
+  | Mejor conocido | 26 | 29 | 49 | 38 | 36 | 61 | 76 | 93 |
 
 - **Fase 0.9 ✅:** búsqueda evolutiva. El motor encuentra fórmulas de tamaño 16–19 que la
   enumeración no alcanza: Motzkin, desarreglos, involuciones y Pell, como sumas de dos variables,
@@ -134,16 +147,23 @@ Bforthen/
 
 - **Fase 1.0 🔶:** ejecución autónoma. `bforthen autonomo 24` encadena todos los motores sin
   intervención, con registro auditable, huella del ejecutable, estado reanudable e informe en
-  `discoveries/informe-autonomo.md`. Una demostración de 15 minutos ya encontró las redes de
-  ordenación óptimas para 11 y 12 entradas. Faltan las 24 h, que se pueden acumular en sesiones
-  (`bforthen autonomo 24 3`, y después `bforthen autonomo reanudar 3`).
+  `discoveries/informe-autonomo.md`. Las 24 h se acumulan en sesiones (`bforthen autonomo 24 3`,
+  y después `bforthen autonomo reanudar 3`): llevadas **12,48 h de 24**, con los récords de
+  matrices de arriba, 0 errores y 0 discrepancias en la comprobación de integridad contra SPARK.
 
 - **Fase 1.1 ✅:** demostrador de Zeilberger. Las fórmulas de Motzkin, desarreglos, involuciones,
   Pell y Jacobsthal pasan de CONJETURA a **DEMOSTRADO para todo n**, con certificado comprobable;
   también Σ C(n,k) = 2ⁿ y Vandermonde. En 3 000 afirmaciones aleatorias no demostró ninguna falsa.
 
-- **Optimización:** kernel ASM propio (`kernels/asm/bf_x86_64.S`, MCD binario) y caminos rápidos en la
-  aritmética exacta: la minería es 6 veces más rápida y la enumeración con validación, 12 veces.
+- **Optimización** (cada cambio medido, con los mismos resultados antes y después):
+  - Kernel ASM propio (`kernels/asm/bf_x86_64.S`, MCD binario) y caminos rápidos en la aritmética
+    exacta: la minería es 6 veces más rápida y la enumeración con validación, 12 veces.
+  - Búsqueda de matrices en Zig: 53–86 veces más rápida que la versión en Rust; después, por
+    columnas con SIMD y azar sin divisiones, la búsqueda 5×5×5 es unas 3,7 veces más rápida.
+  - Evaluador de la búsqueda evolutiva en Zig: 30,7 → 22,7 µs por fórmula.
+  - Biblioteca C: el catálogo completo con 1000 términos pasa de 12,3 s a 1,4 s.
+  - Lo que no mejora se descarta (por ejemplo, compilar para la CPU concreta o un MCD con
+    división en ASM); queda anotado en [docs/LENGUAJES.md](docs/LENGUAJES.md).
 
 Detalle en [docs/NUCLEO.md](docs/NUCLEO.md).
 

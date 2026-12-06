@@ -183,3 +183,4 @@
 2026-12-06T16:20:57Z  FIN     matrices  3x3x5, semilla 3605440319068504271, 584 s  586.7 s  nuevos=0  38 productos (4815715270 flips mod 2, mejor mod 2 37, 1 de 16 levantados; registrado 37, mejor conocido 36)
 2026-12-06T16:21:05Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  4.9 s  nuevos=0  1001747 casos, 0 discrepancias
 2026-12-06T16:21:05Z  PAUSA    autonomo  ciclos=37 nuevos=0 sesion=10811 s acumulado=12.48 h de 24 h
+2026-12-06T17:26:49Z  REANUDA  autonomo  horas=24 semilla=1796217772543695676 hilos=12 huella=4dd8184876bcf0e0 fin_unix=1796588809 ciclo=37
