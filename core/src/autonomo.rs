@@ -543,6 +543,10 @@ impl Run {
             s.normalize();
             // solo cuenta si mejora el método escolar y lo ya registrado
             let better = s.rank() < n * m * p && prev.is_none_or(|p| s.rank() < p);
+            // un récord se comprueba también en Fortran (otro proceso, otro lenguaje)
+            if better && tensor::fortran_check(&s) == Some(false) {
+                return Err("el verificador Fortran refuta el algoritmo (no debería ocurrir)".into());
+            }
             let added = if better {
                 vec![(
                     "algoritmos.log".to_string(),

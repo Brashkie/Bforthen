@@ -1,6 +1,6 @@
 # Catálogo de hallazgos de Bforthen
 
-> Generado por `bforthen catalogo` el 2026-12-05T23:49:12Z a partir de los registros de `discoveries/`,
+> Generado por `bforthen catalogo` el 2026-12-06T16:21:05Z a partir de los registros de `discoveries/`,
 > que solo crecen. Para regenerarlo: `bforthen catalogo` desde la raíz del proyecto.
 
 | Estado | Significado |
@@ -301,12 +301,12 @@ Un algoritmo para multiplicar una matriz $n \times m$ por una $m \times p$ con m
 | $2 \times 4 \cdot 4 \times 4$ | **26** | 32 | 26 |
 | $3 \times 3 \cdot 3 \times 3$ | **23** | 27 | 23 |
 | $3 \times 3 \cdot 3 \times 4$ | **29** | 36 | 29 |
-| $3 \times 3 \cdot 3 \times 5$ | **37** | 45 | — |
+| $3 \times 3 \cdot 3 \times 5$ | **37** | 45 | 36 |
 | $3 \times 4 \cdot 4 \times 4$ | **39** | 48 | 38 |
 | $4 \times 4 \cdot 4 \times 4$ | **49** | 64 | 49 |
-| $4 \times 4 \cdot 4 \times 5$ | **63** | 80 | — |
-| $4 \times 5 \cdot 5 \times 5$ | **84** | 100 | — |
-| $5 \times 5 \cdot 5 \times 5$ | **106** | 125 | — |
+| $4 \times 4 \cdot 4 \times 5$ | **63** | 80 | 61 |
+| $4 \times 5 \cdot 5 \times 5$ | **84** | 100 | 76 |
+| $5 \times 5 \cdot 5 \times 5$ | **106** | 125 | 93 |
 
 <details><summary>2×2 · 2×2 con 7 productos</summary>
 

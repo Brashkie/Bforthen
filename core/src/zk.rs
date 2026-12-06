@@ -42,10 +42,13 @@ unsafe extern "C" {
         yp: u32,
         yn: u32,
         lambda: i32,
+        slot: u32,
+        r: u32,
         sign: *mut i32,
         rp: *mut u32,
         rn: *mut u32,
     ) -> c_int;
+    fn zk_factor_ops_gf2(x: u32, y: u32, slot: u32, r: u32, same: *mut i32, sum: *mut u32) -> c_int;
     fn zk_gp_arena_len() -> usize;
     fn zk_gp_values(tree: *const u8, len: usize, arena: *mut GpVal, out: *mut GpVal) -> c_int;
     #[allow(clippy::too_many_arguments)]
@@ -264,15 +267,40 @@ pub fn gp_values(tree: &[u8], arena: &mut [GpVal], out: &mut [GpVal; 24]) -> boo
     }
 }
 
+/// Carril y número de términos de la columna de prueba del kernel SIMD, sacados de la
+/// entrada: cada caso cae en un carril (y un bloque) distinto, de forma reproducible.
+fn lane_of(h: u64) -> (u32, u32) {
+    let h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    let slot = (h >> 40) as u32 % 128;
+    let r = slot + 1 + (h >> 20) as u32 % (128 - slot);
+    (slot, r)
+}
+
 /// Operaciones de factores del kernel de flips: (σ con X = σ·Y o 0, X + λ·Y si queda en
-/// {−1, 0, 1}). Factores como (máscara +1, máscara −1). `None` si la entrada no es válida.
+/// {−1, 0, 1}). Factores como (máscara +1, máscara −1). σ sale de la búsqueda SIMD de parejas
+/// de la búsqueda real (2 si el kernel marca un carril que no toca). `None` si la entrada no
+/// es válida.
 pub fn factor_ops(x: (u32, u32), y: (u32, u32), lambda: i32) -> Option<(i32, Option<(u32, u32)>)> {
     let (mut s, mut p, mut n) = (0i32, 0u32, 0u32);
+    let h = ((x.0 as u64) << 32 | x.1 as u64) ^ ((y.0 as u64) << 32 | y.1 as u64).rotate_left(17);
+    let (slot, r) = lane_of(h ^ lambda as u64);
     // SAFETY: función pura; solo escribe en las tres variables locales
-    let r = unsafe { zk_factor_ops(x.0, x.1, y.0, y.1, lambda, &mut s, &mut p, &mut n) };
-    match r {
+    let ret = unsafe {
+        zk_factor_ops(x.0, x.1, y.0, y.1, lambda, slot, r, &mut s, &mut p, &mut n)
+    };
+    match ret {
         1 => Some((s, Some((p, n)))),
         0 => Some((s, None)),
         _ => None,
     }
+}
+
+/// Lo mismo módulo 2: (1 si X = Y según el carril SIMD, 0 si no; X + Y = X xor Y).
+pub fn factor_ops_gf2(x: u32, y: u32) -> (i32, u32) {
+    let (mut s, mut sum) = (0i32, 0u32);
+    let (slot, r) = lane_of((x as u64) << 32 | y as u64);
+    // SAFETY: función pura; slot < r ≤ 128 por construcción
+    let ret = unsafe { zk_factor_ops_gf2(x, y, slot, r, &mut s, &mut sum) };
+    debug_assert_eq!(ret, 1);
+    (s, sum)
 }

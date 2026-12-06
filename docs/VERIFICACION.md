@@ -93,7 +93,7 @@ Se ejecutan como **procesos aparte** del núcleo, de modo que un error en Rust/Z
 
 | Carpeta | Lenguaje | Papel | Fase |
 |---|---|---|---|
-| `verify/fortran/` | Fortran 2008 | Recalcula los candidatos numéricos en `real(16)` | 0.6 |
+| `verify/fortran/` | Fortran 2008 | Recalcula los candidatos numéricos en `real(16)`; comprueba los algoritmos de matrices (ecuaciones de Brent) | 0.6, 1.x |
 | `verify/spark/` | Ada/SPARK | Kernels aritméticos con prueba formal (`gnatprove`); referencia del ASM | 0.7 |
 
 Protocolo de `verify/fortran/cfverify.f90` (texto plano por stdin/stdout, una petición por línea):
@@ -101,7 +101,13 @@ Protocolo de `verify/fortran/cfverify.f90` (texto plano por stdin/stdout, una pe
 ```
 entrada:  CF <na> <a_0 … a_na−1> <nb> <b_0 … b_nb−1> <constante> <p> <q> <r> <s>
 salida:   OK <cifras> <valor>   |   FAIL <motivo>
+
+entrada:  BR <n> <m> <p> <r> <coeficientes: por término, u (n·m), v (m·p), w (n·p)>
+salida:   OK   |   FAIL <motivo>   |   FAIL <a> <b> <c> <valor>
 ```
+
+`BR` afirma que los r productos multiplican una matriz n×m por una m×p (ecuaciones de Brent);
+si no, da la primera ecuación incumplida (índices desde 0) y el valor que da el algoritmo.
 
 que afirma `a(0) + b(1)/(a(1) + b(2)/(a(2) + …)) = (p + q·c)/(r + s·c)`, con los coeficientes de
 a(n) y b(n) en orden ascendente y `c ∈ {e, pi, zeta2, zeta3, ln2}`. Ejemplo (Apéry):
@@ -139,10 +145,13 @@ cálculo de las constantes, no en el algoritmo.
 | todo el paquete | ausencia de errores en tiempo de ejecución: desbordamientos, rangos, divisiones |
 | `Bforthen.Factors.Neg (X)` | coeficiente a coeficiente, `Coef (Result, I) = −Coef (X, I)`, y el resultado es válido |
 | `Bforthen.Factors.Is_Zero (X)` | `Result` ⇔ todos los coeficientes son 0 |
-| `Bforthen.Factors.Sign (X, Y)` | `Result = 1` ⇔ X = Y; `−1` ⇒ X = −Y; `0` ⇒ ni X = Y ni X = −Y |
+| `Bforthen.Factors.Sign (X, Y)` | `Result = 1` ⇔ X = Y; `−1` ⇒ X = −Y; `0` ⇒ ni X = Y ni X = −Y; y `Result` es exactamente lo que dan los carriles SIMD del kernel (`Pos_Lane`, `Neg_Lane`) |
 | `Bforthen.Factors.Combine (X, Y, λ)` | `Ok` ⇔ todos los coeficientes de X + λ·Y están en {−1, 0, 1}, y entonces `R` es válido y es X + λ·Y |
+| `Bforthen.Factors.Two_Of_Three (A, B, C)` | bit a bit: puesto ⇔ al menos dos de A, B, C lo tienen (candidatas a fusión) |
+| `Bforthen.Factors.Add2 (X, Y)` | módulo 2: cada coeficiente es la suma mod 2 |
+| `Bforthen.Factors.Same2 (X, Y)` | módulo 2: `Result` ⇔ X = Y ⇔ todos los coeficientes coinciden |
 
-Resultado: **127/127 comprobaciones demostradas** (CVC5, Z3 y Alt-Ergo; 93 de `Bforthen.Arith` y 34
+Resultado: **141/141 comprobaciones demostradas** (CVC5, Z3 y Alt-Ergo; 93 de `Bforthen.Arith` y 48
 de `Bforthen.Factors`, el modelo del kernel Zig de matrices), con 0 justificadas,
 0 sin demostrar y 0 `pragma Assume`. `Mulmod` usa el mismo plegado de Mersenne que el ASM; las
 cotas no lineales del producto se dan al demostrador con `pragma Assert` intermedios, que

@@ -17,8 +17,6 @@
 //! `CONJETURA (P cifras)`, con P el mínimo de las dos implementaciones.
 
 use std::collections::HashSet;
-use std::io::{BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::eval::{Env, eval};
@@ -450,20 +448,16 @@ pub fn known(cf: &Cf) -> Option<&'static str> {
 
 /// Ruta del verificador Fortran compilado por `build.rs` (vacía si no hay gfortran).
 pub fn fortran_path() -> Option<&'static str> {
-    let p = env!("BFORTHEN_CFVERIFY");
-    (!p.is_empty() && std::path::Path::new(p).exists()).then_some(p)
+    crate::fortran::path()
 }
 
 /// Pide al verificador Fortran las cifras de coincidencia de cada petición, repartidas en
 /// varios procesos. `None` si el verificador no está disponible o no respondió.
 pub fn fortran_verify(reqs: &[(Cf, String, Mobius)], threads: usize) -> Vec<Option<f64>> {
-    let Some(exe) = fortran_path() else {
-        return vec![None; reqs.len()];
-    };
     let line = |(cf, c, m): &(Cf, String, Mobius)| {
         let j = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(" ");
         format!(
-            "CF {} {} {} {} {c} {} {} {} {}\n",
+            "CF {} {} {} {} {c} {} {} {} {}",
             cf.a.len(),
             j(&cf.a),
             cf.b.len(),
@@ -474,45 +468,18 @@ pub fn fortran_verify(reqs: &[(Cf, String, Mobius)], threads: usize) -> Vec<Opti
             m.s
         )
     };
-    let procs = threads.clamp(1, 16).min(reqs.len().max(1));
-    let chunk = reqs.len().div_ceil(procs);
-    let parts: Vec<Vec<Option<f64>>> = parallel(procs, procs, |i| {
-        let slice = &reqs[(i * chunk).min(reqs.len())..((i + 1) * chunk).min(reqs.len())];
-        if slice.is_empty() {
-            return vec![];
-        }
-        let run = || -> Option<Vec<Option<f64>>> {
-            let mut child = Command::new(exe)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()
-                .ok()?;
-            let input: String = slice.iter().map(line).collect();
-            let mut stdin = child.stdin.take()?;
-            // escritura en otro hilo: así no se bloquea si la salida llena su tubería
-            let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-            let out = BufReader::new(child.stdout.take()?);
-            let res: Vec<Option<f64>> = out
-                .lines()
-                .map(|l| {
-                    let l = l.ok()?;
-                    let mut it = l.split_whitespace();
-                    match it.next() {
-                        Some("OK") => it.next()?.parse().ok(),
-                        _ => Some(0.0),
-                    }
-                })
-                .collect();
-            let _ = writer.join();
-            let _ = child.wait();
-            Some(res)
-        };
-        let mut r = run().unwrap_or_default();
-        r.resize(slice.len(), None);
-        r
-    });
-    parts.into_iter().flatten().collect()
+    let lines: Vec<String> = reqs.iter().map(line).collect();
+    crate::fortran::query(&lines, threads)
+        .into_iter()
+        .map(|l| {
+            let l = l?;
+            let mut it = l.split_whitespace();
+            match it.next() {
+                Some("OK") => it.next()?.parse().ok(),
+                _ => Some(0.0),
+            }
+        })
+        .collect()
 }
 
 // ---- búsqueda ------------------------------------------------------------------------------

@@ -10,6 +10,8 @@
 --    D a b   →  1 r | 0  (suma i64 con detección de desbordamiento)
 --    F xp xn yp yn l  →  s 1 rp rn | s 0  (factores del grafo de flips: s = Sign (X, Y) y
 --                        X + l·Y con Combine; máscaras de 32 bits, l = ±1)
+--    G x y            →  s r  (factores módulo 2: s = 1 si Same2 (X, Y), si no 0;
+--                        r = Add2 (X, Y))
 --
 --  Responde una línea por petición; ERR si la petición no es válida.
 with Ada.Text_IO;     use Ada.Text_IO;
@@ -121,6 +123,24 @@ procedure Bforthen_Spark with SPARK_Mode => Off is
          & (if Ok then "1 " & Img (Wide (R.P)) & " " & Img (Wide (R.N)) else "0"));
    end Factor_Request;
 
+   --  G x y: operaciones demostradas módulo 2 de Bforthen.Factors.
+   procedure Gf2_Request is
+      use Bforthen.Factors;
+      XV : constant Wide := Next;
+      YV : constant Wide := Next;
+   begin
+      if Bad or else XV not in 0 .. 2**32 - 1 or else YV not in 0 .. 2**32 - 1 then
+         Put_Line ("ERR");
+         return;
+      end if;
+      declare
+         X : constant Interfaces.Unsigned_32 := Interfaces.Unsigned_32 (XV);
+         Y : constant Interfaces.Unsigned_32 := Interfaces.Unsigned_32 (YV);
+      begin
+         Put_Line ((if Same2 (X, Y) then "1 " else "0 ") & Img (Wide (Add2 (X, Y))));
+      end;
+   end Gf2_Request;
+
    Op   : Character;
    X, Y : Wide;
    Ok   : Boolean;
@@ -140,6 +160,9 @@ begin
       Pos := Pos + 1;
       if Op = 'F' then
          Factor_Request;
+         goto Continue;
+      elsif Op = 'G' then
+         Gf2_Request;
          goto Continue;
       end if;
       X := Next;

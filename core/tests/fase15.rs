@@ -136,6 +136,30 @@ fn factores_zig_coinciden_con_el_modelo() {
 }
 
 #[test]
+fn parejas_simd_mod_2_y_carriles_de_todos_los_bloques() {
+    // módulo 2: pareja ⇔ máscaras iguales, suma = XOR (σ = 2 sería un carril de más)
+    for x in 0..64u32 {
+        for y in 0..64u32 {
+            assert_eq!(bforthen::zk::factor_ops_gf2(x, y), ((x == y) as i32, x ^ y));
+        }
+    }
+    // factores de 32 coeficientes y signos opuestos, en carriles repartidos por los 8 bloques
+    let mut rng = bforthen::rng::Rng::new(7);
+    for _ in 0..20_000 {
+        let p = rng.next_u64() as u32;
+        let n = (rng.next_u64() as u32) & !p;
+        let x = (p, n);
+        assert_eq!(bforthen::zk::factor_ops(x, x, 1).unwrap().0, 1);
+        let s = bforthen::zk::factor_ops(x, (n, p), 1).unwrap().0;
+        assert_eq!(s, if p == n { 1 } else { -1 });
+        let y = (p ^ 1, n & !1);
+        if y != x && (y.0 & y.1) == 0 {
+            assert_eq!(bforthen::zk::factor_ops(x, y, 1).unwrap().0, 0);
+        }
+    }
+}
+
+#[test]
 fn strassen_por_strassen_da_4x4_con_49() {
     let s = tensor::walk(2, 2, 2, 7, 3, 1_000_000, 200_000).best;
     let k = s.kron(&s);

@@ -161,19 +161,20 @@ void ck_gen_tetraedricos(ck_out *o) {
 }
 
 /* Teselaciones de un rectángulo 2×n con dominós: se elige cuántos pares horizontales k
- * hay y su posición entre las n − k piezas: Σ_k C(n − k, k), con binomiales exactos. */
+ * hay y su posición entre las n − k piezas: Σ_k C(n − k, k), con binomiales exactos.
+ * Cada binomial sale del anterior:
+ *   C(n−k−1, k+1) = C(n−k, k) · (n−2k)(n−2k−1) / ((k+1)(n−k))   (división exacta). */
 void ck_gen_domino(ck_out *o) {
     ck_big s, c;
     for (int64_t n = 0; ck_more(o); n++) {
         ck_big_set(&s, 0);
+        ck_big_set(&c, 1); /* C(n, 0) */
         for (int64_t k = 0; 2 * k <= n; k++) {
-            int64_t m = n - k;
-            ck_big_set(&c, 1); /* C(m, i) para i = 0..k */
-            for (int64_t i = 0; i < k; i++) {
-                CK_TRY(o, ck_big_mul_small(&c, &c, m - i));
-                CK_TRY(o, ck_big_div_small(&c, &c, i + 1));
-            }
             CK_TRY(o, ck_big_add(&s, &s, &c));
+            if (2 * (k + 1) <= n) {
+                CK_TRY(o, ck_big_mul_small(&c, &c, (n - 2 * k) * (n - 2 * k - 1)));
+                CK_TRY(o, ck_big_div_small(&c, &c, (k + 1) * (n - k)));
+            }
         }
         ck_emit(o, &s);
     }

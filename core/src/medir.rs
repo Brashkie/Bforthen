@@ -164,56 +164,60 @@ pub fn run(scale: u64) -> Vec<Row> {
         print,
     });
 
-    // grafo de flips: 3×3×3, objetivo inalcanzable, flips fijos
+    // grafo de flips (enteros y módulo 2): objetivo inalcanzable, flips fijos, mejor de 3.
+    // 3×3×3 tiene ~25 términos; 5×5×5 más de 100, donde pesa la búsqueda de parejas.
     let flips = 200_000 * scale;
-    let t0 = Instant::now();
-    let r = crate::tensor::walk(3, 3, 3, 1, 0xB4_F11, flips, 200_000);
-    let secs = t0.elapsed().as_secs_f64();
-    let print = r
-        .best
-        .terms
-        .iter()
-        .flatten()
-        .flatten()
-        .fold(fnv(0, r.restarts), |h, &c| fnv(h, c as u8 as u64));
-    rows.push(Row {
-        kernel: "grafo de flips 3×3×3 (zk_flip_walk)",
-        lang: "Zig",
-        ns: secs * 1e9 / r.flips.max(1) as f64,
-        unit: "flip",
-        print,
-    });
-
-    // el mismo grafo de flips módulo 2 (XOR)
-    let t0 = Instant::now();
-    let r = crate::tensor::walk_gf2(3, 3, 3, 1, 0xB4_F11, flips, 200_000);
-    let secs = t0.elapsed().as_secs_f64();
-    let print = r
-        .best
-        .terms
-        .iter()
-        .flatten()
-        .flatten()
-        .fold(fnv(0, r.restarts), |h, &c| fnv(h, c as u8 as u64));
-    rows.push(Row {
-        kernel: "grafo de flips mod 2 3×3×3 (zk_flip_walk_gf2)",
-        lang: "Zig",
-        ns: secs * 1e9 / r.flips.max(1) as f64,
-        unit: "flip",
-        print,
-    });
+    for (kernel, gf2, d) in [
+        ("grafo de flips 3×3×3 (zk_flip_walk)", false, 3),
+        ("grafo de flips mod 2 3×3×3 (zk_flip_walk_gf2)", true, 3),
+        ("grafo de flips 5×5×5 (zk_flip_walk)", false, 5),
+        ("grafo de flips mod 2 5×5×5 (zk_flip_walk_gf2)", true, 5),
+    ] {
+        let (ns, print) = flip_row(gf2, d, flips);
+        rows.push(Row {
+            kernel,
+            lang: "Zig",
+            ns,
+            unit: "flip",
+            print,
+        });
+    }
     rows
+}
+
+/// ns por flip (mejor de 3 paseos idénticos) y huella del esquema final.
+fn flip_row(gf2: bool, d: usize, flips: u64) -> (f64, u64) {
+    let mut best = f64::INFINITY;
+    let mut print = 0;
+    for _ in 0..3 {
+        let t0 = Instant::now();
+        let r = if gf2 {
+            crate::tensor::walk_gf2(d, d, d, 1, 0xB4_F11, flips, 200_000)
+        } else {
+            crate::tensor::walk(d, d, d, 1, 0xB4_F11, flips, 200_000)
+        };
+        let ns = t0.elapsed().as_secs_f64() * 1e9 / r.flips.max(1) as f64;
+        best = best.min(ns);
+        print = r
+            .best
+            .terms
+            .iter()
+            .flatten()
+            .flatten()
+            .fold(fnv(0, r.restarts), |h, &c| fnv(h, c as u8 as u64));
+    }
+    (best, print)
 }
 
 /// Tabla legible: ns por operación, operaciones por segundo y huella.
 pub fn table(rows: &[Row]) -> String {
     let mut s = format!(
-        "{:<38} {:<5} {:>10} {:>13} {:<9} huella\n",
+        "{:<46} {:<5} {:>10} {:>13} {:<9} huella\n",
         "kernel", "leng.", "ns/op", "op/s", "op ="
     );
     for r in rows {
         s.push_str(&format!(
-            "{:<38} {:<5} {:>10.1} {:>13.0} {:<9} {:016x}\n",
+            "{:<46} {:<5} {:>10.1} {:>13.0} {:<9} {:016x}\n",
             r.kernel,
             r.lang,
             r.ns,

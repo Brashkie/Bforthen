@@ -36,6 +36,11 @@ se escribe en el proyecto.
 - **`mulmod61(a, b)`** (`core/src/arch/x86_64.rs`): producto de 128 bits con `mul` y reducción módulo
   2⁶¹ − 1. Va incrustado con `asm!` porque está en los bucles más internos y una llamada costaría más
   que la propia operación. Se comprueba contra la referencia demostrada en SPARK.
+- Probado y descartado (2026-12-06, i5-10400): dar primero un paso de Euclides con `div` cuando un
+  operando del MCD es 2³² veces mayor que el otro. Ganó 1–9 % según la corrida, dentro del ruido,
+  y el evaluador Q no cambió: en esta CPU la división de 64 bits (40–90 ciclos) cuesta casi lo
+  mismo que las vueltas de Stein que ahorra. El MCD y `mulmod61` (1,1 ns) ya están cerca del
+  límite del hardware; el ASM se queda como estaba.
 - Más adelante: rutas AVX2 para evaluar 4 puntos de huella a la vez.
 
 ### Zig: precisión alta y kernels numéricos
@@ -54,6 +59,20 @@ se escribe en el proyecto.
   Rust lanza un paseo por hilo con un indicador de parada atómico compartido y **demuestra**
   cada resultado con las ecuaciones de Brent, de forma independiente del kernel. Frente a la
   versión anterior en Rust, misma secuencia de flips y 53–86 veces más rápido por hilo.
+- **Columnas y SIMD** (2026-12-06): el esquema se guarda por columnas (todas las máscaras de un
+  factor seguidas) y las parejas de un término salen de comparar su factor con 16 términos a la
+  vez (`@Vector(16, u32)`): una máscara de bits por factor. Elegir pareja para un flip es contar
+  bits y tomar el k-ésimo; las candidatas a fusión son «coinciden en dos de tres factores»,
+  `(A∧B)∨(A∧C)∨(B∧C)`. Mismo azar y mismo orden de parejas: las huellas de `medir` no cambian.
+  Mejor de varias pasadas: 3×3×3 1,8× (Z) y 1,45× (mod 2) por flip; 5×5×5 3,1× (Z) y 2,4× (mod 2);
+  búsqueda 5×5×5 completa (12 hilos, 36 millones de flips) de 31–35 s a 9,6–10,4 s.
+  Compilar para la CPU del equipo (`-mcpu native`, AVX2) solo ganó un 10–15 % en Z, dentro del
+  ruido en el resto, y el ejecutable dejaría de funcionar en otros procesadores: **descartado**.
+- **Azar sin divisiones** (2026-12-06): cada flip pide 5 números en [0, n) y `x % n` es una
+  división de 64 bits. Ahora es la parte alta de x·n (Lemire): una multiplicación. Por flip:
+  mod 2 3×3×3 1,38×, mod 2 5×5×5 1,15×, Z 5×5×5 1,08×; búsqueda 5×5×5 completa ~13 % más
+  rápida. Cambia qué números salen, así que cambian las huellas de flips 3×3×3
+  (`1b8ae7197afbb239` y `dd72f0858d367735`); las pruebas de Strassen, Laderman y mod 2 pasan igual.
 - Búsqueda **módulo 2** (`zk_flip_walk_gf2`): el esquema y el paseo de `flips.zig` son genéricos
   sobre el cuerpo con `comptime` (enteros: dos máscaras; GF(2): una, sumar es XOR), así que no hay
   una copia del kernel por cuerpo. 2,6× más rápido por flip; Rust levanta el resultado a los
@@ -85,6 +104,18 @@ algoritmo.
   con enteros grandes propios en base 10⁹ (`ck_big.c`, hasta ~1000 cifras).
 - Produce las **sucesiones objetivo** para las que el motor busca fórmulas (fase 0.5).
 - Interfaz en `kernels/c/include/ck.h`; enlace Rust en `core/src/ck.rs`.
+- Optimización (2026-12-06), con la huella de los 35 228 términos (39 sucesiones × hasta 1000)
+  idéntica antes y después:
+  - `ck_big_mul` acumula los productos parciales en 64 bits y propaga los acarreos cada 16
+    filas (16·(10⁹ − 1)² + 10⁹ < 2⁶⁴), en lugar de dividir en cada producto: `catalan_dp` 1,9×.
+  - Suma y resta sin saltos por cifra (parte común y cola por separado): 6–12 % en las
+    sucesiones que solo suman (Pascal, Bell, particiones).
+  - `domino` sigue siendo la suma de binomiales, pero cada C(n−k, k) sale del anterior con dos
+    productos y una división exacta: 1000 términos en 61 ms en lugar de 7,9 s (129×).
+  - En Rust, `Nat::from_decimal` (lee los términos que escribe C) trabaja sobre un solo vector:
+    las sucesiones sencillas pasan de ~7,5 a ~2,6 ms por 1000 términos.
+  - Catálogo completo (`bforthen sucesiones`): 1000 términos de 12,3 s a 1,4 s (8,9×); 200
+    términos de 65–108 ms a 38–45 ms.
 - `core/build.rs` (propio, sin crates) la compila con `zig cc -std=c11 -O2 -Wall -Wextra
   -Wpedantic -Werror`, la empaqueta con `zig ar` y la enlaza de forma estática. El
   ejecutable de Zig se puede cambiar con la variable `BFORTHEN_ZIG`.
@@ -96,11 +127,18 @@ algoritmo.
 - Calcula las constantes con **fórmulas distintas** de las de Zig (`exp`, `atan` y `log` de la
   biblioteca de gfortran, y ζ(3) por suma directa con corrección de Euler-Maclaurin).
 - Protocolo de texto en [VERIFICACION.md](VERIFICACION.md): responde `OK <cifras> <valor>` o `FAIL <motivo>`.
+- **Algoritmos de matrices** (2026-12-06): con la petición `BR`, desarrolla el tensor del
+  algoritmo, Σ u ⊗ v ⊗ w, con operaciones de arrays en enteros de 64 bits (una columna `u`
+  por cada pareja de coeficientes de v y w no nulos) y lo compara con el tensor de la
+  multiplicación. Cada récord de matrices tiene que pasar las ecuaciones de Brent en Rust **y**
+  en Fortran; la línea del registro lo dice (`[ecuaciones de Brent …; Fortran: todas]`).
+  El lado Rust (lanzar procesos y repartir peticiones) está en `core/src/fortran.rs`, compartido
+  con las fracciones continuas.
 - Al ser otro lenguaje, otro compilador y otro proceso, un error en el núcleo Rust/Zig no puede "confirmarse a sí mismo".
 
 ### Ada/SPARK: prueba formal
 - `verify/spark/src/bforthen-arith.ad[sb]`: paquete `Bforthen.Arith` con contratos demostrados por
-  `gnatprove` (127/127 comprobaciones en todo el proyecto, sin justificaciones ni `pragma Assume`). Incluye `Mulmod`, cuyo
+  `gnatprove` (141/141 comprobaciones en todo el proyecto, sin justificaciones ni `pragma Assume`). Incluye `Mulmod`, cuyo
   contrato dice `resultado = a·b mod (2⁶¹ − 1)` con enteros matemáticos de 128 bits, además de
   `Addmod`, `Submod`, `Negmod`, `Reduce`, `Powmod` y suma y producto `i64` con detección exacta de desbordamiento.
 - `verify/spark/src/bforthen-factors.ad[sb]`: paquete `Bforthen.Factors`, **referencia demostrada del
@@ -109,10 +147,16 @@ algoritmo.
   coeficiente, que equivalen a negar, comparar y sumar X + λ·Y en {−1, 0, 1}. La parte «existe un
   coeficiente que…» se demuestra con un lema fantasma (`Some_Bit`, invariante de bucle). Se
   comprobó que la prueba falla si se rompe la cancelación +1/−1 de `Combine`.
+- Desde el kernel SIMD (2026-12-06) también demuestra lo que el kernel calcula por carril: la
+  postcondición de `Sign` dice que σ es exactamente `Pos_Lane`/`Neg_Lane` (las comparaciones
+  de máscaras de `Z.matches`); `Two_Of_Three` (candidatas a fusión) bit a bit; y módulo 2,
+  `Add2` (XOR = suma de coeficientes mod 2) y `Same2` (máscaras iguales ⇔ coeficientes iguales).
+  Con `Two_Of_Three` o `Neg_Lane` rotos a propósito, `gnatprove` no los demuestra.
 - Es la **referencia demostrada** del kernel ASM. El ejecutable `bforthen-spark` (proceso aparte,
   protocolo de texto) se compila desde `core/build.rs` con `gnatmake`, de forma opcional;
   `bforthen selftest-spark` le envía millones de casos y los compara con el ASM y con el kernel Zig
-  de flips (`zk_factor_ops`, las mismas funciones que usa la búsqueda): 0 discrepancias, y con
+  de flips (`zk_factor_ops` y `zk_factor_ops_gf2`: la búsqueda SIMD de parejas de la búsqueda
+  real, con Y en un carril y un número de términos que cambian en cada caso): 0 discrepancias, y con
   la cancelación rota en Zig a propósito, la comparación la detecta al instante.
 - Demostración: `gnatprove -P verify/spark/bforthen_spark.gpr` (nivel 2, avisos como errores).
 

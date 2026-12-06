@@ -583,11 +583,34 @@ fn parallel_walks(
     walks.into_iter().flatten().collect()
 }
 
-/// Línea de `discoveries/algoritmos.log` para un algoritmo correcto.
+/// Comprobación independiente en Fortran (otro proceso, otro lenguaje): `Some(true)` si
+/// cumple todas las ecuaciones de Brent, `Some(false)` si alguna falla, `None` si no hay
+/// verificador Fortran (o no respondió).
+pub fn fortran_check(s: &Scheme) -> Option<bool> {
+    let mut line = format!("BR {} {} {} {}", s.n, s.m, s.p, s.rank());
+    for c in s.terms.iter().flatten().flatten() {
+        line.push(' ');
+        line.push_str(&c.to_string());
+    }
+    let out = crate::fortran::query(&[line], 1).pop()??;
+    match out.split_whitespace().next() {
+        Some("OK") => Some(true),
+        Some("FAIL") => Some(false),
+        _ => None,
+    }
+}
+
+/// Línea de `discoveries/algoritmos.log` para un algoritmo correcto. Si el verificador
+/// Fortran también lo comprobó, se indica.
 pub fn log_line(date: &str, s: &Scheme) -> String {
     let (ok, total) = s.brent();
+    let fortran = if fortran_check(s) == Some(true) {
+        "; Fortran: todas"
+    } else {
+        ""
+    };
     format!(
-        "{date}  DEMOSTRADO  matrices {}x{}x{}  {} productos (trivial {})  [ecuaciones de Brent {ok}/{total}]  {}",
+        "{date}  DEMOSTRADO  matrices {}x{}x{}  {} productos (trivial {})  [ecuaciones de Brent {ok}/{total}{fortran}]  {}",
         s.n,
         s.m,
         s.p,

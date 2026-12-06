@@ -17,19 +17,26 @@ static int mag_cmp(const ck_big *a, const ck_big *b) {
     return 0;
 }
 
-/* |r| = |a| + |b| */
+/* |r| = |a| + |b|. Primero las cifras comunes, luego la cola del más largo; el acarreo se
+ * calcula sin saltos (x < 2·10^9 < 2^32). */
 static int mag_add(ck_big *r, const ck_big *a, const ck_big *b) {
-    int n = a->len > b->len ? a->len : b->len;
+    if (a->len < b->len) {
+        const ck_big *s = a;
+        a = b;
+        b = s;
+    }
+    int n = a->len;
     uint32_t carry = 0;
-    for (int i = 0; i < n; i++) {
-        uint32_t x = (i < a->len ? a->d[i] : 0) + (i < b->len ? b->d[i] : 0) + carry;
-        if (x >= CK_BASE) {
-            x -= CK_BASE;
-            carry = 1;
-        } else {
-            carry = 0;
-        }
-        r->d[i] = x;
+    int i = 0;
+    for (; i < b->len; i++) {
+        uint32_t x = a->d[i] + b->d[i] + carry;
+        carry = x >= CK_BASE;
+        r->d[i] = x - (carry ? CK_BASE : 0u);
+    }
+    for (; i < n; i++) {
+        uint32_t x = a->d[i] + carry;
+        carry = x >= CK_BASE;
+        r->d[i] = x - (carry ? CK_BASE : 0u);
     }
     if (carry) {
         if (n >= CK_LIMBS) return CK_ERR;
@@ -39,19 +46,20 @@ static int mag_add(ck_big *r, const ck_big *a, const ck_big *b) {
     return CK_OK;
 }
 
-/* |r| = |a| − |b|, con |a| ≥ |b| */
+/* |r| = |a| − |b|, con |a| ≥ |b| (mismo esquema que mag_add). */
 static void mag_sub(ck_big *r, const ck_big *a, const ck_big *b) {
     int n = a->len;
-    int64_t borrow = 0;
-    for (int i = 0; i < n; i++) {
-        int64_t x = (int64_t)a->d[i] - (i < b->len ? (int64_t)b->d[i] : 0) - borrow;
-        if (x < 0) {
-            x += CK_BASE;
-            borrow = 1;
-        } else {
-            borrow = 0;
-        }
-        r->d[i] = (uint32_t)x;
+    uint32_t borrow = 0;
+    int i = 0;
+    for (; i < b->len; i++) {
+        uint32_t s = b->d[i] + borrow;
+        borrow = a->d[i] < s;
+        r->d[i] = a->d[i] - s + (borrow ? CK_BASE : 0u);
+    }
+    for (; i < n; i++) {
+        uint32_t s = borrow;
+        borrow = a->d[i] < s;
+        r->d[i] = a->d[i] - s + (borrow ? CK_BASE : 0u);
     }
     while (n > 0 && r->d[n - 1] == 0) n--;
     r->len = n;
@@ -137,6 +145,21 @@ int ck_big_div_small(ck_big *r, const ck_big *a, int64_t m) {
     return CK_OK;
 }
 
+/* Propaga los acarreos de t[0..n−1]: cada cifra queda < 10^9. */
+static void carry_pass(uint64_t *t, int n) {
+    uint64_t carry = 0;
+    for (int k = 0; k < n; k++) {
+        uint64_t x = t[k] + carry;
+        t[k] = x % CK_BASE;
+        carry = x / CK_BASE;
+    }
+}
+
+/* Filas de productos parciales que se acumulan antes de propagar acarreos: con cifras
+ * < 10^9, cada producto es < 10^18 y 16·(10^9 − 1)² + 10^9 < 2^64, así que ninguna cifra
+ * de 64 bits se desborda. */
+#define CK_MUL_ROWS 16
+
 int ck_big_mul(ck_big *r, const ck_big *a, const ck_big *b) {
     if (a->len == 0 || b->len == 0) {
         r->len = 0;
@@ -144,22 +167,21 @@ int ck_big_mul(ck_big *r, const ck_big *a, const ck_big *b) {
         return CK_OK;
     }
     if (a->len + b->len - 1 > CK_LIMBS) return CK_ERR;
-    uint32_t t[2 * CK_LIMBS];
+    uint64_t t[2 * CK_LIMBS];
     int n = a->len + b->len;
     for (int i = 0; i < n; i++) t[i] = 0;
     for (int i = 0; i < a->len; i++) {
-        uint64_t carry = 0;
-        for (int j = 0; j < b->len; j++) {
-            uint64_t cur = t[i + j] + (uint64_t)a->d[i] * b->d[j] + carry;
-            t[i + j] = (uint32_t)(cur % CK_BASE);
-            carry = cur / CK_BASE;
-        }
-        t[i + b->len] = (uint32_t)carry;
+        uint64_t ai = a->d[i];
+        uint64_t *ti = t + i;
+        for (int j = 0; j < b->len; j++) ti[j] += ai * b->d[j];
+        if (i % CK_MUL_ROWS == CK_MUL_ROWS - 1) carry_pass(t, n);
     }
+    /* el producto cabe en n cifras: tras la última pasada no queda acarreo */
+    carry_pass(t, n);
     while (n > 0 && t[n - 1] == 0) n--;
     if (n > CK_LIMBS) return CK_ERR;
     int neg = a->neg ^ b->neg;
-    for (int i = 0; i < n; i++) r->d[i] = t[i];
+    for (int i = 0; i < n; i++) r->d[i] = (uint32_t)t[i];
     r->len = n;
     r->neg = neg;
     return CK_OK;

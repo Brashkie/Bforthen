@@ -74,14 +74,14 @@ pub fn query(reqs: &[String], procs: usize) -> Result<Vec<String>, String> {
 #[derive(Debug, Default)]
 pub struct CrossReport {
     /// Casos por operación: mulmod, add, sub, neg, reduce, pow, checked_mul, checked_add y
-    /// factores del grafo de flips (Zig).
-    pub cases: [u64; 9],
+    /// factores del grafo de flips (Zig) y factores módulo 2 (Zig).
+    pub cases: [u64; 10],
     pub mismatches: u64,
     pub failures: Vec<String>,
     pub elapsed: Duration,
 }
 
-pub const OPS: [&str; 9] = [
+pub const OPS: [&str; 10] = [
     "mulmod (ASM)",
     "addmod",
     "submod",
@@ -91,6 +91,7 @@ pub const OPS: [&str; 9] = [
     "producto i64 comprobado",
     "suma i64 comprobada",
     "factores ±1 de flips (Zig)",
+    "factores mod 2 de flips (Zig)",
 ];
 
 /// Valores límite de 𝔽ₚ y de los enteros de 64 bits.
@@ -163,7 +164,8 @@ fn case(op: usize, rng: &mut Rng, edges: &[u64]) -> (String, String) {
             let (a, b) = (i64v(rng), i64v(rng));
             (format!("D {a} {b}"), checked(a.checked_add(b)))
         }
-        _ => factor_pair(rng),
+        8 => factor_pair(rng),
+        _ => gf2_pair(rng),
     }
 }
 
@@ -214,6 +216,23 @@ fn factor_pair(rng: &mut Rng) -> (String, String) {
     factor_case(x, y, if rng.below(2) == 0 { 1 } else { -1 })
 }
 
+/// Petición `G` y respuesta esperada del kernel Zig módulo 2.
+fn gf2_case(x: u32, y: u32) -> (String, String) {
+    let (s, sum) = crate::zk::factor_ops_gf2(x, y);
+    (format!("G {x} {y}"), format!("{s} {sum}"))
+}
+
+/// Pareja módulo 2: iguales, un bit distinto o independientes.
+fn gf2_pair(rng: &mut Rng) -> (String, String) {
+    let x = rng.next_u64() as u32 >> rng.below(32);
+    let y = match rng.below(3) {
+        0 => x,
+        1 => x ^ (1 << rng.below(32)),
+        _ => rng.next_u64() as u32,
+    };
+    gf2_case(x, y)
+}
+
 /// Todas las parejas de factores de 3 coeficientes, con λ = ±1 (27 · 27 · 2 casos).
 fn factor_exhaustive() -> Vec<(String, String)> {
     let all: Vec<(u32, u32)> = (0..27u32)
@@ -261,11 +280,20 @@ pub fn cross_check(n: usize, seed: u64, procs: usize) -> Result<CrossReport, Str
         want.push(w);
         ops.push(8);
     }
+    // módulo 2: todas las parejas de máscaras de 4 bits (16 · 16)
+    for x in 0..16 {
+        for y in 0..16 {
+            let (q, w) = gf2_case(x, y);
+            reqs.push(q);
+            want.push(w);
+            ops.push(9);
+        }
+    }
     for _ in 0..n {
         let op = if rng.below(10) < 7 {
             0
         } else {
-            1 + rng.below(8) as usize
+            1 + rng.below(9) as usize
         };
         let (q, w) = case(op, &mut rng, &edges);
         reqs.push(q);

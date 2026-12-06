@@ -50,16 +50,25 @@ impl Nat {
         if s.is_empty() || !s.bytes().all(|c| c.is_ascii_digit()) {
             return None;
         }
-        let mut n = Nat::zero();
+        // bloques de 9 cifras: n = n·10^k + v en el mismo vector (una sola reserva)
+        let mut limbs: Vec<u32> = Vec::with_capacity(s.len() / 9 + 2);
         for chunk in s.as_bytes().chunks(9) {
             let v = chunk
                 .iter()
                 .fold(0u32, |v, &c| v * 10 + u32::from(c - b'0'));
-            n = n
-                .mul_small(10u32.pow(chunk.len() as u32))
-                .add(&Nat::from_u128(v as u128));
+            let mul = 10u64.pow(chunk.len() as u32);
+            let mut carry = v as u64;
+            for d in limbs.iter_mut() {
+                // d < 2^32, mul ≤ 10^9 < 2^30: x < 2^62 + 2^32
+                let x = *d as u64 * mul + carry;
+                *d = x as u32;
+                carry = x >> 32;
+            }
+            if carry != 0 {
+                limbs.push(carry as u32);
+            }
         }
-        Some(n.trim())
+        Some(Nat(limbs).trim())
     }
     /// Resto de la división entre `m` (m > 0).
     pub fn rem_u64(&self, m: u64) -> u64 {

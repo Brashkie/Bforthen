@@ -43,7 +43,7 @@ fn mejores_conocidos_y_lineas() {
         l.starts_with("F  DEMOSTRADO  matrices 2x2x2  7 productos"),
         "{l}"
     );
-    assert!(l.contains("[ecuaciones de Brent 64/64]"));
+    assert!(l.contains("[ecuaciones de Brent 64/64"));
     let net = vec![(0, 1), (2, 3), (0, 2), (1, 3), (1, 2)];
     let r = sortnet::NetResult {
         n: 4,

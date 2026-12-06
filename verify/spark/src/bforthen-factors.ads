@@ -43,10 +43,21 @@ package Bforthen.Factors with SPARK_Mode, Pure is
    with Pre  => Valid (X),
         Post => Is_Zero'Result = (for all I in Bit => Coef (X, I) = 0);
 
-   --  σ con X = σ·Y (1 o -1), o 0 si no son iguales salvo signo.
+   --  Lo que calcula el kernel SIMD en cada carril (Z.matches en flips.zig): la pareja es +1
+   --  si coinciden las dos máscaras, y -1 si se cruzan y no es +1.
+   function Pos_Lane (X, Y : Factor) return Boolean is (X.P = Y.P and X.N = Y.N);
+   function Neg_Lane (X, Y : Factor) return Boolean is
+     (X.P = Y.N and X.N = Y.P and not Pos_Lane (X, Y));
+
+   --  σ con X = σ·Y (1 o -1), o 0 si no son iguales salvo signo. La primera línea de la
+   --  postcondición dice que los carriles del kernel dan exactamente σ; las demás, qué
+   --  significa σ coeficiente a coeficiente.
    function Sign (X, Y : Factor) return Trit
    with Pre  => Valid (X) and Valid (Y),
         Post =>
+          Sign'Result
+            = (if Pos_Lane (X, Y) then 1 elsif Neg_Lane (X, Y) then -1 else 0)
+          and then
           (Sign'Result = 1) = (for all I in Bit => Coef (X, I) = Coef (Y, I))
           and then
           (if Sign'Result = -1 then (for all I in Bit => Coef (X, I) = -Coef (Y, I)))
@@ -67,5 +78,31 @@ package Bforthen.Factors with SPARK_Mode, Pure is
              and then
              (for all I in Bit =>
                 Coef (R, I) = Coef (X, I) + Lambda * Coef (Y, I)));
+
+   --  Candidatas a fusión en `reduce`: los términos que coinciden (salvo signo) con el
+   --  término sucio en al menos dos de sus tres factores. Con una máscara por factor, el
+   --  kernel calcula (A and B) or (A and C) or (B and C).
+   function Two_Of_Three (A, B, C : Unsigned_32) return Unsigned_32 is
+     ((A and B) or (A and C) or (B and C))
+   with Post =>
+     (for all I in Bit =>
+        Has (Two_Of_Three'Result, I)
+          = ((Has (A, I) and Has (B, I))
+             or (Has (A, I) and Has (C, I))
+             or (Has (B, I) and Has (C, I))));
+
+   --  Módulo 2 (GF2 en flips.zig): un factor es una sola máscara y el coeficiente I es su bit.
+   function Coef2 (M : Unsigned_32; I : Bit) return Natural is (if Has (M, I) then 1 else 0);
+
+   --  Suma de factores módulo 2: XOR.
+   function Add2 (X, Y : Unsigned_32) return Unsigned_32 is (X xor Y)
+   with Post =>
+     (for all I in Bit => Coef2 (Add2'Result, I) = (Coef2 (X, I) + Coef2 (Y, I)) mod 2);
+
+   --  Pareja módulo 2 (el carril del kernel compara las máscaras): iguales si y solo si
+   --  coinciden todos los coeficientes.
+   function Same2 (X, Y : Unsigned_32) return Boolean
+   with Post => Same2'Result = (X = Y)
+                and then Same2'Result = (for all I in Bit => Coef2 (X, I) = Coef2 (Y, I));
 
 end Bforthen.Factors;

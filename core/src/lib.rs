@@ -64,6 +64,7 @@ pub mod exact;
 pub mod expr;
 pub mod fingerprint;
 pub mod fit;
+pub mod fortran;
 pub mod gp;
 pub mod latex;
 pub mod lift;

@@ -895,10 +895,10 @@ fn cmd_selftest_spark(args: &[String]) -> Result<bool, String> {
     let r = bforthen::spark::cross_check(n, seed, threads())?;
     let total: u64 = r.cases.iter().sum();
     for (name, c) in bforthen::spark::OPS.iter().zip(r.cases) {
-        println!("  {name:<26} {c:>10} casos");
+        println!("  {name:<29} {c:>10} casos");
     }
     println!(
-        "  total                      {total:>10} casos en {:.2} s",
+        "  total                         {total:>10} casos en {:.2} s",
         r.elapsed.as_secs_f64()
     );
     for f in &r.failures {
@@ -987,6 +987,15 @@ fn cmd_matrices(args: &[String]) -> Result<bool, String> {
         t0.elapsed().as_secs_f64()
     );
     println!("ecuaciones de Brent: {ok}/{total} exactas");
+    let fortran = bforthen::tensor::fortran_check(s);
+    println!(
+        "verificador Fortran (otro proceso): {}",
+        match fortran {
+            Some(true) => "todas las ecuaciones se cumplen",
+            Some(false) => "REFUTA el algoritmo",
+            None => "no disponible",
+        }
+    );
     // prueba adicional con matrices aleatorias
     let mut rng = bforthen::rng::Rng::new(seed ^ 77);
     let mut agree = true;
@@ -1001,7 +1010,7 @@ fn cmd_matrices(args: &[String]) -> Result<bool, String> {
         }
         agree &= s.multiply(&a, &b) == c;
     }
-    let proved = ok == total;
+    let proved = ok == total && fortran != Some(false);
     println!(
         "1000 pares de matrices aleatorias: {}",
         if agree {
@@ -1022,13 +1031,7 @@ fn cmd_matrices(args: &[String]) -> Result<bool, String> {
         .get(&(n, m, p))
         .copied();
     if proved && s.rank() < n * m * p && prev.is_none_or(|r| s.rank() < r) {
-        let line = format!(
-            "{}  DEMOSTRADO  matrices {n}x{m}x{p}  {} productos (trivial {})  [ecuaciones de Brent {ok}/{total}]  {}",
-            mine::utc_now(),
-            s.rank(),
-            n * m * p,
-            s.show().join("; ")
-        );
+        let line = bforthen::tensor::log_line(&mine::utc_now(), s);
         let added = append_log("algoritmos.log", &[line])?;
         println!("\n{added} resultado nuevo añadido a discoveries/algoritmos.log");
     }

@@ -1,17 +1,26 @@
 ! SPDX-License-Identifier: GPL-3.0-or-later
-! cfverify.f90: verificador independiente de fracciones continuas (fase 0.6).
+! cfverify.f90: verificador independiente de Bforthen (fases 0.6 y 1.x).
 !
 ! Proceso aparte del núcleo: un error en Rust o en Zig no puede «confirmarse a sí mismo».
-! Aritmética real(16) (113 bits, ~34 cifras) de la biblioteca de gfortran.
-! Las constantes se calculan con fórmulas DISTINTAS de las del kernel Zig:
-!   e = exp(1), pi = 4 atan(1), zeta2 = pi^2/6, ln2 = log(2),
-!   zeta3 = suma directa de 1/k^3 con corrección de Euler-Maclaurin.
+!
+! 1. Fracciones continuas: aritmética real(16) (113 bits, ~34 cifras) de gfortran, con las
+!    constantes calculadas por fórmulas DISTINTAS de las del kernel Zig:
+!      e = exp(1), pi = 4 atan(1), zeta2 = pi^2/6, ln2 = log(2),
+!      zeta3 = suma directa de 1/k^3 con corrección de Euler-Maclaurin.
+! 2. Algoritmos de multiplicación de matrices: se desarrolla el tensor del algoritmo,
+!    T = suma de u_t (x) v_t (x) w_t, con operaciones de arrays en enteros de 64 bits, y se
+!    compara con el tensor de la multiplicación (ecuaciones de Brent), sin código de Rust.
 !
 ! Protocolo (texto, una petición por línea en la entrada estándar):
-!   entrada:  CF <na> <a_0 ... a_na-1> <nb> <b_0 ... b_nb-1> <constante> <p> <q> <r> <s>
-!   salida:   OK <cifras> <valor>   |   FAIL <motivo>
-! que afirma: a(0) + b(1)/(a(1) + b(2)/(a(2) + ...)) = (p + q c)/(r + s c),
-! con a(n) = a_0 + a_1 n + ..., b(n) = b_0 + b_1 n + ...
+!   CF <na> <a_0 ... a_na-1> <nb> <b_0 ... b_nb-1> <constante> <p> <q> <r> <s>
+!        →  OK <cifras> <valor>   |   FAIL <motivo>
+!      que afirma: a(0) + b(1)/(a(1) + b(2)/(a(2) + ...)) = (p + q c)/(r + s c),
+!      con a(n) = a_0 + a_1 n + ..., b(n) = b_0 + b_1 n + ...
+!   BR <n> <m> <p> <r> <coeficientes>
+!        →  OK   |   FAIL <motivo>   |   FAIL <a> <b> <c> <valor>
+!      que afirma: los r productos multiplican una matriz n×m por una m×p. Coeficientes
+!      término a término: u (n·m, A por filas), v (m·p, B), w (n·p, C); la primera
+!      ecuación que no se cumple se da con índices desde 0.
 program cfverify
     implicit none
     integer, parameter :: qp = selected_real_kind(33, 4931)
@@ -19,36 +28,145 @@ program cfverify
     integer, parameter :: maxc = 16
     integer, parameter :: n0 = 1024, levels = 8, win = 32
     character(len=4) :: tag
-    character(len=16) :: cname
-    integer :: na, nb, ios, i
-    integer(i8) :: a(maxc), b(maxc), p, q, r, s
-    real(qp) :: c, v, err, target
-    logical :: ok
+    character(len=:), allocatable :: line
+    integer :: na, nb, ios
+    integer(i8) :: a(maxc), b(maxc)
 
     do
-        read (*, *, iostat=ios) tag, na, (a(i), i=1, min(na, maxc)), nb, &
-            (b(i), i=1, min(nb, maxc)), cname, p, q, r, s
+        call get_line(line, ios)
         if (ios /= 0) exit
-        if (tag /= 'CF' .or. na < 1 .or. nb < 1 .or. na > maxc .or. nb > maxc) then
+        read (line, *, iostat=ios) tag
+        if (ios /= 0) then
             write (*, '(A)') 'FAIL peticion no valida'
-            cycle
+        else if (tag == 'CF') then
+            call cf_request(line)
+        else if (tag == 'BR') then
+            call brent_request(line)
+        else
+            write (*, '(A)') 'FAIL peticion no valida'
         end if
-        c = constant(trim(cname), ok)
-        if (.not. ok) then
-            write (*, '(A)') 'FAIL constante desconocida'
-            cycle
-        end if
-        call estimate(v, err, ok)
-        if (.not. ok) then
-            write (*, '(A)') 'FAIL no converge'
-            cycle
-        end if
-        target = (real(p, qp) + real(q, qp)*c)/(real(r, qp) + real(s, qp)*c)
-        write (*, '(A,F7.2,1X,ES42.33)') 'OK ', ndigits(v, target), v
         flush (6)
     end do
 
 contains
+
+    ! Una línea completa de la entrada, de cualquier longitud (un algoritmo 5×5×5 son miles
+    ! de coeficientes).
+    subroutine get_line(buf, ios)
+        character(len=:), allocatable, intent(out) :: buf
+        integer, intent(out) :: ios
+        character(len=4096) :: chunk
+        integer :: sz
+        buf = ''
+        do
+            read (*, '(A)', advance='no', iostat=ios, size=sz) chunk
+            buf = buf//chunk(1:sz)
+            if (ios /= 0) exit
+        end do
+        if (is_iostat_eor(ios)) ios = 0
+    end subroutine
+
+    subroutine cf_request(text)
+        character(len=*), intent(in) :: text
+        character(len=16) :: cname
+        integer(i8) :: p, q, r, s
+        real(qp) :: c, v, err, target
+        logical :: ok
+        integer :: i, ios
+        read (text, *, iostat=ios) tag, na, (a(i), i=1, min(na, maxc)), nb, &
+            (b(i), i=1, min(nb, maxc)), cname, p, q, r, s
+        if (ios /= 0 .or. na < 1 .or. nb < 1 .or. na > maxc .or. nb > maxc) then
+            write (*, '(A)') 'FAIL peticion no valida'
+            return
+        end if
+        c = constant(trim(cname), ok)
+        if (.not. ok) then
+            write (*, '(A)') 'FAIL constante desconocida'
+            return
+        end if
+        call estimate(v, err, ok)
+        if (.not. ok) then
+            write (*, '(A)') 'FAIL no converge'
+            return
+        end if
+        target = (real(p, qp) + real(q, qp)*c)/(real(r, qp) + real(s, qp)*c)
+        write (*, '(A,F7.2,1X,ES42.33)') 'OK ', ndigits(v, target), v
+    end subroutine
+
+    ! Ecuaciones de Brent: T(a, b, c) = suma_t u_t(a) v_t(b) w_t(c) debe valer 1 si
+    ! a = (i, k), b = (k, j), c = (i, j), y 0 en otro caso.
+    subroutine brent_request(text)
+        character(len=*), intent(in) :: text
+        integer :: n, m, p, r, nm, mp, np, t, i, k, j, ib, ic, ios
+        integer, allocatable :: co(:), x(:, :)
+        integer(i8), allocatable :: tt(:, :, :)
+        integer :: bad(3)
+        read (text, *, iostat=ios) tag, n, m, p, r
+        if (ios /= 0 .or. n < 1 .or. m < 1 .or. p < 1 .or. r < 0 &
+            .or. n*m > 1024 .or. m*p > 1024 .or. n*p > 1024 .or. r > 100000) then
+            write (*, '(A)') 'FAIL peticion no valida'
+            return
+        end if
+        nm = n*m
+        mp = m*p
+        np = n*p
+        allocate (co(r*(nm + mp + np)))
+        read (text, *, iostat=ios) tag, n, m, p, r, co
+        if (ios /= 0) then
+            write (*, '(A)') 'FAIL faltan coeficientes'
+            return
+        end if
+        ! columna t: los coeficientes del término t (u, luego v, luego w)
+        x = reshape(co, [nm + mp + np, r])
+        allocate (tt(nm, mp, np))
+        tt = 0
+        do t = 1, r
+            do ic = 1, np
+                if (x(nm + mp + ic, t) == 0) cycle
+                do ib = 1, mp
+                    if (x(nm + ib, t) == 0) cycle
+                    tt(:, ib, ic) = tt(:, ib, ic) &
+                        + int(x(nm + mp + ic, t)*x(nm + ib, t), i8)*int(x(1:nm, t), i8)
+                end do
+            end do
+        end do
+        ! restar el tensor de la multiplicación: debe quedar todo a cero
+        do i = 0, n - 1
+            do k = 0, m - 1
+                do j = 0, p - 1
+                    tt(i*m + k + 1, k*p + j + 1, i*p + j + 1) = &
+                        tt(i*m + k + 1, k*p + j + 1, i*p + j + 1) - 1
+                end do
+            end do
+        end do
+        if (all(tt == 0)) then
+            write (*, '(A)') 'OK'
+        else
+            ! primera ecuación incumplida (índices desde 0) y el valor que da el algoritmo:
+            ! lo que queda más 1 si la entrada (a, b, c) del tensor de la multiplicación es 1
+            bad = first_nonzero(tt) - 1
+            write (*, '(A,3(1X,I0),1X,I0)') 'FAIL', bad, tt(bad(1) + 1, bad(2) + 1, bad(3) + 1) &
+                + merge(1_i8, 0_i8, mod(bad(1), m) == bad(2)/p .and. bad(1)/m == bad(3)/p &
+                .and. mod(bad(2), p) == mod(bad(3), p))
+        end if
+    end subroutine
+
+    ! Posición (desde 1) de la primera entrada no nula, en el orden de memoria de Fortran.
+    function first_nonzero(tt) result(pos)
+        integer(i8), intent(in) :: tt(:, :, :)
+        integer :: pos(3), ia, ib, ic
+        pos = 1
+        do ic = 1, size(tt, 3)
+            do ib = 1, size(tt, 2)
+                do ia = 1, size(tt, 1)
+                    if (tt(ia, ib, ic) /= 0) then
+                        pos = [ia, ib, ic]
+                        return
+                    end if
+                end do
+            end do
+        end do
+    end function
 
     real(qp) function poly(cf, nc, x)
         integer(i8), intent(in) :: cf(:)

@@ -16,6 +16,13 @@
 //! solo pueden fusionarse los términos modificados, así que solo se revisan esos (máscara
 //! de «sucios») en lugar de todas las parejas.
 //!
+//! Columnas y SIMD: el esquema se guarda por columnas (todas las máscaras `p` del factor f
+//! seguidas, luego todas las `n`), así que buscar los términos cuyo factor f es ±x es comparar
+//! x con 16 términos a la vez y obtener una máscara de bits de «parejas». Buscar pareja para
+//! un flip y fusionar términos son operaciones con esas máscaras, en lugar de recorrer los
+//! términos uno a uno. El azar y el orden de las parejas son los mismos que en la versión por
+//! términos: los resultados no cambian, solo la velocidad.
+//!
 //! Sin sistema operativo: el tiempo límite y la parada los gestiona Rust con un indicador
 //! atómico compartido que el kernel consulta cada 4096 iteraciones.
 
@@ -23,6 +30,35 @@ const MAXR = 128; // términos: 5×5×5 = 125
 /// Intentos fallidos seguidos tras los que el esquema se da por atascado.
 const DEAD_END = 1 << 14;
 const Dirty = u128; // un bit por término
+
+/// Ancho de las comparaciones SIMD (términos por bloque).
+const VL = 16;
+const Vec = @Vector(VL, u32);
+const Lane = [MAXR]u32; // una columna: la misma máscara de un factor en todos los términos
+
+/// Bits de los términos 0..r−1.
+inline fn live(r: usize) Dirty {
+    return if (r >= MAXR) ~@as(Dirty, 0) else (@as(Dirty, 1) << @intCast(r)) - 1;
+}
+
+/// Bit c·VL + j puesto si `lane[c·VL + j] == x` (bloque c).
+inline fn eqBlock(lane: *const Lane, c: usize, x: u32) u16 {
+    const v: Vec = lane[c * VL ..][0..VL].*;
+    return @bitCast(v == @as(Vec, @splat(x)));
+}
+
+/// Términos cuyo factor es +x (`pos`) o −x (`neg`, sin los de `pos`).
+const Match = struct {
+    pos: Dirty,
+    neg: Dirty,
+    inline fn any(m: Match) Dirty {
+        return m.pos | m.neg;
+    }
+    /// σ del término b (que debe estar en `any`).
+    inline fn sigma(m: Match, b: usize) i8 {
+        return if ((m.pos >> @intCast(b)) & 1 != 0) 1 else -1;
+    }
+};
 
 // ---- cuerpo de los coeficientes ---------------------------------------------------------------
 //
@@ -34,13 +70,6 @@ const Fac = struct { p: u32, n: u32 };
 
 inline fn neg(x: Fac) Fac {
     return .{ .p = x.n, .n = x.p };
-}
-
-/// σ con x = σ·y (±1), o 0 si no son iguales salvo signo.
-inline fn sign(x: Fac, y: Fac) i8 {
-    if (x.p == y.p and x.n == y.n) return 1;
-    if (x.p == y.n and x.n == y.p) return -1;
-    return 0;
 }
 
 /// x + λ·y (λ = ±1), si todos los coeficientes quedan en {−1, 0, 1}.
@@ -55,9 +84,6 @@ inline fn combine(x: Fac, y0: Fac, lambda: i8) ?Fac {
 const Z = struct {
     const F = Fac;
     const zero = Fac{ .p = 0, .n = 0 };
-    inline fn sgn(x: F, y: F) i8 {
-        return sign(x, y);
-    }
     inline fn add(x: F, y: F, lambda: i8) ?F {
         return combine(x, y, lambda);
     }
@@ -82,15 +108,40 @@ const Z = struct {
         const sh: u5 = @intCast(j);
         return @as(i8, @intCast((x.p >> sh) & 1)) - @as(i8, @intCast((x.n >> sh) & 1));
     }
+
+    /// Columnas por factor: `p` y `n`.
+    const L = 2;
+    inline fn load(w: *const [L]Lane, i: usize) F {
+        return .{ .p = w[0][i], .n = w[1][i] };
+    }
+    inline fn store(w: *[L]Lane, i: usize, x: F) void {
+        w[0][i] = x.p;
+        w[1][i] = x.n;
+    }
+    /// Los términos b < r con `sign(x, t_b) = ±1`, por bloques de VL (el mismo criterio que
+    /// `sign`: +1 si p = p' y n = n'; −1 si p = n' y n = p' y no es +1).
+    inline fn matches(w: *const [L]Lane, x: F, r: usize) Match {
+        var pos: Dirty = 0;
+        var negm: Dirty = 0;
+        var c: usize = 0;
+        while (c * VL < r) : (c += 1) {
+            const sh: u7 = @intCast(c * VL);
+            const pp = eqBlock(&w[0], c, x.p);
+            const nn = eqBlock(&w[1], c, x.n);
+            const pn = eqBlock(&w[0], c, x.n);
+            const np = eqBlock(&w[1], c, x.p);
+            pos |= @as(Dirty, pp & nn) << sh;
+            negm |= @as(Dirty, pn & np) << sh;
+        }
+        const l = live(r);
+        return .{ .pos = pos & l, .neg = negm & l & ~pos };
+    }
 };
 
 /// Módulo 2: una máscara; sumar es XOR y nunca se sale del cuerpo, y −x = x.
 const GF2 = struct {
     const F = u32;
     const zero: F = 0;
-    inline fn sgn(x: F, y: F) i8 {
-        return if (x == y) 1 else 0;
-    }
     inline fn add(x: F, y: F, lambda: i8) ?F {
         _ = lambda;
         return x ^ y;
@@ -110,6 +161,24 @@ const GF2 = struct {
     inline fn get(x: F, j: usize) i8 {
         const sh: u5 = @intCast(j);
         return @intCast((x >> sh) & 1);
+    }
+
+    /// Una columna por factor.
+    const L = 1;
+    inline fn load(w: *const [L]Lane, i: usize) F {
+        return w[0][i];
+    }
+    inline fn store(w: *[L]Lane, i: usize, x: F) void {
+        w[0][i] = x;
+    }
+    /// Los términos b < r con t_b = x (módulo 2 no hay signo).
+    inline fn matches(w: *const [L]Lane, x: F, r: usize) Match {
+        var pos: Dirty = 0;
+        var c: usize = 0;
+        while (c * VL < r) : (c += 1) {
+            pos |= @as(Dirty, eqBlock(&w[0], c, x)) << @intCast(c * VL);
+        }
+        return .{ .pos = pos & live(r), .neg = 0 };
     }
 };
 
@@ -131,8 +200,10 @@ const Rng = struct {
         self.s = x;
         return x *% 0x2545_F491_4F6C_DD1D;
     }
+    /// Entero en [0, n): la parte alta de x·n (Lemire), una multiplicación en lugar de una
+    /// división de 64 bits (`%`), que en x86 cuesta 40–90 ciclos y se pagaba 5 veces por flip.
     fn below(self: *Rng, n: u64) u64 {
-        return self.next() % n;
+        return @intCast((@as(u128, self.next()) * n) >> 64);
     }
 };
 
@@ -141,14 +212,31 @@ fn SchemeOf(comptime K: type) type {
         const Self = @This();
         const Term = [3]K.F;
 
-        t: [MAXR]Term = undefined,
+        /// w[f]: las columnas del factor f (u, v, w) de todos los términos. A cero de entrada,
+        /// para que los bloques SIMD nunca lean memoria sin definir (lo que hay más allá de r
+        /// se descarta con `live`).
+        w: [3][K.L]Lane = [_][K.L]Lane{[_]Lane{[_]u32{0} ** MAXR} ** K.L} ** 3,
         r: usize = 0,
         dirty: Dirty = 0,
+
+        inline fn get(s: *const Self, i: usize, f: usize) K.F {
+            return K.load(&s.w[f], i);
+        }
+        inline fn put(s: *Self, i: usize, f: usize, x: K.F) void {
+            K.store(&s.w[f], i, x);
+        }
+        inline fn setTerm(s: *Self, i: usize, t: Term) void {
+            for (t, 0..) |x, f| s.put(i, f, x);
+        }
+        /// Términos cuyo factor f es ±(factor f del término a).
+        inline fn partners(s: *const Self, a: usize, f: usize) Match {
+            return K.matches(&s.w[f], s.get(a, f), s.r);
+        }
 
         fn standard(n: usize, m: usize, p: usize) Self {
             var s = Self{};
             for (0..n) |i| for (0..m) |k| for (0..p) |j| {
-                s.t[s.r] = .{ K.unit(i * m + k), K.unit(k * p + j), K.unit(i * p + j) };
+                s.setTerm(s.r, .{ K.unit(i * m + k), K.unit(k * p + j), K.unit(i * p + j) });
                 s.r += 1;
             };
             return s;
@@ -169,7 +257,7 @@ fn SchemeOf(comptime K: type) type {
                         o += 1;
                     }
                 }
-                s.t[s.r] = t;
+                s.setTerm(s.r, t);
                 s.dirty |= bit(s.r);
                 s.r += 1;
                 if (s.hasZero(s.r - 1)) s.remove(s.r - 1);
@@ -181,7 +269,9 @@ fn SchemeOf(comptime K: type) type {
         /// Quita el término i (el último ocupa su lugar, con su marca de sucio).
         fn remove(s: *Self, i: usize) void {
             const last = s.r - 1;
-            s.t[i] = s.t[last];
+            for (&s.w) |*cols| for (cols) |*lane| {
+                lane[i] = lane[last];
+            };
             const was = (s.dirty & bit(last)) != 0;
             s.dirty &= ~(bit(i) | bit(last));
             if (was and i != last) s.dirty |= bit(i);
@@ -189,28 +279,35 @@ fn SchemeOf(comptime K: type) type {
         }
 
         fn hasZero(s: *const Self, i: usize) bool {
-            return K.isZero(s.t[i][0]) or K.isZero(s.t[i][1]) or K.isZero(s.t[i][2]);
+            return K.isZero(s.get(i, 0)) or K.isZero(s.get(i, 1)) or K.isZero(s.get(i, 2));
         }
 
         /// Fusiona términos que comparten dos factores (salvo signo) hasta que no quede
-        /// ninguno, revisando solo los términos sucios.
+        /// ninguno, revisando solo los términos sucios. Las parejas posibles del término a
+        /// salen de tres máscaras (una por factor): las que coinciden en dos factores. Se
+        /// prueban en orden creciente de b y de f, como el recorrido término a término.
         fn reduce(s: *Self) void {
             scan: while (s.dirty != 0) {
                 var a: usize = @ctz(s.dirty);
                 s.dirty &= ~bit(a);
-                var b: usize = 0;
-                while (b < s.r) : (b += 1) {
-                    if (b == a) continue;
+                const ms = [3]Match{ s.partners(a, 0), s.partners(a, 1), s.partners(a, 2) };
+                const e0 = ms[0].any();
+                const e1 = ms[1].any();
+                const e2 = ms[2].any();
+                var cand = ((e0 & e1) | (e0 & e2) | (e1 & e2)) & ~bit(a);
+                while (cand != 0) {
+                    const b: usize = @ctz(cand);
+                    cand &= cand - 1;
                     for (0..3) |f| {
                         const g = (f + 1) % 3;
                         const h = (f + 2) % 3;
-                        const sg = K.sgn(s.t[a][g], s.t[b][g]);
-                        if (sg == 0) continue;
-                        const sh = K.sgn(s.t[a][h], s.t[b][h]);
-                        if (sh == 0) continue;
+                        const both = ms[g].any() & ms[h].any();
+                        if ((both >> @intCast(b)) & 1 == 0) continue;
+                        const sg = ms[g].sigma(b);
+                        const sh = ms[h].sigma(b);
                         // t_a + t_b = g⊗h⊗(f_a + σ_g σ_h f_b)
-                        const merged = K.add(s.t[a][f], s.t[b][f], sg * sh) orelse continue;
-                        s.t[a][f] = merged;
+                        const merged = K.add(s.get(a, f), s.get(b, f), sg * sh) orelse continue;
+                        s.put(a, f, merged);
                         const moved = a == s.r - 1; // el último pasa al hueco de b
                         s.remove(b);
                         if (moved) a = b;
@@ -231,22 +328,15 @@ fn SchemeOf(comptime K: type) type {
             if (r < 2) return false;
             const a: usize = @intCast(rng.below(r));
             const f: usize = @intCast(rng.below(3));
-            var partners: [MAXR]u8 = undefined;
-            var signs: [MAXR]i8 = undefined;
-            var cnt: usize = 0;
-            for (0..r) |b| {
-                if (b == a) continue;
-                const sg = K.sgn(s.t[a][f], s.t[b][f]);
-                if (sg != 0) {
-                    partners[cnt] = @intCast(b);
-                    signs[cnt] = sg;
-                    cnt += 1;
-                }
-            }
+            const ms = s.partners(a, f);
+            var any = ms.any() & ~bit(a);
+            const cnt: usize = @popCount(any);
             if (cnt == 0) return false;
-            const k: usize = @intCast(rng.below(cnt));
-            const b: usize = partners[k];
-            const sigma = signs[k];
+            // la k-ésima pareja en orden creciente
+            var k: usize = @intCast(rng.below(cnt));
+            while (k > 0) : (k -= 1) any &= any - 1;
+            const b: usize = @ctz(any);
+            const sigma = ms.sigma(b);
             const lambda: i8 = if (rng.below(2) == 0) 1 else -1;
             // dos orientaciones: modificar (g de a, h de b) o (h de a, g de b)
             const g: usize, const h: usize = if (rng.below(2) == 0)
@@ -254,10 +344,10 @@ fn SchemeOf(comptime K: type) type {
             else
                 .{ (f + 2) % 3, (f + 1) % 3 };
             // u_b = σ·u_a:  t_a + t_b = u_a⊗(g_a + λσ g_b)⊗h_a + u_b⊗g_b⊗(h_b − λ h_a)
-            const ga = K.add(s.t[a][g], s.t[b][g], lambda * sigma) orelse return false;
-            const hb = K.add(s.t[b][h], s.t[a][h], -lambda) orelse return false;
-            s.t[a][g] = ga;
-            s.t[b][h] = hb;
+            const ga = K.add(s.get(a, g), s.get(b, g), lambda * sigma) orelse return false;
+            const hb = K.add(s.get(b, h), s.get(a, h), -lambda) orelse return false;
+            s.put(a, g, ga);
+            s.put(b, h, hb);
             s.dirty |= bit(a) | bit(b);
             // un factor nulo anula el término (primero el índice mayor, para no mover el otro)
             const hi = @max(a, b);
@@ -333,8 +423,9 @@ fn walk(
 
     const dims = [3]u32{ nm, mp, np };
     var o: usize = 0;
-    for (best.t[0..best.r]) |t| {
-        for (t, dims) |x, d| {
+    for (0..best.r) |i| {
+        for (dims, 0..) |d, f| {
+            const x = best.get(i, f);
             for (0..d) |j| {
                 out[o] = K.get(x, j);
                 o += 1;
@@ -365,18 +456,57 @@ export fn zk_flip_walk_gf2(n: u32, m: u32, p: u32, target: u32, seed: u64, max_f
     return walk(GF2, n, m, p, target, seed, max_flips, plateau, start_coefs, start_rank, stop, out, out_flips, out_restarts);
 }
 
-/// Las operaciones de factores del kernel (las mismas funciones `sign` y `combine` que usa la
-/// búsqueda), para compararlas con la referencia demostrada en SPARK
+/// σ de la pareja (x, y) calculado por la búsqueda SIMD de `K.matches`: y se coloca en el
+/// carril `slot` de una columna de `r` términos (slot < r ≤ MAXR) rellena con factores que no
+/// son ±x, y se lee el bit de `slot`. Si aparece algún otro bit, devuelve 2 (error del kernel).
+fn laneSign(comptime K: type, x: K.F, y: K.F, slot: u32, r: u32) i32 {
+    var w: [K.L]Lane = [_]Lane{[_]u32{0} ** MAXR} ** K.L;
+    // relleno: el factor «x con un coeficiente más»; nunca es ±x (alguno de sus coeficientes
+    // no nulos no está en x), así que no puede dar pareja
+    var junk = x;
+    for (0..32) |j| {
+        if (K.get(x, j) == 0) {
+            _ = K.set(&junk, j, 1);
+            break;
+        }
+    }
+    for (0..MAXR) |i| K.store(&w, i, if (i == slot) y else junk);
+    const m = K.matches(&w, x, r);
+    const others = m.any() & ~bit(slot);
+    // con x completo (32 coeficientes no nulos) el relleno puede coincidir: no se comprueba
+    if (others != 0 and !isFull(K, x)) return 2;
+    if ((m.pos >> @intCast(slot)) & 1 != 0) return 1;
+    if ((m.neg >> @intCast(slot)) & 1 != 0) return -1;
+    return 0;
+}
+
+fn isFull(comptime K: type, x: K.F) bool {
+    for (0..32) |j| if (K.get(x, j) == 0) return false;
+    return true;
+}
+
+/// Las operaciones de factores del kernel (las mismas que usa la búsqueda: la pareja por
+/// carriles SIMD y `combine`), para compararlas con la referencia demostrada en SPARK
 /// (`verify/spark/src/bforthen-factors.ads`). Escribe σ con X = σ·Y (o 0) y, si X + λ·Y queda
 /// en {−1, 0, 1}, sus máscaras; devuelve 1 en ese caso, 0 si se sale, −1 si la entrada no es
-/// válida.
-export fn zk_factor_ops(xp: u32, xn: u32, yp: u32, yn: u32, lambda: i32, sign_out: *i32, rp: *u32, rn: *u32) c_int {
+/// válida. `slot` y `r` eligen el carril y el número de términos de la columna de prueba.
+export fn zk_factor_ops(xp: u32, xn: u32, yp: u32, yn: u32, lambda: i32, slot: u32, r: u32, sign_out: *i32, rp: *u32, rn: *u32) c_int {
     if ((xp & xn) != 0 or (yp & yn) != 0 or (lambda != 1 and lambda != -1)) return -1;
+    if (slot >= r or r > MAXR) return -1;
     const x = Fac{ .p = xp, .n = xn };
     const y = Fac{ .p = yp, .n = yn };
-    sign_out.* = sign(x, y);
-    const r = combine(x, y, @intCast(lambda)) orelse return 0;
-    rp.* = r.p;
-    rn.* = r.n;
+    sign_out.* = laneSign(Z, x, y, slot, r);
+    const res = combine(x, y, @intCast(lambda)) orelse return 0;
+    rp.* = res.p;
+    rn.* = res.n;
+    return 1;
+}
+
+/// Lo mismo módulo 2: escribe 1 si X = Y según el carril SIMD (0 si no, 2 si el kernel marca
+/// otro carril) y devuelve X + Y (XOR), o −1 si `slot`/`r` no son válidos.
+export fn zk_factor_ops_gf2(x: u32, y: u32, slot: u32, r: u32, same_out: *i32, sum_out: *u32) c_int {
+    if (slot >= r or r > MAXR) return -1;
+    same_out.* = laneSign(GF2, x, y, slot, r);
+    sum_out.* = GF2.add(x, y, 1).?;
     return 1;
 }

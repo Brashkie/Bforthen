@@ -4,6 +4,49 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Mejorado: biblioteca C de sucesiones y azar del kernel de flips
+
+- C (`kernels/c`): producto de enteros grandes con acarreos diferidos (cada 16 filas), suma y
+  resta sin saltos, y `domino` con binomiales encadenados. Rust lee los términos sobre un solo
+  vector (`Nat::from_decimal`). Mismos 35 228 términos (huella idéntica). Catálogo completo
+  con 1000 términos: de 12,3 s a 1,4 s; con 200, de 65–108 ms a 38–45 ms; `domino` 129×.
+- Zig: el azar de los flips usa multiplicación en lugar de `%` (5 divisiones de 64 bits menos
+  por flip). Búsqueda 5×5×5 ~13 % más rápida; cambian las huellas de flips 3×3×3.
+- ASM: se probó un paso de Euclides con `div` en el MCD para operandos muy desiguales; ganó
+  1–9 %, dentro del ruido, y se descartó.
+
+### Mejorado: kernel de matrices por columnas con SIMD (Zig)
+
+- `kernels/zig/flips.zig` guarda el esquema por columnas y busca parejas comparando un factor
+  con 16 términos a la vez. Elegir pareja y encontrar fusiones son operaciones con máscaras de
+  bits. Mismo azar y mismo orden: las huellas de `bforthen medir` no cambian.
+- Medido (mejor de varias pasadas, `medir`): por flip, 3×3×3 1,8× (enteros) y 1,45× (mod 2);
+  5×5×5 3,1× y 2,4×. Búsqueda 5×5×5 completa (12 hilos, 36 millones de flips): de 31–35 s a
+  9,6–10,4 s.
+- Probado y descartado: compilar para la CPU del equipo (AVX2), +10–15 % solo en enteros y un
+  ejecutable que no funcionaría en otros procesadores.
+- `medir` mide los flips en el mejor de 3 paseos y añade filas 5×5×5.
+
+### Añadido: SPARK demuestra la búsqueda SIMD y el cuerpo módulo 2
+
+- `Bforthen.Factors`: `Sign` demuestra que su resultado es exactamente la comparación por carril
+  del kernel (`Pos_Lane`, `Neg_Lane`); además `Two_Of_Three` (candidatas a fusión), `Add2` y
+  `Same2` (módulo 2). 141/141 comprobaciones demostradas (antes 127); con `Two_Of_Three` o
+  `Neg_Lane` rotos a propósito, la prueba falla.
+- `zk_factor_ops` da σ con la búsqueda SIMD real, con Y en un carril distinto en cada caso, y
+  hay `zk_factor_ops_gf2` y la petición SPARK `G`. `selftest-spark 2000000`: 68 174 casos de
+  factores en enteros y 66 793 módulo 2, 0 discrepancias.
+
+### Añadido: Fortran comprueba los algoritmos de matrices
+
+- `cfverify.f90` acepta la petición `BR`: desarrolla el tensor Σ u ⊗ v ⊗ w con operaciones de
+  arrays y lo compara con el de la multiplicación. Lee líneas de cualquier longitud.
+- Un récord de matrices tiene que cumplir las ecuaciones de Brent en Rust y en Fortran. Si
+  Fortran lo refuta, no se registra. La línea del registro lo indica (`; Fortran: todas`).
+- `core/src/fortran.rs` reúne el lanzamiento de procesos que antes estaba solo en `cf.rs`.
+- `tests/fase18.rs`: Fortran acepta Strassen, Strassen², 5×5×5 por bloques y otros, y coincide
+  con Rust en 300 algoritmos rotos a propósito.
+
 ### Corregido: elección de forma y mejores conocidos de las matrices grandes
 
 - 3×3×5, 4×4×5, 4×5×5 y 5×5×5 no tenían mejor conocido y la sesión mostraba «mejor conocido 1».

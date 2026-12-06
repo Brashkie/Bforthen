@@ -98,4 +98,19 @@ package body Bforthen.Factors with SPARK_Mode is
       Ok := True;
    end Combine;
 
+   -----------
+   -- Same2 --
+   -----------
+
+   function Same2 (X, Y : Unsigned_32) return Boolean is
+      I : Bit with Ghost;
+   begin
+      if X = Y then
+         return True;
+      end if;
+      Some_Bit (X xor Y, I);
+      pragma Assert (Coef2 (X, I) /= Coef2 (Y, I));
+      return False;
+   end Same2;
+
 end Bforthen.Factors;
