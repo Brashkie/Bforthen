@@ -34,7 +34,9 @@ fn claves_de_registro() {
 fn mejores_conocidos_y_lineas() {
     assert_eq!(tensor::best_known(2, 2, 2), Some(7));
     assert_eq!(tensor::best_known(4, 3, 3), Some(29)); // simétrico
-    assert_eq!(tensor::best_known(5, 5, 5), None);
+    assert_eq!(tensor::best_known(5, 5, 5), Some(93));
+    assert_eq!(tensor::best_known(5, 4, 4), Some(61)); // simétrico
+    assert_eq!(tensor::best_known(6, 6, 6), None);
     let s = tensor::walk(2, 2, 2, 7, 1, 1_000_000, 200_000).best;
     let l = tensor::log_line("F", &s);
     assert!(

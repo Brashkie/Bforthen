@@ -66,6 +66,7 @@ pub mod fingerprint;
 pub mod fit;
 pub mod gp;
 pub mod latex;
+pub mod lift;
 pub mod medir;
 pub mod mine;
 pub mod modp;

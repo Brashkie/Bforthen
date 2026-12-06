@@ -57,6 +57,24 @@ unsafe extern "C" {
         seed: u64,
         max_flips: u64,
         plateau: u64,
+        start: *const i8,
+        start_rank: u32,
+        stop: *mut u32,
+        out: *mut i8,
+        out_flips: *mut u64,
+        out_restarts: *mut u64,
+    ) -> c_int;
+    #[allow(clippy::too_many_arguments)]
+    fn zk_flip_walk_gf2(
+        n: u32,
+        m: u32,
+        p: u32,
+        target: u32,
+        seed: u64,
+        max_flips: u64,
+        plateau: u64,
+        start: *const i8,
+        start_rank: u32,
         stop: *mut u32,
         out: *mut i8,
         out_flips: *mut u64,
@@ -161,8 +179,10 @@ pub struct FlipWalk {
     pub restarts: u64,
 }
 
-/// Paseo desde el algoritmo trivial n×m por m×p hasta `target` productos, `max_flips` o hasta
+/// Paseo desde el algoritmo trivial n×m por m×p (o desde `start`, coeficientes término a término)
+/// hasta `target` productos, `max_flips` o hasta
 /// que `stop` sea ≠ 0 (compartido entre hilos; el kernel lo pone a 1 al llegar al objetivo).
+/// Con `gf2`, la búsqueda es **módulo 2** (coeficientes 0/1, el esquema multiplica bien mod 2).
 /// `None` si las dimensiones no caben en el kernel (factores ≤ 32 entradas, ≤ 128 términos).
 #[allow(clippy::too_many_arguments)]
 pub fn flip_walk(
@@ -173,17 +193,22 @@ pub fn flip_walk(
     seed: u64,
     max_flips: u64,
     plateau: u64,
+    start: Option<&[i8]>,
     stop: &std::sync::atomic::AtomicU32,
+    gf2: bool,
 ) -> Option<FlipWalk> {
     let width = n * m + m * p + n * p;
-    let mut coefs = vec![0i8; n * m * p * width];
+    // sitio para el mayor esquema que puede escribir: el trivial o el de partida
+    let terms = (n * m * p).max(start.map_or(0, |s| s.len() / width.max(1)));
+    let mut coefs = vec![0i8; terms * width];
     let (mut flips, mut restarts) = (0u64, 0u64);
     let [n32, m32, p32, t32] = [n, m, p, target].map(|x| u32::try_from(x).unwrap_or(u32::MAX));
     // SAFETY: `coefs` tiene sitio para el esquema trivial (n·m·p términos), el mayor que el
     // kernel puede escribir; `stop` es un AtomicU32 vivo durante la llamada y el kernel solo
     // accede a él con operaciones atómicas.
+    let walk = if gf2 { zk_flip_walk_gf2 } else { zk_flip_walk };
     let rank = unsafe {
-        zk_flip_walk(
+        walk(
             n32,
             m32,
             p32,
@@ -191,6 +216,8 @@ pub fn flip_walk(
             seed,
             max_flips,
             plateau,
+            start.map_or(std::ptr::null(), <[i8]>::as_ptr),
+            start.map_or(0, |s| (s.len() / width) as u32),
             stop.as_ptr(),
             coefs.as_mut_ptr(),
             &mut flips,

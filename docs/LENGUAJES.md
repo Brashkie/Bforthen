@@ -54,6 +54,11 @@ se escribe en el proyecto.
   Rust lanza un paseo por hilo con un indicador de parada atómico compartido y **demuestra**
   cada resultado con las ecuaciones de Brent, de forma independiente del kernel. Frente a la
   versión anterior en Rust, misma secuencia de flips y 53–86 veces más rápido por hilo.
+- Búsqueda **módulo 2** (`zk_flip_walk_gf2`): el esquema y el paseo de `flips.zig` son genéricos
+  sobre el cuerpo con `comptime` (enteros: dos máscaras; GF(2): una, sumar es XOR), así que no hay
+  una copia del kernel por cuerpo. 2,6× más rápido por flip; Rust levanta el resultado a los
+  enteros (`core/src/lift.rs`, sistema lineal sobre GF(2) para los signos) y lo comprueba con
+  Brent.
 - Evaluador de la búsqueda evolutiva `zk_gp_values` (`kernels/zig/gpeval.zig`): racionales i128
   exactos por vectores (cada nodo, para los 24 puntos o los 300 pares (n, k) de una suma),
   tablas de factoriales, Fibonacci y binomiales calculadas con `comptime`. El MCD da un paso de

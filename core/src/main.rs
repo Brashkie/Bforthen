@@ -956,7 +956,25 @@ fn cmd_matrices(args: &[String]) -> Result<bool, String> {
         n * m * p
     );
     let t0 = std::time::Instant::now();
-    let r = tensor::walk_until(n, m, p, target, seed, max_flips, 200_000, None, threads());
+    let start = tensor::seed_scheme(n, m, p, seed, threads());
+    if let Some(s) = &start {
+        println!(
+            "punto de partida: algoritmo compuesto (Kronecker o bloques) con {} productos, comprobado",
+            s.rank()
+        );
+    }
+    let r = tensor::walk_from(
+        n,
+        m,
+        p,
+        target,
+        seed,
+        max_flips,
+        200_000,
+        None,
+        threads(),
+        start.as_ref(),
+    );
     let mut best = r.best.clone();
     best.normalize();
     let s: &Scheme = &best;

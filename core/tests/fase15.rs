@@ -134,3 +134,30 @@ fn factores_zig_coinciden_con_el_modelo() {
     // entrada no válida: un coeficiente +1 y −1 a la vez
     assert!(bforthen::zk::factor_ops((1, 1), (0, 0), 1).is_none());
 }
+
+#[test]
+fn strassen_por_strassen_da_4x4_con_49() {
+    let s = tensor::walk(2, 2, 2, 7, 3, 1_000_000, 200_000).best;
+    let k = s.kron(&s);
+    assert_eq!((k.n, k.m, k.p, k.rank()), (4, 4, 4, 49));
+    assert!(k.is_correct());
+    assert_eq!(tensor::kron_plan(4, 4, 4).map(|x| x.0), Some(49));
+}
+
+#[test]
+fn bloques_dan_5x5x5_con_108() {
+    // 5 = 2 + 3 en cada dimensión: 7 + 3·11 + 3·15 + 23 = 108 productos
+    assert_eq!(tensor::block_plan(5, 5, 5).map(|x| x.0), Some(108));
+    let s = tensor::seed_scheme(5, 5, 5, 7, 4).unwrap();
+    assert_eq!(s.rank(), 108);
+    assert!(s.is_correct());
+}
+
+#[test]
+fn un_esquema_sin_flips_posibles_se_reinicia() {
+    // 2×3×3 se quedaba atascado en esquemas sin flips (86 766 flips y 0 reinicios)
+    let r = tensor::walk(2, 3, 3, 14, 7, 2_000_000, 200_000);
+    assert_eq!(r.flips, 2_000_000);
+    assert!(r.restarts > 0);
+    assert!(r.best.is_correct());
+}

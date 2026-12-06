@@ -4,6 +4,64 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Corregido: elección de forma y mejores conocidos de las matrices grandes
+
+- 3×3×5, 4×4×5, 4×5×5 y 5×5×5 no tenían mejor conocido y la sesión mostraba «mejor conocido 1».
+  Ahora tienen los valores de la literatura: 36, 61, 76 y 93.
+- La sesión autónoma elegía siempre la primera forma con margen, así que 3×4×4 (atascada en 39,
+  porque el 38 módulo 2 no se puede levantar con signos ±1) acaparaba ciclos seguidos. Ahora las
+  formas con margen se turnan.
+
+### Añadido: búsqueda de matrices módulo 2 con levantamiento a los enteros
+- `kernels/zig/flips.zig`: el esquema y el paseo son genéricos sobre el cuerpo (`comptime`):
+  enteros (dos máscaras, −1/0/1) y **GF(2)** (una máscara; sumar es XOR). Mismo código para los
+  dos, sin copias; el de los enteros da la misma huella que antes y la misma velocidad (mínimo de 6
+  pasadas: 1248 frente a 1276 ns/flip, dentro del ruido). Módulo 2: ~420 ns/flip, 2,6× más rápido.
+- `core/src/lift.rs`: levantamiento de un esquema correcto mod 2 a los enteros con coeficientes
+  ±1. Exigir las ecuaciones de Brent módulo 4 da un sistema **lineal sobre GF(2)** en los signos
+  (eliminación de Gauss con filas de bits); después, descenso por el espacio de soluciones mod 4
+  hasta error 0 en los enteros. Todo resultado se comprueba con las ecuaciones de Brent.
+- `tensor::search_gf2`: rondas de paseos mod 2 en paralelo, desde la composición (Kronecker o
+  bloques), con **escalera** (cada ronda apunta a uno menos que el mejor levantado). Lo usa la
+  tarea de matrices de la sesión autónoma.
+- A/B, 60 s y 12 hilos, rango en los enteros: búsqueda en enteros desde la composición frente a
+  módulo 2 con levantamiento: 2×4×4 28 → **26** y 3×3×4 30 → **29** (los mejores conocidos),
+  4×4×5 64 → **63**, 5×5×5 107 → **106**; igual en 3×4×4 (40), 3×3×5 (38), 4×5×5 (84) y 4×4×4
+  (49). Mod 2 llega a 38 en 3×4×4 y a 36 en 3×3×5, pero esos esquemas no tienen signos ±1.
+- Medido y corregido por el camino: probar soluciones mod 4 al azar no levantaba ni Strassen²
+  (4×4×4 = 49); el descenso sí.
+- `medir`: fila del grafo de flips mod 2. 3 pruebas nuevas (`tests/fase17.rs`).
+
+### Añadido: algoritmos compuestos como punto de partida de la búsqueda de matrices
+- `Scheme::kron` (producto de Kronecker: multiplicar por bloques con un algoritmo y cada bloque
+  con otro) y `block_seed` (partir cada dimensión en dos, p. ej. 5 = 2 + 3, y sumar los mejores
+  algoritmos de cada bloque). `seed_scheme` elige la mejor composición; siempre se comprueba con
+  las ecuaciones de Brent. Partidas: 4×4×4 = 49 (Strassen ⊗ Strassen), 3×4×4 = 40, 3×3×5 = 38,
+  4×4×5 = 65, 4×5×5 = 84, 5×5×5 = 108.
+- El kernel Zig parte de un esquema dado (`start`) y reinicia en él; con varios hilos, la mitad
+  parte de la composición y la otra mitad del trivial.
+- A/B, 60 s y 12 hilos, rango alcanzado desde el trivial frente a desde la composición: 4×4×4
+  60 → **49**, 3×4×4 43 → **40**, 3×3×4 31 → **30**, 3×3×5 40 → **38**, 4×4×5 78 → **64**,
+  4×5×5 99 → **84**, 5×5×5 124 → **107** (la búsqueda mejora la composición en 4×4×5 y 5×5×5).
+- Sesión autónoma: nuevas formas 3×3×5, 4×4×5, 4×5×5 y 5×5×5, y se saltan las que ya están en el
+  mejor rango conocido (antes gastaban 10 minutos por ciclo sin margen posible).
+
+### Corregido: paseos atascados en el grafo de flips
+- Un esquema sin flips posibles (ningún par de términos comparte un factor) no se reiniciaba,
+  porque la meseta solo contaba flips logrados. Ahora, tras 16 384 intentos fallidos seguidos,
+  vuelve a empezar. 2×3×3, 2·10⁶ flips en un hilo: antes 86 766 flips y 0 reinicios en 6,7 s;
+  ahora los 2·10⁶ en 2,4 s. En las demás formas, los mismos flips y reinicios que antes (la huella
+  de `medir` no cambia).
+- 3 pruebas nuevas en `tests/fase15.rs`.
+
+### Corregido: el verificador ya refuta fórmulas que antes dejaba «INDECIDIDO»
+- Evaluadores exactos (`exact.rs`, `eval.rs`, `gpeval.zig`): C(−m, k) con k grande se calcula
+  con el producto corto, (−1)^k C(m + k − 1, m − 1), y (±1)^e o 0^e con un exponente que no cabe
+  en 128 bits (p. ej. 40!) por su paridad o su signo.
+- La «fórmula» de π(n) de la sesión autónoma 2 (acertaba n = 0…24) queda refutada en n = 25
+  (π(25) = 9, la fórmula da 10). Se quitó de `evolutiva.log` y del catálogo. 3 pruebas nuevas
+  (`tests/fase16.rs`).
+
 ### Añadido: referencia demostrada en SPARK del kernel Zig de matrices
 - `verify/spark/src/bforthen-factors.ad[sb]` (`Bforthen.Factors`): las operaciones de bits de
   `kernels/zig/flips.zig` sobre las máscaras +1/−1 (`Neg`, `Is_Zero`, `Sign`, `Combine`), con

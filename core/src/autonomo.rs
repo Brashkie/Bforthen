@@ -22,7 +22,7 @@ use crate::registro::{self, utc_now};
 use crate::{cf, ck, fit, mine, sortnet, spark, tensor};
 
 /// Formas de matrices que se recorren buscando récords (la de 2×2 se omite: es trivial).
-pub const SHAPES: [(usize, usize, usize); 9] = [
+pub const SHAPES: [(usize, usize, usize); 13] = [
     (2, 2, 3),
     (2, 3, 3),
     (2, 2, 4),
@@ -32,6 +32,10 @@ pub const SHAPES: [(usize, usize, usize); 9] = [
     (3, 3, 4),
     (3, 4, 4),
     (4, 4, 4),
+    (3, 3, 5),
+    (4, 4, 5),
+    (4, 5, 5),
+    (5, 5, 5),
 ];
 
 const EVENTS: &str = "autonomo.log";
@@ -487,7 +491,20 @@ impl Run {
 
     fn matrices(&mut self, progress: &mut impl FnMut(&str)) {
         let c = self.state.cycle;
-        let (n, m, p) = SHAPES[(c as usize) % SHAPES.len()];
+        // la siguiente forma con margen: las que ya están en el mejor rango conocido se saltan
+        let records = matrix_records();
+        let room = |s: &(usize, usize, usize)| {
+            let known = tensor::best_known(s.0, s.1, s.2);
+            !matches!((records.get(s), known), (Some(r), Some(k)) if *r <= k)
+        };
+        // turno rotatorio entre las formas con margen, para que una forma atascada (p. ej. un
+        // récord que pide coeficientes fuera de ±1) no acapare todos los ciclos
+        let open: Vec<_> = SHAPES.iter().copied().filter(room).collect();
+        let (n, m, p) = if open.is_empty() {
+            SHAPES[(c as usize) % SHAPES.len()]
+        } else {
+            open[(c as usize) % open.len()]
+        };
         let seed = mix(self.cfg.seed, c, 1);
         let budget = self
             .state
@@ -500,18 +517,26 @@ impl Run {
             let prev = matrix_records().get(&(n, m, p)).copied();
             // objetivo: superar lo registrado (o llegar al mejor conocido)
             let target = prev.map_or(known, |r| r.saturating_sub(1)).min(known);
-            let r = tensor::walk_until(
+            // partir del mejor algoritmo compuesto (Kronecker o bloques), si lo hay
+            let start = tensor::seed_scheme(n, m, p, seed, threads);
+            // búsqueda módulo 2 (XOR, más rápida) con levantamiento a los enteros; si no levanta
+            // nada, se queda la composición, o el algoritmo trivial
+            let r = tensor::search_gf2(
                 n,
                 m,
                 p,
                 target,
                 seed,
-                u64::MAX / 64,
-                200_000,
-                Some(Instant::now() + budget),
+                Instant::now() + budget,
+                Duration::from_secs(60),
                 threads,
+                start.as_ref(),
             );
-            let mut s = r.best;
+            let mut s = [r.best.clone(), start]
+                .into_iter()
+                .flatten()
+                .min_by_key(tensor::Scheme::rank)
+                .unwrap_or_else(|| tensor::Scheme::standard(n, m, p));
             if !s.is_correct() {
                 return Err("algoritmo incorrecto (no debería ocurrir)".into());
             }
@@ -528,9 +553,12 @@ impl Run {
             };
             Ok(TaskResult {
                 summary: format!(
-                    "{} productos ({} flips; registrado {}, mejor conocido {known}){}",
+                    "{} productos ({} flips mod 2, mejor mod 2 {}, {} de {} levantados; registrado {}, mejor conocido {known}){}",
                     s.rank(),
                     r.flips,
+                    r.best_mod2,
+                    r.lifted,
+                    r.candidates,
                     prev.map_or("—".into(), |x| x.to_string()),
                     if s.rank() < known {
                         "  ¡MEJORA EL MEJOR CONOCIDO!"
