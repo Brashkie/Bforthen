@@ -136,10 +136,11 @@ Bforthen/
   y 3×3·3×5 (36), y las redes óptimas para 11 y 12 entradas.
   - **Levantamiento**: primero signos ±1; si no bastan, **Hensel completo** (de módulo 2 a
     módulo 2⁴⁰ y reconstrucción racional), que da coeficientes como 2, −4 o ⅓. Así salieron el
-    38 de 3×4·4×4 (entero, con 2 y 3) y el 36 de 3×3·3×5 (racional).
+    38 de 3×4·4×4 (entero, con 2 y 3) y el 36 de 3×3·3×5 (al principio, racional).
   - **Simplificación**: un récord con coeficientes racionales se vuelve a levantar buscando
     coeficientes más simples (o enteros). El 36 de 3×3·3×5 pasó de fracciones como 159/41 a
-    solo {−4…5, ±⅓, ±4/3} en 30 s.
+    {−4…5, ±⅓, ±4/3} en 30 s y, en la sesión 6, a un algoritmo **entero** con coeficientes
+    {±1…±5} (altura 6501 → 1620): ya no hace falta dividir.
   - **Doble comprobación**: cada algoritmo de matrices cumple las ecuaciones de Brent en Rust y,
     aparte, en Fortran (los racionales, escalados a enteros).
 
@@ -160,7 +161,7 @@ Bforthen/
 - **Fase 1.0 🔶:** ejecución autónoma. `bforthen autonomo 24` encadena todos los motores sin
   intervención, con registro auditable, huella del ejecutable, estado reanudable e informe en
   `discoveries/informe-autonomo.md`. Las 24 h se acumulan en sesiones (`bforthen autonomo 24 3`,
-  y después `bforthen autonomo reanudar 3`): llevadas **18,82 h de 24**, con los récords de
+  y después `bforthen autonomo reanudar 3`): llevadas **21,82 h de 24**, con los récords de
   matrices de arriba, 0 errores y 0 discrepancias en la comprobación de integridad contra SPARK.
 
 - **Fase 1.1 ✅:** demostrador de Zeilberger. Las fórmulas de Motzkin, desarreglos, involuciones,

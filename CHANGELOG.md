@@ -4,6 +4,14 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Resultado: 3×3×5 con 36 productos, ahora con coeficientes enteros (sesión autónoma 6)
+
+- En el ciclo 60, la simplificación y la búsqueda registraron una versión **entera** del 36
+  de 3×3×5: coeficientes {±1, ±2, ±3, ±4, ±5}, altura 6501 → 1620. Cumple las ecuaciones de
+  Brent (2025/2025) en Rust y Fortran. El catálogo la muestra en lugar de la racional.
+- Sesión de 3 h: 21,82 h de 24 en total. Sin otros récords: 4×4×5 sigue en 63, 4×5×5 en 84 y
+  5×5×5 en 105. Integridad ASM contra SPARK: 1 002 003 casos, 0 discrepancias.
+
 ### Añadido: simplificación de los récords con coeficientes racionales
 
 - `lift::parse_show` lee un algoritmo desde su texto del registro (enteros o racionales) y

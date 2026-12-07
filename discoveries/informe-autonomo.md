@@ -3,34 +3,33 @@
 | | |
 |---|---|
 | Inicio | 2026-12-02T13:22:52Z |
-| Última actualización | 2026-12-07T03:44:45Z |
+| Última actualización | 2026-12-07T14:44:46Z |
 | Duración pedida | 24 h |
 | Transcurrido en esta sesión | 3 h 00 min |
-| Trabajado en total (todas las sesiones) | 18.82 h de 24 h |
-| Ciclos completados | 57 |
+| Trabajado en total (todas las sesiones) | 21.82 h de 24 h |
+| Ciclos completados | 66 |
 | Semilla | 1796217772543695676 |
 | Hilos | 12 |
-| Huella del ejecutable | `9b00b225e8e63437` |
+| Huella del ejecutable | `dafe4964a24f7878` |
 
 ## Integridad
 
 Kernel ASM de las huellas comparado con la referencia Ada/SPARK demostrada:
 
-- 2026-12-07T03:44:45Z: 1002003 casos, 0 discrepancias
+- 2026-12-07T14:44:46Z: 1002003 casos, 0 discrepancias
 
 ## Tareas
 
 | Tarea | Ejecuciones | Tiempo | Hallazgos nuevos | Errores |
 |---|---|---|---|---|
-| evolutiva | 10 | 5412 s | 0 | 0 |
-| integridad | 1 | 1 s | 0 | 0 |
-| matrices | 10 | 5069 s | 2 | 0 |
-| redes | 10 | 311 s | 0 | 0 |
+| evolutiva | 9 | 4905 s | 0 | 0 |
+| integridad | 1 | 6 s | 0 | 0 |
+| matrices | 9 | 5487 s | 1 | 0 |
+| redes | 9 | 374 s | 0 | 0 |
 
-## Hallazgos nuevos en esta ejecución (2)
+## Hallazgos nuevos en esta ejecución (1)
 
-- `algoritmos.log`: 2026-12-07T02:20:21Z  DEMOSTRADO  matrices 3x4x4  38 productos (trivial 48)  [ecuaciones de Brent 2304/2304; Fortran: todas]  M1 = (A22 + A32) · (B23 − B43); M2 = (A31 + A33) · (B33 − B43); M3 = (A11 − A21 + A31) · (B13 − B33 − B43); M4 = (
-- `algoritmos.log`: 2026-12-07T02:05:32Z  DEMOSTRADO  matrices 3x3x5  36 productos (trivial 45, coeficientes racionales)  [ecuaciones de Brent 2025/2025 en los racionales; Fortran: todas]  M1 = (A11 − A13) · (6·B11 − 6·B12 + 4·B13 + 4·B14 − 2·B15 + 3·B21 − 3·B
+- `algoritmos.log`: 2026-12-07T12:58:20Z  DEMOSTRADO  matrices 3x3x5  36 productos (trivial 45)  [ecuaciones de Brent 2025/2025; Fortran: todas]  M1 = (A11 + A12) · B25; M2 = (2·A11 + A13 − 2·A31 − A33) · (B15 − B25 − B35); M3 = (A11 + A12 + A13) · (B21 − B22 
 
 ## Récords: multiplicación de matrices
 
@@ -74,7 +73,7 @@ Kernel ASM de las huellas comparado con la referencia Ada/SPARK demostrada:
 | `identidades.log` | CONJETURA 1100 · DEMOSTRADO 1660 · INDECIDIDO 239 |
 | `sucesiones.log` | CONJETURA 10 · DEMOSTRADO 14 |
 | `fracciones.log` | CONJETURA 46 |
-| `algoritmos.log` | DEMOSTRADO 39 |
+| `algoritmos.log` | DEMOSTRADO 40 |
 | `evolutiva.log` | CONJETURA 6 · DEMOSTRADO 6 |
 
 ## Pendientes
