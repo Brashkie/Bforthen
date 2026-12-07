@@ -133,13 +133,13 @@ Bforthen/
   **demostrado** (ecuaciones de Brent, principio 0-1). Registro en `discoveries/algoritmos.log`.
   Después, con búsqueda módulo 2 y levantamiento a los enteros (signos ±1 o, si no bastan,
   levantamiento de Hensel con coeficientes como 2 o −4), alcanzó **los mejores algoritmos
-  conocidos** para 2×4·4×4 (26 productos), 3×3·3×4 (29) y 4×4·4×4 (49), y las redes óptimas
+  conocidos** para 2×4·4×4 (26 productos), 3×3·3×4 (29), 4×4·4×4 (49), 3×4·4×4 (38) y 3×3·3×5 (36), y las redes óptimas
   para 11 y 12 entradas. Cada algoritmo de matrices se comprueba en Rust y, aparte, en Fortran.
 
   | Matrices | 2×4·4×4 | 3×3·3×4 | 4×4·4×4 | 3×4·4×4 | 3×3·3×5 | 4×4·4×5 | 4×5·5×5 | 5×5·5×5 |
   |---|---|---|---|---|---|---|---|---|
   | Método escolar | 32 | 36 | 64 | 48 | 45 | 80 | 100 | 125 |
-  | **Bforthen** | **26** | **29** | **49** | 39 | 37 | 63 | 84 | 106 |
+  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 63 | 84 | 105 |
   | Mejor conocido | 26 | 29 | 49 | 38 | 36 | 61 | 76 | 93 |
 
 - **Fase 0.9 ✅:** búsqueda evolutiva. El motor encuentra fórmulas de tamaño 16–19 que la
@@ -149,7 +149,7 @@ Bforthen/
 - **Fase 1.0 🔶:** ejecución autónoma. `bforthen autonomo 24` encadena todos los motores sin
   intervención, con registro auditable, huella del ejecutable, estado reanudable e informe en
   `discoveries/informe-autonomo.md`. Las 24 h se acumulan en sesiones (`bforthen autonomo 24 3`,
-  y después `bforthen autonomo reanudar 3`): llevadas **12,48 h de 24**, con los récords de
+  y después `bforthen autonomo reanudar 3`): llevadas **18,82 h de 24**, con los récords de
   matrices de arriba, 0 errores y 0 discrepancias en la comprobación de integridad contra SPARK.
 
 - **Fase 1.1 ✅:** demostrador de Zeilberger. Las fórmulas de Motzkin, desarreglos, involuciones,
