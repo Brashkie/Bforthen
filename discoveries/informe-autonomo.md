@@ -3,33 +3,34 @@
 | | |
 |---|---|
 | Inicio | 2026-12-02T13:22:52Z |
-| Última actualización | 2026-12-06T16:21:05Z |
+| Última actualización | 2026-12-06T23:55:55Z |
 | Duración pedida | 24 h |
 | Transcurrido en esta sesión | 3 h 00 min |
-| Trabajado en total (todas las sesiones) | 12.48 h de 24 h |
-| Ciclos completados | 37 |
+| Trabajado en total (todas las sesiones) | 15.82 h de 24 h |
+| Ciclos completados | 47 |
 | Semilla | 1796217772543695676 |
 | Hilos | 12 |
-| Huella del ejecutable | `9a0a55e851bbd74f` |
+| Huella del ejecutable | `4dd8184876bcf0e0` |
 
 ## Integridad
 
 Kernel ASM de las huellas comparado con la referencia Ada/SPARK demostrada:
 
-- 2026-12-06T16:21:05Z: 1001747 casos, 0 discrepancias
+- 2026-12-06T23:55:55Z: 1002003 casos, 0 discrepancias
 
 ## Tareas
 
 | Tarea | Ejecuciones | Tiempo | Hallazgos nuevos | Errores |
 |---|---|---|---|---|
-| evolutiva | 8 | 4699 s | 0 | 0 |
-| integridad | 1 | 5 s | 0 | 0 |
-| matrices | 9 | 5420 s | 0 | 0 |
-| redes | 8 | 655 s | 0 | 0 |
+| evolutiva | 9 | 5102 s | 1 | 0 |
+| integridad | 1 | 2 s | 0 | 0 |
+| matrices | 9 | 5406 s | 1 | 0 |
+| redes | 9 | 284 s | 0 | 0 |
 
-## Hallazgos nuevos en esta ejecución (0)
+## Hallazgos nuevos en esta ejecución (2)
 
-Ninguno todavía.
+- `evolutiva.log`: 2026-12-06T21:36:24Z  CONJETURA   evolutiva  popcount  a(n) = sum(k, 0, n, C(C(1, (-1)^(1 - C(-k, k))), (-1)^(fib(k) + C(n, k))))  [tamaño 22; CONJETURA: coincide exactamente en n = 0..119]
+- `algoritmos.log`: 2026-12-06T21:26:47Z  DEMOSTRADO  matrices 5x5x5  105 productos (trivial 125)  [ecuaciones de Brent 15625/15625; Fortran: todas]  M1 = A45 · B54; M2 = A55 · B55; M3 = (A13 − A23) · B31; M4 = A24 · (B45 − B55); M5 = (A43 − A44) · B43; M6 = (
 
 ## Récords: multiplicación de matrices
 
@@ -48,7 +49,7 @@ Ninguno todavía.
 | 3×3·3×5 | 45 | 37 | 36 |
 | 4×4·4×5 | 80 | 63 | 61 |
 | 4×5·5×5 | 100 | 84 | 76 |
-| 5×5·5×5 | 125 | 106 | 93 |
+| 5×5·5×5 | 125 | 105 | 93 |
 
 ## Récords: redes de ordenación
 
@@ -73,12 +74,12 @@ Ninguno todavía.
 | `identidades.log` | CONJETURA 1100 · DEMOSTRADO 1660 · INDECIDIDO 239 |
 | `sucesiones.log` | CONJETURA 10 · DEMOSTRADO 14 |
 | `fracciones.log` | CONJETURA 46 |
-| `algoritmos.log` | DEMOSTRADO 36 |
-| `evolutiva.log` | CONJETURA 5 · DEMOSTRADO 6 |
+| `algoritmos.log` | DEMOSTRADO 37 |
+| `evolutiva.log` | CONJETURA 6 · DEMOSTRADO 6 |
 
 ## Pendientes
 
-Sucesiones de la biblioteca C aún sin fórmula: tribonacci, perrin, bell, particiones, phi, primos, sigma, divisores, collatz, popcount.
+Sucesiones de la biblioteca C aún sin fórmula: tribonacci, perrin, bell, particiones, phi, primos, sigma, divisores, collatz.
 
 ## Auditoría
 

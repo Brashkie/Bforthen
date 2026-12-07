@@ -184,3 +184,38 @@
 2026-12-06T16:21:05Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  4.9 s  nuevos=0  1001747 casos, 0 discrepancias
 2026-12-06T16:21:05Z  PAUSA    autonomo  ciclos=37 nuevos=0 sesion=10811 s acumulado=12.48 h de 24 h
 2026-12-06T17:26:49Z  REANUDA  autonomo  horas=24 semilla=1796217772543695676 hilos=12 huella=4dd8184876bcf0e0 fin_unix=1796588809 ciclo=37
+2026-12-06T17:37:05Z  FIN     matrices  4x4x5, semilla 15730424565828231767, 600 s  600.0 s  nuevos=0  63 productos (12729171540 flips mod 2, mejor mod 2 63, 3 de 5 levantados; registrado 63, mejor conocido 61)
+2026-12-06T17:37:16Z  FIN     redes  n = 10, ancho 32000  11.3 s  nuevos=0  30 comparadores, profundidad 10 (registrado 30, óptimo 29)
+2026-12-06T17:47:16Z  FIN     evolutiva  divisores, semilla 3054045659411940611, 600 s  600.2 s  nuevos=0  sin fórmula (mejor 21/24 puntos)
+2026-12-06T17:59:16Z  REANUDA  autonomo  horas=24 semilla=1796217772543695676 hilos=12 huella=4dd8184876bcf0e0 fin_unix=1796590756 ciclo=38
+2026-12-06T18:31:34Z  REANUDA  autonomo  horas=24 semilla=1796217772543695676 hilos=12 huella=4dd8184876bcf0e0 fin_unix=1796592694 ciclo=38
+2026-12-06T20:55:54Z  REANUDA  autonomo  horas=24 semilla=1796217772543695676 hilos=12 huella=4dd8184876bcf0e0 fin_unix=1796601354 ciclo=38
+2026-12-06T21:06:02Z  FIN     matrices  4x5x5, semilla 16409822072285936543, 600 s  601.4 s  nuevos=0  84 productos (15388514465 flips mod 2, mejor mod 2 84, 1 de 1 levantados; registrado 84, mejor conocido 76)
+2026-12-06T21:06:46Z  FIN     redes  n = 11, ancho 32000  44.0 s  nuevos=0  35 comparadores, profundidad 10 (registrado 35, óptimo 35)
+2026-12-06T21:16:46Z  FIN     evolutiva  collatz, semilla 4016392537804887851, 600 s  600.2 s  nuevos=0  sin fórmula (mejor 12/24 puntos)
+2026-12-06T21:26:47Z  FIN     matrices  5x5x5, semilla 15507617256129831543, 600 s  600.3 s  nuevos=1  105 productos (14170776454 flips mod 2, mejor mod 2 105, 4 de 5 levantados; registrado 106, mejor conocido 93)
+2026-12-06T21:28:19Z  FIN     redes  n = 12, ancho 32000  92.2 s  nuevos=0  39 comparadores, profundidad 10 (registrado 39, óptimo 39)
+2026-12-06T21:36:24Z  FIN     evolutiva  popcount, semilla 14565495602046797091, 600 s  485.0 s  nuevos=1  CONJETURA: a(n) = sum(k, 0, n, C(C(1, (-1)^(1 - C(-k, k))), (-1)^(fib(k) + C(n, k))))
+2026-12-06T21:46:25Z  FIN     matrices  3x4x4, semilla 2997000967654770095, 600 s  600.6 s  nuevos=0  39 productos (26038111432 flips mod 2, mejor mod 2 39, 2 de 8 levantados; registrado 39, mejor conocido 38)
+2026-12-06T21:46:38Z  FIN     redes  n = 9, ancho 32000  13.3 s  nuevos=0  25 comparadores, profundidad 8 (registrado 25, óptimo 25)
+2026-12-06T21:56:38Z  FIN     evolutiva  phi, semilla 10988860965552288859, 600 s  600.1 s  nuevos=0  sin fórmula (mejor 20/24 puntos)
+2026-12-06T22:06:38Z  FIN     matrices  3x3x5, semilla 9179641039367229175, 600 s  600.2 s  nuevos=0  37 productos (22537879252 flips mod 2, mejor mod 2 36, 2 de 42 levantados; registrado 37, mejor conocido 36)
+2026-12-06T22:06:49Z  FIN     redes  n = 10, ancho 32000  11.1 s  nuevos=0  30 comparadores, profundidad 10 (registrado 30, óptimo 29)
+2026-12-06T22:14:33Z  FIN     evolutiva  primos, semilla 12136296222511484323, 600 s  464.0 s  nuevos=0  DESCARTADO: a(n) = sum(k, 0, n, C(3, C(-3, C(-3, 2 + C(k, 2)) + C(-3, k - 2 - k + k*fib(k)))))
+2026-12-06T22:24:33Z  FIN     matrices  4x4x5, semilla 4585972445256079935, 600 s  600.0 s  nuevos=0  63 productos (19087523480 flips mod 2, mejor mod 2 63, 3 de 3 levantados; registrado 63, mejor conocido 61)
+2026-12-06T22:24:55Z  FIN     redes  n = 11, ancho 32000  21.1 s  nuevos=0  35 comparadores, profundidad 10 (registrado 35, óptimo 35)
+2026-12-06T22:34:55Z  FIN     evolutiva  sigma, semilla 4543265236365742539, 600 s  600.3 s  nuevos=0  sin fórmula (mejor 22/24 puntos)
+2026-12-06T22:44:58Z  FIN     matrices  4x5x5, semilla 3270385765215865751, 600 s  603.2 s  nuevos=0  84 productos (12550935302 flips mod 2, mejor mod 2 84, 1 de 1 levantados; registrado 84, mejor conocido 76)
+2026-12-06T22:45:58Z  FIN     redes  n = 12, ancho 32000  60.1 s  nuevos=0  39 comparadores, profundidad 10 (registrado 39, óptimo 39)
+2026-12-06T22:55:58Z  FIN     evolutiva  divisores, semilla 2784238655068244547, 600 s  600.2 s  nuevos=0  sin fórmula (mejor 20/24 puntos)
+2026-12-06T23:05:59Z  FIN     matrices  5x5x5, semilla 16988442878200457807, 600 s  600.3 s  nuevos=0  106 productos (13695683564 flips mod 2, mejor mod 2 106, 3 de 14 levantados; registrado 105, mejor conocido 93)
+2026-12-06T23:06:07Z  FIN     redes  n = 9, ancho 32000  8.6 s  nuevos=0  25 comparadores, profundidad 8 (registrado 25, óptimo 25)
+2026-12-06T23:16:08Z  FIN     evolutiva  collatz, semilla 3367375855457846523, 600 s  600.2 s  nuevos=0  sin fórmula (mejor 13/24 puntos)
+2026-12-06T23:26:08Z  FIN     matrices  3x4x4, semilla 7828141905244561895, 600 s  600.2 s  nuevos=0  39 productos (25589859833 flips mod 2, mejor mod 2 38, 2 de 14 levantados; registrado 39, mejor conocido 38)
+2026-12-06T23:26:19Z  FIN     redes  n = 10, ancho 32000  11.5 s  nuevos=0  30 comparadores, profundidad 10 (registrado 30, óptimo 29)
+2026-12-06T23:36:19Z  FIN     evolutiva  tribonacci, semilla 17054781248113575283, 600 s  600.1 s  nuevos=0  sin fórmula (mejor 10/24 puntos)
+2026-12-06T23:46:20Z  FIN     matrices  3x3x5, semilla 17053320816677668351, 600 s  600.1 s  nuevos=0  38 productos (20631152760 flips mod 2, mejor mod 2 37, 1 de 52 levantados; registrado 37, mejor conocido 36)
+2026-12-06T23:46:42Z  FIN     redes  n = 11, ancho 32000  22.0 s  nuevos=0  35 comparadores, profundidad 9 (registrado 35, óptimo 35)
+2026-12-06T23:55:54Z  FIN     evolutiva  perrin, semilla 4323901286912076171, 552 s  552.1 s  nuevos=0  sin fórmula (mejor 10/24 puntos)
+2026-12-06T23:55:55Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.6 s  nuevos=0  1002003 casos, 0 discrepancias
+2026-12-06T23:55:55Z  PAUSA    autonomo  ciclos=47 nuevos=2 sesion=10802 s acumulado=15.82 h de 24 h
