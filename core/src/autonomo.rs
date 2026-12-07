@@ -541,30 +541,42 @@ impl Run {
                 return Err("algoritmo incorrecto (no debería ocurrir)".into());
             }
             s.normalize();
+            // con coeficientes racionales (Hensel), si tiene menos productos que el entero
+            let q = r.best_q.as_ref().filter(|q| q.rank() < s.rank());
+            if q.is_some_and(|q| !q.is_correct()) {
+                return Err("algoritmo racional incorrecto (no debería ocurrir)".into());
+            }
+            let rank = q.map_or(s.rank(), |q| q.rank());
             // solo cuenta si mejora el método escolar y lo ya registrado
-            let better = s.rank() < n * m * p && prev.is_none_or(|p| s.rank() < p);
+            let better = rank < n * m * p && prev.is_none_or(|p| rank < p);
             // un récord se comprueba también en Fortran (otro proceso, otro lenguaje)
-            if better && tensor::fortran_check(&s) == Some(false) {
+            let refuted = match q {
+                Some(q) => tensor::fortran_check_q(q) == Some(false),
+                None => tensor::fortran_check(&s) == Some(false),
+            };
+            if better && refuted {
                 return Err("el verificador Fortran refuta el algoritmo (no debería ocurrir)".into());
             }
             let added = if better {
-                vec![(
-                    "algoritmos.log".to_string(),
-                    tensor::log_line(&utc_now(), &s),
-                )]
+                let line = match q {
+                    Some(q) => tensor::log_line_q(&utc_now(), q),
+                    None => tensor::log_line(&utc_now(), &s),
+                };
+                vec![("algoritmos.log".to_string(), line)]
             } else {
                 vec![]
             };
             Ok(TaskResult {
                 summary: format!(
-                    "{} productos ({} flips mod 2, mejor mod 2 {}, {} de {} levantados; registrado {}, mejor conocido {known}){}",
-                    s.rank(),
+                    "{rank} productos{} ({} flips mod 2, mejor mod 2 {}, {} de {} levantados, {} por Hensel; registrado {}, mejor conocido {known}){}",
+                    if q.is_some() { " (racionales)" } else { "" },
                     r.flips,
                     r.best_mod2,
                     r.lifted,
                     r.candidates,
+                    r.hensel,
                     prev.map_or("—".into(), |x| x.to_string()),
-                    if s.rank() < known {
+                    if rank < known {
                         "  ¡MEJORA EL MEJOR CONOCIDO!"
                     } else {
                         ""

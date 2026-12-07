@@ -4,6 +4,24 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: levantamiento de Hensel completo (coeficientes más allá de ±1)
+
+- `lift::hensel`: levanta la solución módulo 2 a módulo 2⁴⁰ resolviendo en cada paso
+  J·y ≡ F(x)/2ᵏ (mod 2), con el jacobiano de Brent escalonado una sola vez (cada fila guarda
+  qué combinación de ecuaciones la forma). Reconstrucción racional y comprobación exacta.
+  De 16 elecciones de las variables libres se queda la de coeficientes más simples.
+- Se usa cuando los signos ±1 no bastan y el esquema cabe (variables × ecuaciones ≤ 2,5·10⁷:
+  hasta 4×4×5; 5×5×5 queda fuera).
+- Si el resultado es entero (por ejemplo con coeficientes 2 o −4) es un algoritmo normal; si
+  no, `QScheme` (racional) con su línea de registro, y Fortran lo comprueba escalado a
+  enteros (petición `BQ`: Σ u′⊗v′⊗w′ = D·T).
+- `Scheme::show` escribe los coeficientes distintos de ±1 (`2·A21`, `−4·M3`).
+- Medido con la búsqueda real (12 hilos, rondas de 60 s): **3×3×5 llega a 36 productos (el
+  mejor conocido) en 41 s**, con coeficientes {−4, −2, −1, 0, 1, 2}, comprobado en Rust y en
+  Fortran; antes, 10 minutos se quedaban en 37. En 3×4×4 levantó un 39 que con signos daba 40.
+- `tests/fase19.rs`: un esquema mod 2 de 3×3×5 con 36 productos que los signos no levantan y
+  Hensel sí; coeficiente roto detectado por Rust y Fortran; escala entera; Strassen; límite.
+
 ### Mejorado: biblioteca C de sucesiones y azar del kernel de flips
 
 - C (`kernels/c`): producto de enteros grandes con acarreos diferidos (cada 16 filas), suma y

@@ -16,7 +16,7 @@
 !        →  OK <cifras> <valor>   |   FAIL <motivo>
 !      que afirma: a(0) + b(1)/(a(1) + b(2)/(a(2) + ...)) = (p + q c)/(r + s c),
 !      con a(n) = a_0 + a_1 n + ..., b(n) = b_0 + b_1 n + ...
-!   BR <n> <m> <p> <r> <coeficientes>
+!   BR <n> <m> <p> <r> <coeficientes>      (o BQ <n> <m> <p> <r> <d> <coeficientes>)
 !        →  OK   |   FAIL <motivo>   |   FAIL <a> <b> <c> <valor>
 !      que afirma: los r productos multiplican una matriz n×m por una m×p. Coeficientes
 !      término a término: u (n·m, A por filas), v (m·p, B), w (n·p, C); la primera
@@ -40,8 +40,8 @@ program cfverify
             write (*, '(A)') 'FAIL peticion no valida'
         else if (tag == 'CF') then
             call cf_request(line)
-        else if (tag == 'BR') then
-            call brent_request(line)
+        else if (tag == 'BR' .or. tag == 'BQ') then
+            call brent_request(line, tag == 'BQ')
         else
             write (*, '(A)') 'FAIL peticion no valida'
         end if
@@ -93,16 +93,24 @@ contains
         write (*, '(A,F7.2,1X,ES42.33)') 'OK ', ndigits(v, target), v
     end subroutine
 
-    ! Ecuaciones de Brent: T(a, b, c) = suma_t u_t(a) v_t(b) w_t(c) debe valer 1 si
-    ! a = (i, k), b = (k, j), c = (i, j), y 0 en otro caso.
-    subroutine brent_request(text)
+    ! Ecuaciones de Brent: T(a, b, c) = suma_t u_t(a) v_t(b) w_t(c) debe valer d si
+    ! a = (i, k), b = (k, j), c = (i, j), y 0 en otro caso. d = 1 (BR), o la escala dada (BQ:
+    ! algoritmo con coeficientes racionales escalado a enteros).
+    subroutine brent_request(text, scaled)
         character(len=*), intent(in) :: text
+        logical, intent(in) :: scaled
         integer :: n, m, p, r, nm, mp, np, t, i, k, j, ib, ic, ios
-        integer, allocatable :: co(:), x(:, :)
+        integer(i8) :: d
+        integer(i8), allocatable :: co(:), x(:, :)
         integer(i8), allocatable :: tt(:, :, :)
         integer :: bad(3)
-        read (text, *, iostat=ios) tag, n, m, p, r
-        if (ios /= 0 .or. n < 1 .or. m < 1 .or. p < 1 .or. r < 0 &
+        d = 1
+        if (scaled) then
+            read (text, *, iostat=ios) tag, n, m, p, r, d
+        else
+            read (text, *, iostat=ios) tag, n, m, p, r
+        end if
+        if (ios /= 0 .or. d < 1 .or. n < 1 .or. m < 1 .or. p < 1 .or. r < 0 &
             .or. n*m > 1024 .or. m*p > 1024 .or. n*p > 1024 .or. r > 100000) then
             write (*, '(A)') 'FAIL peticion no valida'
             return
@@ -111,7 +119,11 @@ contains
         mp = m*p
         np = n*p
         allocate (co(r*(nm + mp + np)))
-        read (text, *, iostat=ios) tag, n, m, p, r, co
+        if (scaled) then
+            read (text, *, iostat=ios) tag, n, m, p, r, d, co
+        else
+            read (text, *, iostat=ios) tag, n, m, p, r, co
+        end if
         if (ios /= 0) then
             write (*, '(A)') 'FAIL faltan coeficientes'
             return
@@ -126,7 +138,7 @@ contains
                 do ib = 1, mp
                     if (x(nm + ib, t) == 0) cycle
                     tt(:, ib, ic) = tt(:, ib, ic) &
-                        + int(x(nm + mp + ic, t)*x(nm + ib, t), i8)*int(x(1:nm, t), i8)
+                        + x(nm + mp + ic, t)*x(nm + ib, t)*x(1:nm, t)
                 end do
             end do
         end do
@@ -135,7 +147,7 @@ contains
             do k = 0, m - 1
                 do j = 0, p - 1
                     tt(i*m + k + 1, k*p + j + 1, i*p + j + 1) = &
-                        tt(i*m + k + 1, k*p + j + 1, i*p + j + 1) - 1
+                        tt(i*m + k + 1, k*p + j + 1, i*p + j + 1) - d
                 end do
             end do
         end do
@@ -143,10 +155,10 @@ contains
             write (*, '(A)') 'OK'
         else
             ! primera ecuación incumplida (índices desde 0) y el valor que da el algoritmo:
-            ! lo que queda más 1 si la entrada (a, b, c) del tensor de la multiplicación es 1
+            ! lo que queda más d si la entrada (a, b, c) del tensor de la multiplicación es 1
             bad = first_nonzero(tt) - 1
             write (*, '(A,3(1X,I0),1X,I0)') 'FAIL', bad, tt(bad(1) + 1, bad(2) + 1, bad(3) + 1) &
-                + merge(1_i8, 0_i8, mod(bad(1), m) == bad(2)/p .and. bad(1)/m == bad(3)/p &
+                + merge(d, 0_i8, mod(bad(1), m) == bad(2)/p .and. bad(1)/m == bad(3)/p &
                 .and. mod(bad(2), p) == mod(bad(3), p))
         end if
     end subroutine

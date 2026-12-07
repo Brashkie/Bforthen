@@ -126,23 +126,35 @@ impl Scheme {
         c
     }
 
-    /// Texto del algoritmo: productos M_r y combinaciones C_ij.
+    /// Texto del algoritmo: productos M_r y combinaciones C_ij (un coeficiente distinto de ±1
+    /// se escribe delante: `2·A21`, `−4·M3`).
     pub fn show(&self) -> Vec<String> {
-        let name = |mat: char, rows: usize, cols: usize, coef: &[i8]| -> String {
+        /// Combinación lineal `c₁·x₁ ± c₂·x₂ …` de los nombres con coeficiente no nulo.
+        fn lin(items: impl Iterator<Item = (String, i8)>) -> String {
             let mut s = String::new();
-            for (idx, &c) in coef.iter().enumerate() {
+            for (e, c) in items {
                 if c == 0 {
                     continue;
                 }
-                let e = format!("{mat}{}{}", idx / cols + 1, idx % cols + 1);
-                let _ = rows;
+                let mag = if c.unsigned_abs() == 1 {
+                    e
+                } else {
+                    format!("{}·{e}", c.unsigned_abs())
+                };
                 if s.is_empty() {
-                    s = if c < 0 { format!("−{e}") } else { e };
+                    s = if c < 0 { format!("−{mag}") } else { mag };
                 } else {
                     s.push_str(if c < 0 { " − " } else { " + " });
-                    s.push_str(&e);
+                    s.push_str(&mag);
                 }
             }
+            s
+        }
+        let name = |mat: char, cols: usize, coef: &[i8]| -> String {
+            let s = lin(coef
+                .iter()
+                .enumerate()
+                .map(|(idx, &c)| (format!("{mat}{}{}", idx / cols + 1, idx % cols + 1), c)));
             if s.contains(' ') { format!("({s})") } else { s }
         };
         let mut out = Vec::new();
@@ -150,29 +162,17 @@ impl Scheme {
             out.push(format!(
                 "M{} = {} · {}",
                 r + 1,
-                name('A', self.n, self.m, &t[0]),
-                name('B', self.m, self.p, &t[1])
+                name('A', self.m, &t[0]),
+                name('B', self.p, &t[1])
             ));
         }
         for i in 0..self.n {
             for j in 0..self.p {
-                let mut s = String::new();
-                for (r, t) in self.terms.iter().enumerate() {
-                    let c = t[2][i * self.p + j];
-                    if c == 0 {
-                        continue;
-                    }
-                    if s.is_empty() {
-                        s = if c < 0 {
-                            format!("−M{}", r + 1)
-                        } else {
-                            format!("M{}", r + 1)
-                        };
-                    } else {
-                        s.push_str(if c < 0 { " − " } else { " + " });
-                        s.push_str(&format!("M{}", r + 1));
-                    }
-                }
+                let s = lin(self
+                    .terms
+                    .iter()
+                    .enumerate()
+                    .map(|(r, t)| (format!("M{}", r + 1), t[2][i * self.p + j])));
                 out.push(format!("C{}{} = {s}", i + 1, j + 1));
             }
         }
@@ -426,7 +426,7 @@ fn thread_seed(seed: u64, t: usize) -> u64 {
 
 impl Scheme {
     /// Esquema a partir de los coeficientes del kernel (término a término: u, v, w).
-    fn from_coefs(n: usize, m: usize, p: usize, coefs: &[i8]) -> Scheme {
+    pub fn from_coefs(n: usize, m: usize, p: usize, coefs: &[i8]) -> Scheme {
         let width = n * m + m * p + n * p;
         let terms = coefs
             .chunks_exact(width)
@@ -587,8 +587,21 @@ fn parallel_walks(
 /// cumple todas las ecuaciones de Brent, `Some(false)` si alguna falla, `None` si no hay
 /// verificador Fortran (o no respondió).
 pub fn fortran_check(s: &Scheme) -> Option<bool> {
-    let mut line = format!("BR {} {} {} {}", s.n, s.m, s.p, s.rank());
-    for c in s.terms.iter().flatten().flatten() {
+    let head = format!("BR {} {} {} {}", s.n, s.m, s.p, s.rank());
+    fortran_brent(head, s.terms.iter().flatten().flatten().map(|&c| c as i64))
+}
+
+/// Lo mismo para un algoritmo con coeficientes racionales: se envía escalado a enteros
+/// (`BQ`, Σ u'⊗v'⊗w' = D·T). `None` si no hay verificador o la escala no cabe en i64.
+pub fn fortran_check_q(q: &crate::lift::QScheme) -> Option<bool> {
+    let (coefs, d) = q.scaled()?;
+    let head = format!("BQ {} {} {} {} {d}", q.n, q.m, q.p, q.rank());
+    fortran_brent(head, coefs.into_iter())
+}
+
+fn fortran_brent(head: String, coefs: impl Iterator<Item = i64>) -> Option<bool> {
+    let mut line = head;
+    for c in coefs {
         line.push(' ');
         line.push_str(&c.to_string());
     }
@@ -617,6 +630,27 @@ pub fn log_line(date: &str, s: &Scheme) -> String {
         s.rank(),
         s.n * s.m * s.p,
         s.show().join("; ")
+    )
+}
+
+/// Línea de `discoveries/algoritmos.log` para un algoritmo correcto con coeficientes
+/// racionales (mismo formato que [`log_line`], que es lo que leen los récords y el catálogo).
+pub fn log_line_q(date: &str, q: &crate::lift::QScheme) -> String {
+    let total = q.n * q.m * q.m * q.p * q.n * q.p;
+    let ok = if q.is_correct() { total } else { 0 };
+    let fortran = if fortran_check_q(q) == Some(true) {
+        "; Fortran: todas"
+    } else {
+        ""
+    };
+    format!(
+        "{date}  DEMOSTRADO  matrices {}x{}x{}  {} productos (trivial {}, coeficientes racionales)  [ecuaciones de Brent {ok}/{total} en los racionales{fortran}]  {}",
+        q.n,
+        q.m,
+        q.p,
+        q.rank(),
+        q.n * q.m * q.p,
+        q.show().join("; ")
     )
 }
 
@@ -655,12 +689,18 @@ pub struct Gf2Result {
     pub lifted: usize,
     pub no_signs: usize,
     pub not_exact: usize,
+    /// Mejor algoritmo con coeficientes **racionales** (levantamiento de Hensel), si tiene
+    /// menos productos que `best`.
+    pub best_q: Option<crate::lift::QScheme>,
+    /// Levantamientos de Hensel que dieron un algoritmo exacto.
+    pub hensel: usize,
     pub flips: u64,
 }
 
 /// Búsqueda **módulo 2** con levantamiento a los enteros: rondas de paseos GF(2) en paralelo
 /// (desde `start` en la mitad de los hilos); al final de cada ronda se intenta levantar el
-/// mejor esquema de cada hilo ([`crate::lift::lift`]) y se guarda el mejor que se levanta. Cada
+/// mejor esquema de cada hilo ([`crate::lift::lift`]: signos ±1; si no basta y el esquema no es
+/// muy grande, [`crate::lift::hensel`]: coeficientes racionales) y se guarda el mejor. Cada
 /// ronda apunta a un producto menos que el mejor levantado (escalera).
 #[allow(clippy::too_many_arguments)]
 pub fn search_gf2(
@@ -674,7 +714,7 @@ pub fn search_gf2(
     threads: usize,
     start: Option<&Scheme>,
 ) -> Gf2Result {
-    use crate::lift::{Lift, is_correct_mod2, lift};
+    use crate::lift::{Lift, hensel, hensel_fits, is_correct_mod2, lift};
     let mut res = Gf2Result {
         best: None,
         best_mod2: usize::MAX,
@@ -682,6 +722,8 @@ pub fn search_gf2(
         lifted: 0,
         no_signs: 0,
         not_exact: 0,
+        best_q: None,
+        hensel: 0,
         flips: 0,
     };
     let mut k = 0u64;
@@ -690,12 +732,7 @@ pub fn search_gf2(
     let base = start.map_or(n * m * p, Scheme::rank);
     while std::time::Instant::now() < deadline {
         let end = (std::time::Instant::now() + round).min(deadline);
-        let goal = res
-            .best
-            .as_ref()
-            .map_or(base, Scheme::rank)
-            .saturating_sub(1)
-            .max(target);
+        let goal = res.best_rank().unwrap_or(base).saturating_sub(1).max(target);
         let walks = parallel_walks(
             n,
             m,
@@ -714,7 +751,7 @@ pub fn search_gf2(
             res.flips += w.flips;
             let s = Scheme::from_coefs(n, m, p, &w.coefs);
             res.best_mod2 = res.best_mod2.min(s.rank());
-            if res.best.as_ref().is_some_and(|b| b.rank() <= s.rank()) || !is_correct_mod2(&s) {
+            if res.best_rank().is_some_and(|b| b <= s.rank()) || !is_correct_mod2(&s) {
                 continue;
             }
             res.candidates += 1;
@@ -723,15 +760,79 @@ pub fn search_gf2(
                     res.lifted += 1;
                     res.best = Some(z);
                 }
-                Lift::NoSigns => res.no_signs += 1,
-                Lift::NotExact => res.not_exact += 1,
+                failed => {
+                    if matches!(failed, Lift::NoSigns) {
+                        res.no_signs += 1;
+                    } else {
+                        res.not_exact += 1;
+                    }
+                    // sin signos ±1: coeficientes racionales por Hensel
+                    if hensel_fits(&s)
+                        && let Some(q) = hensel(&s, 16, seed ^ k)
+                    {
+                        res.hensel += 1;
+                        match q.to_scheme() {
+                            Some(z) => res.best = Some(z),
+                            None => res.best_q = Some(q),
+                        }
+                    }
+                }
             }
         }
-        if res.best.as_ref().is_some_and(|b| b.rank() <= target) {
+        if res.best_rank().is_some_and(|b| b <= target) {
             break;
         }
     }
+    // el racional solo cuenta si mejora al entero
+    if let (Some(q), Some(b)) = (&res.best_q, &res.best)
+        && q.rank() >= b.rank()
+    {
+        res.best_q = None;
+    }
     res
+}
+
+impl Gf2Result {
+    /// Menos productos entre el mejor entero y el mejor racional.
+    pub fn best_rank(&self) -> Option<usize> {
+        let a = self.best.as_ref().map(Scheme::rank);
+        let b = self.best_q.as_ref().map(crate::lift::QScheme::rank);
+        match (a, b) {
+            (Some(x), Some(y)) => Some(x.min(y)),
+            (x, y) => x.or(y),
+        }
+    }
+}
+
+/// Esquemas módulo 2 (coeficientes 0/1) de `threads` paseos en paralelo hasta `goal` productos
+/// o hasta `deadline`, desde `start` (o el trivial).
+#[allow(clippy::too_many_arguments)]
+pub fn gf2_walks(
+    n: usize,
+    m: usize,
+    p: usize,
+    goal: usize,
+    seed: u64,
+    deadline: std::time::Instant,
+    threads: usize,
+    start: Option<&Scheme>,
+) -> Vec<Scheme> {
+    parallel_walks(
+        n,
+        m,
+        p,
+        goal,
+        seed,
+        u64::MAX / 64,
+        200_000,
+        Some(deadline),
+        threads,
+        start,
+        true,
+    )
+    .into_iter()
+    .map(|w| Scheme::from_coefs(n, m, p, &w.coefs))
+    .collect()
 }
 
 /// Como [`walk`], pero **módulo 2** (un hilo, reproducible): el esquema resultante multiplica

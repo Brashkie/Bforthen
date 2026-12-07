@@ -108,6 +108,9 @@ salida:   OK   |   FAIL <motivo>   |   FAIL <a> <b> <c> <valor>
 
 `BR` afirma que los r productos multiplican una matriz n×m por una m×p (ecuaciones de Brent);
 si no, da la primera ecuación incumplida (índices desde 0) y el valor que da el algoritmo.
+`BQ <n> <m> <p> <r> <D> <coeficientes>` es lo mismo para un algoritmo con coeficientes
+racionales escalado a enteros: cada término se multiplica por enteros y se exige
+Σ u′⊗v′⊗w′ = D·T.
 
 que afirma `a(0) + b(1)/(a(1) + b(2)/(a(2) + …)) = (p + q·c)/(r + s·c)`, con los coeficientes de
 a(n) y b(n) en orden ascendente y `c ∈ {e, pi, zeta2, zeta3, ln2}`. Ejemplo (Apéry):

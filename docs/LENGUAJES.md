@@ -77,7 +77,9 @@ se escribe en el proyecto.
   sobre el cuerpo con `comptime` (enteros: dos máscaras; GF(2): una, sumar es XOR), así que no hay
   una copia del kernel por cuerpo. 2,6× más rápido por flip; Rust levanta el resultado a los
   enteros (`core/src/lift.rs`, sistema lineal sobre GF(2) para los signos) y lo comprueba con
-  Brent.
+  Brent. Si los signos ±1 no bastan, `lift::hensel` (Rust) levanta a módulo 2⁴⁰ con el
+  jacobiano de Brent sobre GF(2) y reconstruye coeficientes racionales; así 3×3×5 llegó a 36
+  productos con coeficientes {−4, −2, −1, 0, 1, 2}.
 - Evaluador de la búsqueda evolutiva `zk_gp_values` (`kernels/zig/gpeval.zig`): racionales i128
   exactos por vectores (cada nodo, para los 24 puntos o los 300 pares (n, k) de una suma),
   tablas de factoriales, Fibonacci y binomiales calculadas con `comptime`. El MCD da un paso de

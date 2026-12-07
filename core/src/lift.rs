@@ -261,6 +261,454 @@ pub enum Lift {
     NotExact,
 }
 
+// ---- levantamiento de Hensel completo -------------------------------------------------------
+//
+// Cuando no hay signos ±1 que valgan, el algoritmo en los enteros (o en los racionales) puede
+// necesitar coeficientes como 2 o ½. Se levanta la solución módulo 2 a módulo 4, 8, …, 2^K:
+//
+//   si x cumple F(x) ≡ 0 (mod 2^k), con k ≥ 1, entonces
+//   F(x + 2^k·y) ≡ F(x) + 2^k·J·y   (mod 2^(k+1))
+//
+// (los términos de orden 2 y 3 en y llevan 2^(2k)), con J el jacobiano de las ecuaciones de
+// Brent, que módulo 2 solo depende de la solución mod 2. Así que cada paso es el sistema
+// J·y ≡ F(x)/2^k (mod 2) con la **misma** matriz J: se escalona una vez guardando qué
+// combinación de ecuaciones da cada fila, y cada paso solo calcula paridades.
+// Las variables libres se fijan (+1, −1 o 0, según el intento) y las demás quedan
+// determinadas como números 2-ádicos; con K = 40 bits, la **reconstrucción racional**
+// (Euclides extendido) busca p/q pequeño con p ≡ q·x (mod 2^K). El candidato se comprueba
+// con las ecuaciones de Brent exactas en los racionales.
+
+/// Fila de la eliminación: bits de las variables y combinación de ecuaciones que la forman.
+struct Tracked {
+    bits: Vec<u64>,
+    comb: Vec<u64>,
+}
+
+fn parity_and(a: &[u64], b: &[u64]) -> bool {
+    a.iter().zip(b).map(|(x, y)| (x & y).count_ones()).sum::<u32>() % 2 == 1
+}
+
+/// Jacobiano escalonado: pivotes (columna, fila) y filas que se anularon (deben dar 0).
+struct Jacobian {
+    vars: usize,
+    pivots: Vec<(usize, Tracked)>,
+    dependent: Vec<Vec<u64>>,
+}
+
+impl Jacobian {
+    fn new(vars: usize, rows: Vec<Vec<u64>>) -> Jacobian {
+        let ewords = rows.len().div_ceil(64).max(1);
+        let mut pivots: Vec<(usize, Tracked)> = Vec::new();
+        let mut dependent = Vec::new();
+        for (e, bits) in rows.into_iter().enumerate() {
+            let mut row = Tracked {
+                bits,
+                comb: vec![0; ewords],
+            };
+            row.comb[e / 64] |= 1 << (e % 64);
+            for (c, p) in &pivots {
+                if get(&row.bits, *c) {
+                    xor_into(&mut row.bits, &p.bits);
+                    xor_into(&mut row.comb, &p.comb);
+                }
+            }
+            let lead = row
+                .bits
+                .iter()
+                .enumerate()
+                .find(|(_, w)| **w != 0)
+                .map(|(i, w)| i * 64 + w.trailing_zeros() as usize);
+            match lead {
+                None => dependent.push(row.comb),
+                Some(c) => {
+                    for (_, p) in &mut pivots {
+                        if get(&p.bits, c) {
+                            xor_into(&mut p.bits, &row.bits);
+                            xor_into(&mut p.comb, &row.comb);
+                        }
+                    }
+                    pivots.push((c, row));
+                }
+            }
+        }
+        Jacobian {
+            vars,
+            pivots,
+            dependent,
+        }
+    }
+
+    /// y con J·y ≡ b, con las variables libres a los valores de `free`; `None` si no hay.
+    fn solve(&self, b: &[u64], free: &[bool]) -> Option<Vec<bool>> {
+        if self.dependent.iter().any(|c| parity_and(c, b)) {
+            return None;
+        }
+        let mut y = free.to_vec();
+        for (c, _) in &self.pivots {
+            y[*c] = false;
+        }
+        let mut out = y.clone();
+        for (c, row) in &self.pivots {
+            let mut v = parity_and(&row.comb, b);
+            for (j, &yj) in y.iter().enumerate() {
+                if yj && j != *c && get(&row.bits, j) {
+                    v ^= true;
+                }
+            }
+            out[*c] = v;
+        }
+        debug_assert_eq!(out.len(), self.vars);
+        Some(out)
+    }
+}
+
+/// p/q con p ≡ q·x (mod 2^bits), |p| y q menores que 2^((bits−1)/2), q impar (Wang).
+fn rational_reconstruct(x: u64, bits: u32) -> Option<crate::rational::Q> {
+    let m = 1i128 << bits;
+    let bound = 1i128 << ((bits - 1) / 2);
+    let (mut r0, mut r1) = (m, (x as i128) & (m - 1));
+    let (mut t0, mut t1) = (0i128, 1i128);
+    while r1 >= bound {
+        let q = r0 / r1;
+        (r0, r1) = (r1, r0 - q * r1);
+        (t0, t1) = (t1, t0 - q * t1);
+    }
+    if t1 == 0 || t1.abs() >= bound {
+        return None;
+    }
+    let (p, q) = if t1 < 0 { (-r1, -t1) } else { (r1, t1) };
+    crate::rational::Q::new(p, q).ok()
+}
+
+/// Esquema con coeficientes racionales (resultado del levantamiento de Hensel).
+pub type QTerm = [Vec<crate::rational::Q>; 3];
+
+/// Ecuaciones de Brent exactas con coeficientes racionales.
+pub fn is_correct_q(n: usize, m: usize, p: usize, terms: &[QTerm]) -> bool {
+    use crate::rational::Q;
+    for a in 0..n * m {
+        for b in 0..m * p {
+            for c in 0..n * p {
+                let mut s = Q::int(0);
+                for t in terms {
+                    if t[0][a].num() == 0 || t[1][b].num() == 0 || t[2][c].num() == 0 {
+                        continue;
+                    }
+                    let Ok(x) = t[0][a].mul(t[1][b]).and_then(|x| x.mul(t[2][c])) else {
+                        return false;
+                    };
+                    let Ok(y) = s.add(x) else { return false };
+                    s = y;
+                }
+                let (i, k) = (a / m, a % m);
+                let (k2, j) = (b / p, b % p);
+                let want = i128::from(k == k2 && c == i * p + j);
+                if s != Q::int(want) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
+/// Algoritmo de multiplicación con coeficientes **racionales** (el que da Hensel cuando no
+/// bastan los signos ±1).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QScheme {
+    pub n: usize,
+    pub m: usize,
+    pub p: usize,
+    pub terms: Vec<QTerm>,
+}
+
+fn lcm(a: i128, b: i128) -> i128 {
+    let (mut x, mut y) = (a, b);
+    while y != 0 {
+        (x, y) = (y, x % y);
+    }
+    a / x * b
+}
+
+impl QScheme {
+    pub fn rank(&self) -> usize {
+        self.terms.len()
+    }
+
+    /// Ecuaciones de Brent exactas en los racionales.
+    pub fn is_correct(&self) -> bool {
+        is_correct_q(self.n, self.m, self.p, &self.terms)
+    }
+
+    /// Complejidad de los coeficientes: Σ (|numerador| + denominador) de los no nulos.
+    pub fn height(&self) -> i128 {
+        self.terms
+            .iter()
+            .flatten()
+            .flatten()
+            .filter(|q| q.num() != 0)
+            .map(|q| q.num().abs() + q.den())
+            .sum()
+    }
+
+    /// El mismo algoritmo con coeficientes enteros en `i8`, si todos lo son.
+    pub fn to_scheme(&self) -> Option<Scheme> {
+        let mut terms = Vec::with_capacity(self.rank());
+        for t in &self.terms {
+            let mut out: [Vec<i8>; 3] = Default::default();
+            for f in 0..3 {
+                out[f] = t[f]
+                    .iter()
+                    .map(|q| q.to_int().and_then(|v| i8::try_from(v).ok()))
+                    .collect::<Option<Vec<i8>>>()?;
+            }
+            terms.push(out);
+        }
+        Some(Scheme {
+            n: self.n,
+            m: self.m,
+            p: self.p,
+            terms,
+        })
+    }
+
+    /// Coeficientes enteros equivalentes y escala D: cada término se multiplica por enteros
+    /// (u·a, v·b, w·c) de modo que Σ u'⊗v'⊗w' = D·T, con T el tensor de la multiplicación.
+    /// Así un verificador sin racionales (Fortran) comprueba el algoritmo. `None` si no cabe
+    /// en i64.
+    pub fn scaled(&self) -> Option<(Vec<i64>, i64)> {
+        // denominador común de cada factor de cada término, y su producto
+        let dens: Vec<[i128; 3]> = self
+            .terms
+            .iter()
+            .map(|t| std::array::from_fn(|f| t[f].iter().fold(1, |l, q| lcm(l, q.den()))))
+            .collect();
+        let d = dens
+            .iter()
+            .try_fold(1i128, |l, ds| Some(lcm(l, ds[0].checked_mul(ds[1])?.checked_mul(ds[2])?)))?;
+        let mut out = Vec::new();
+        for (t, ds) in self.terms.iter().zip(&dens) {
+            // el término queda multiplicado por ds[0]·ds[1]·ds[2]; w completa hasta D
+            let extra = d / (ds[0] * ds[1] * ds[2]);
+            for f in 0..3 {
+                let k = if f == 2 { ds[2] * extra } else { ds[f] };
+                for q in &t[f] {
+                    out.push(i64::try_from(q.num().checked_mul(k / q.den())?).ok()?);
+                }
+            }
+        }
+        Some((out, i64::try_from(d).ok()?))
+    }
+
+    /// Texto del algoritmo: productos M_r y combinaciones C_ij, con coeficientes racionales.
+    pub fn show(&self) -> Vec<String> {
+        fn lin(names: impl Iterator<Item = (String, crate::rational::Q)>) -> String {
+            let mut s = String::new();
+            for (name, q) in names {
+                if q.num() == 0 {
+                    continue;
+                }
+                let neg = q.num() < 0;
+                let a = crate::rational::Q::new(q.num().abs(), q.den()).unwrap_or(q);
+                let mag = if a == crate::rational::Q::int(1) {
+                    name
+                } else {
+                    format!("{a}·{name}")
+                };
+                if s.is_empty() {
+                    s = if neg { format!("−{mag}") } else { mag };
+                } else {
+                    s.push_str(if neg { " − " } else { " + " });
+                    s.push_str(&mag);
+                }
+            }
+            s
+        }
+        let paren = |s: String| if s.contains(' ') { format!("({s})") } else { s };
+        let mut out = Vec::new();
+        for (r, t) in self.terms.iter().enumerate() {
+            let a = lin(t[0].iter().enumerate().map(|(i, &q)| {
+                (format!("A{}{}", i / self.m + 1, i % self.m + 1), q)
+            }));
+            let b = lin(t[1].iter().enumerate().map(|(i, &q)| {
+                (format!("B{}{}", i / self.p + 1, i % self.p + 1), q)
+            }));
+            out.push(format!("M{} = {} · {}", r + 1, paren(a), paren(b)));
+        }
+        for i in 0..self.n {
+            for j in 0..self.p {
+                let c = lin(self
+                    .terms
+                    .iter()
+                    .enumerate()
+                    .map(|(r, t)| (format!("M{}", r + 1), t[2][i * self.p + j])));
+                out.push(format!("C{}{} = {c}", i + 1, j + 1));
+            }
+        }
+        out
+    }
+}
+
+/// Límite de tamaño para Hensel: variables × ecuaciones (la eliminación crece con ambos).
+/// 3×3×5 ≈ 2,8·10⁶, 4×4×4 ≈ 9,6·10⁶, 4×4×5 ≈ 2,3·10⁷; 5×5×5 (~1,2·10⁸) queda fuera.
+pub const HENSEL_MAX: usize = 25_000_000;
+
+/// ¿Cabe el esquema en el levantamiento de Hensel?
+pub fn hensel_fits(s: &Scheme) -> bool {
+    let (n, m, p) = (s.n, s.m, s.p);
+    s.rank() * (n * m + m * p + n * p) * (n * m * m * p * n * p) <= HENSEL_MAX
+}
+
+/// Levantamiento de Hensel completo de un esquema correcto módulo 2: prueba `tries`
+/// elecciones de las variables libres y devuelve, de los que cumplen Brent exacto en los
+/// racionales, el de coeficientes más simples.
+pub fn hensel(s: &Scheme, tries: usize, seed: u64) -> Option<QScheme> {
+    let mut best: Option<QScheme> = None;
+    let mut rng = Rng::new(seed);
+    let core = HenselCore::new(s);
+    for attempt in 0..tries.max(1) {
+        let Some(terms) = core.attempt(attempt, &mut rng) else {
+            continue;
+        };
+        let q = QScheme {
+            n: s.n,
+            m: s.m,
+            p: s.p,
+            terms,
+        };
+        if best.as_ref().is_none_or(|b| q.height() < b.height()) {
+            best = Some(q);
+        }
+    }
+    best
+}
+
+/// Lo que no cambia entre intentos: jacobiano escalonado y solución mod 2.
+struct HenselCore<'a> {
+    s: &'a Scheme,
+    dims: [usize; 3],
+    per: usize,
+    off: [usize; 3],
+    x0: Vec<bool>,
+    jac: Jacobian,
+    is_pivot: Vec<bool>,
+}
+
+impl<'a> HenselCore<'a> {
+    fn idx(&self, t: usize, f: usize, j: usize) -> usize {
+        t * self.per + self.off[f] + j
+    }
+
+    fn new(s: &'a Scheme) -> HenselCore<'a> {
+        let (n, m, p) = (s.n, s.m, s.p);
+        let dims = [n * m, m * p, n * p];
+        let per = dims[0] + dims[1] + dims[2];
+        let off = [0, dims[0], dims[0] + dims[1]];
+        let vars = s.rank() * per;
+        let idx = |t: usize, f: usize, j: usize| t * per + off[f] + j;
+        let x0: Vec<bool> = s
+            .terms
+            .iter()
+            .flat_map(|t| t.iter().flat_map(|f| f.iter().map(|&c| c.rem_euclid(2) == 1)))
+            .collect();
+        // jacobiano mod 2 de cada ecuación (a, b, c)
+        let words = vars.div_ceil(64).max(1);
+        let mut rows = Vec::with_capacity(dims[0] * dims[1] * dims[2]);
+        for a in 0..dims[0] {
+            for b in 0..dims[1] {
+                for c in 0..dims[2] {
+                    let mut row = vec![0u64; words];
+                    for t in 0..s.rank() {
+                        let (u, v, w) = (x0[idx(t, 0, a)], x0[idx(t, 1, b)], x0[idx(t, 2, c)]);
+                        for (on, var) in [
+                            (v && w, idx(t, 0, a)),
+                            (u && w, idx(t, 1, b)),
+                            (u && v, idx(t, 2, c)),
+                        ] {
+                            if on {
+                                row[var / 64] ^= 1 << (var % 64);
+                            }
+                        }
+                    }
+                    rows.push(row);
+                }
+            }
+        }
+        let jac = Jacobian::new(vars, rows);
+        let mut is_pivot = vec![false; vars];
+        for (c, _) in &jac.pivots {
+            is_pivot[*c] = true;
+        }
+        HenselCore {
+            s,
+            dims,
+            per,
+            off,
+            x0,
+            jac,
+            is_pivot,
+        }
+    }
+
+    /// Un intento: libres a +1 (el primero) o ±1 al azar; levantar a 2^40, reconstruir y
+    /// comprobar.
+    fn attempt(&self, attempt: usize, rng: &mut Rng) -> Option<Vec<QTerm>> {
+        const BITS: u32 = 40;
+        let (s, dims) = (self.s, self.dims);
+        let (m, p) = (s.m, s.p);
+        let vars = self.x0.len();
+        let eqs = dims[0] * dims[1] * dims[2];
+        let ewords = eqs.div_ceil(64).max(1);
+        // valores de las libres: las que valen 1 mod 2 serán +1 o −1 (−1 = …111 en 2-ádicos)
+        let negative: Vec<bool> = (0..vars)
+            .map(|v| !self.is_pivot[v] && self.x0[v] && attempt > 0 && rng.below(2) == 1)
+            .collect();
+        let mut x: Vec<u64> = self.x0.iter().map(|&b| b as u64).collect();
+        for k in 1..BITS {
+            // residuo F(x) módulo 2^64 (exacto en los bits bajos); su bit k es el lado derecho
+            let mut b = vec![0u64; ewords];
+            let mut e = 0;
+            for a in 0..dims[0] {
+                for bb in 0..dims[1] {
+                    for c in 0..dims[2] {
+                        let mut f = 0u64;
+                        for t in 0..s.rank() {
+                            f = f.wrapping_add(
+                                x[self.idx(t, 0, a)]
+                                    .wrapping_mul(x[self.idx(t, 1, bb)])
+                                    .wrapping_mul(x[self.idx(t, 2, c)]),
+                            );
+                        }
+                        let (i, kk) = (a / m, a % m);
+                        let (k2, j) = (bb / p, bb % p);
+                        f = f.wrapping_sub(u64::from(kk == k2 && c == i * p + j));
+                        debug_assert_eq!(f & ((1u64 << k) - 1), 0);
+                        if (f >> k) & 1 == 1 {
+                            b[e / 64] |= 1 << (e % 64);
+                        }
+                        e += 1;
+                    }
+                }
+            }
+            let y = self.jac.solve(&b, &negative)?;
+            for (xv, yv) in x.iter_mut().zip(y) {
+                if yv {
+                    *xv = xv.wrapping_add(1u64 << k);
+                }
+            }
+        }
+        let mask = (1u64 << BITS) - 1;
+        let qs = x
+            .iter()
+            .map(|&v| rational_reconstruct(v & mask, BITS))
+            .collect::<Option<Vec<_>>>()?;
+        let terms: Vec<QTerm> = (0..s.rank())
+            .map(|t| std::array::from_fn(|f| (0..dims[f]).map(|j| qs[self.idx(t, f, j)]).collect()))
+            .collect();
+        is_correct_q(s.n, m, p, &terms).then_some(terms)
+    }
+}
+
 /// Levanta un esquema correcto módulo 2 (coeficientes 0/1) a los enteros con coeficientes
 /// ±1: resuelve los signos módulo 4 y, desde hasta `tries` soluciones al azar, desciende por el
 /// espacio de soluciones mod 4 hasta que el error de Brent en los enteros sea 0.

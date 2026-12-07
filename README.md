@@ -131,7 +131,8 @@ Bforthen/
   la multiplicación de matrices 2×2 con 7 productos (Strassen) y la de 3×3 con 23 (Laderman, el
   mejor resultado conocido), y las redes de ordenación de tamaño óptimo hasta n = 9. Todo queda
   **demostrado** (ecuaciones de Brent, principio 0-1). Registro en `discoveries/algoritmos.log`.
-  Después, con búsqueda módulo 2 y levantamiento a los enteros, alcanzó **los mejores algoritmos
+  Después, con búsqueda módulo 2 y levantamiento a los enteros (signos ±1 o, si no bastan,
+  levantamiento de Hensel con coeficientes como 2 o −4), alcanzó **los mejores algoritmos
   conocidos** para 2×4·4×4 (26 productos), 3×3·3×4 (29) y 4×4·4×4 (49), y las redes óptimas
   para 11 y 12 entradas. Cada algoritmo de matrices se comprueba en Rust y, aparte, en Fortran.
 
