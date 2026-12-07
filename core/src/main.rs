@@ -30,6 +30,7 @@ const USO: &str = "uso:
   bforthen fracciones [k]                        fracciones continuas para constantes (coef. ≤ k)
   bforthen fraccion \"<a(n)>\" \"<b(n)>\"            identifica una fracción continua concreta
   bforthen matrices [n m p] [objetivo] [sem]     busca algoritmos de multiplicación de matrices (Strassen)
+  bforthen simetrica <n> [s] [objetivo] [sem]    lo mismo para n×n con simetría cíclica Z₃ (Moosbauer–Poole)
   bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
   bforthen evolucionar [nombres|todas] [s] [sem] búsqueda evolutiva de fórmulas grandes (fase 0.9)
   bforthen autonomo <h total> [h sesión] [s] [sem] ejecución autónoma acumulable por sesiones (1.0)
@@ -942,6 +943,69 @@ fn append_log(name: &str, lines: &[String]) -> Result<usize, String> {
     Ok(added)
 }
 
+fn cmd_simetrica(args: &[String]) -> Result<bool, String> {
+    use bforthen::tensor;
+    let n = arg_u64(args, 0, 3)?.clamp(2, 5) as usize;
+    let secs = arg_u64(args, 1, 60)?;
+    let known = tensor::best_known(n, n, n).unwrap_or(1);
+    let target = arg_u64(args, 2, known as u64)? as usize;
+    let seed = arg_u64(args, 3, 0xB4_0808)?;
+    let part = tensor::sym_partition(n);
+    println!("Bforthen · fase 0.8 · grafo de flips con simetría cíclica (Z₃)");
+    println!(
+        "{n}×{n} por {n}×{n}: órbitas de 3 productos y términos fijos X⊗X⊗X; partición de la diagonal {part:?}; módulo 2 y levantamiento; objetivo {target}, {secs} s"
+    );
+    let t0 = std::time::Instant::now();
+    let r = tensor::search_sym(
+        n,
+        &part,
+        target,
+        seed,
+        t0 + std::time::Duration::from_secs(secs),
+        std::time::Duration::from_secs(secs),
+        threads(),
+    );
+    println!(
+        "{:.1} s · {} flips de órbitas · mejor mod 2: {} productos · {} de {} levantados, {} por Hensel",
+        t0.elapsed().as_secs_f64(),
+        r.flips,
+        r.best_mod2,
+        r.lifted,
+        r.candidates,
+        r.hensel
+    );
+    let Some(mut s) = r.best.clone() else {
+        if let Some(q) = &r.best_q {
+            println!("solo con coeficientes racionales: {} productos", q.rank());
+        } else {
+            println!("ningún esquema levantado a los enteros");
+        }
+        return Ok(true);
+    };
+    s.normalize();
+    let (ok, total) = s.brent();
+    let fortran = tensor::fortran_check(&s);
+    let proved = ok == total && fortran != Some(false);
+    println!(
+        "mejor algoritmo entero: {} productos · ecuaciones de Brent {ok}/{total} · Fortran: {}",
+        s.rank(),
+        match fortran {
+            Some(true) => "todas",
+            Some(false) => "REFUTA",
+            None => "no disponible",
+        }
+    );
+    let prev = bforthen::autonomo::matrix_records()
+        .get(&(n, n, n))
+        .copied();
+    if proved && s.rank() < n * n * n && prev.is_none_or(|p| s.rank() < p) {
+        let line = tensor::log_line(&mine::utc_now(), &s);
+        let added = append_log("algoritmos.log", &[line])?;
+        println!("{added} resultado nuevo añadido a discoveries/algoritmos.log");
+    }
+    Ok(proved)
+}
+
 fn cmd_matrices(args: &[String]) -> Result<bool, String> {
     use bforthen::tensor::{self, Scheme};
     let n = arg_u64(args, 0, 2)?.clamp(1, 5) as usize;
@@ -1352,6 +1416,7 @@ fn main() -> ExitCode {
         Some("fracciones") => cmd_fracciones(rest),
         Some("fraccion") => cmd_fraccion(rest),
         Some("matrices") => cmd_matrices(rest),
+        Some("simetrica") => cmd_simetrica(rest),
         Some("ordenacion") => cmd_ordenacion(rest),
         Some("evolucionar") => cmd_evolucionar(rest),
         Some("autonomo") => cmd_autonomo(rest),

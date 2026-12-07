@@ -164,47 +164,74 @@ pub fn run(scale: u64) -> Vec<Row> {
         print,
     });
 
-    // grafo de flips (enteros y módulo 2): objetivo inalcanzable, flips fijos, mejor de 3.
-    // 3×3×3 tiene ~25 términos; 5×5×5 más de 100, donde pesa la búsqueda de parejas.
+    // grafo de flips (enteros, módulo 2 y simétrico): objetivo inalcanzable, flips fijos, mejor
+    // de 3. 3×3×3 tiene ~25 términos; 5×5×5 más de 100, donde pesa la búsqueda de parejas. En el
+    // simétrico, cada flip de órbita son tres flips del esquema.
     let flips = 200_000 * scale;
-    for (kernel, gf2, d) in [
-        ("grafo de flips 3×3×3 (zk_flip_walk)", false, 3),
-        ("grafo de flips mod 2 3×3×3 (zk_flip_walk_gf2)", true, 3),
-        ("grafo de flips 5×5×5 (zk_flip_walk)", false, 5),
-        ("grafo de flips mod 2 5×5×5 (zk_flip_walk_gf2)", true, 5),
+    for (kernel, kind, d) in [
+        ("grafo de flips 3×3×3 (zk_flip_walk)", Walk::Z, 3),
+        ("grafo de flips mod 2 3×3×3 (zk_flip_walk_gf2)", Walk::Gf2, 3),
+        ("grafo de flips 5×5×5 (zk_flip_walk)", Walk::Z, 5),
+        ("grafo de flips mod 2 5×5×5 (zk_flip_walk_gf2)", Walk::Gf2, 5),
+        ("grafo simétrico Z₃ 5×5×5 (zk_flip_walk_sym)", Walk::Sym, 5),
     ] {
-        let (ns, print) = flip_row(gf2, d, flips);
+        let (ns, print) = flip_row(kind, d, flips);
         rows.push(Row {
             kernel,
             lang: "Zig",
             ns,
-            unit: "flip",
+            unit: if kind == Walk::Sym { "órbita" } else { "flip" },
             print,
         });
     }
     rows
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Walk {
+    Z,
+    Gf2,
+    Sym,
+}
+
 /// ns por flip (mejor de 3 paseos idénticos) y huella del esquema final.
-fn flip_row(gf2: bool, d: usize, flips: u64) -> (f64, u64) {
+fn flip_row(kind: Walk, d: usize, flips: u64) -> (f64, u64) {
     let mut best = f64::INFINITY;
     let mut print = 0;
     for _ in 0..3 {
         let t0 = Instant::now();
-        let r = if gf2 {
-            crate::tensor::walk_gf2(d, d, d, 1, 0xB4_F11, flips, 200_000)
-        } else {
-            crate::tensor::walk(d, d, d, 1, 0xB4_F11, flips, 200_000)
+        let (terms, done, restarts) = match kind {
+            Walk::Sym => {
+                let stop = std::sync::atomic::AtomicU32::new(0);
+                let part = crate::tensor::sym_partition(d);
+                let w = crate::zk::flip_walk_sym(
+                    d,
+                    &part,
+                    1,
+                    0xB4_F11,
+                    flips,
+                    crate::tensor::SYM_PLATEAU,
+                    crate::tensor::SYM_PLUS,
+                    &stop,
+                )
+                .expect("5×5 cabe en el kernel");
+                (w.coefs, w.flips, w.restarts)
+            }
+            _ => {
+                let r = if kind == Walk::Gf2 {
+                    crate::tensor::walk_gf2(d, d, d, 1, 0xB4_F11, flips, 200_000)
+                } else {
+                    crate::tensor::walk(d, d, d, 1, 0xB4_F11, flips, 200_000)
+                };
+                let c: Vec<i8> = r.best.terms.iter().flatten().flatten().copied().collect();
+                (c, r.flips, r.restarts)
+            }
         };
-        let ns = t0.elapsed().as_secs_f64() * 1e9 / r.flips.max(1) as f64;
+        let ns = t0.elapsed().as_secs_f64() * 1e9 / done.max(1) as f64;
         best = best.min(ns);
-        print = r
-            .best
-            .terms
+        print = terms
             .iter()
-            .flatten()
-            .flatten()
-            .fold(fnv(0, r.restarts), |h, &c| fnv(h, c as u8 as u64));
+            .fold(fnv(0, restarts), |h, &c| fnv(h, c as u8 as u64));
     }
     (best, print)
 }

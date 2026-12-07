@@ -456,6 +456,309 @@ export fn zk_flip_walk_gf2(n: u32, m: u32, p: u32, target: u32, seed: u64, max_f
     return walk(GF2, n, m, p, target, seed, max_flips, plateau, start_coefs, start_rank, stop, out, out_flips, out_restarts);
 }
 
+// ---- grafo de flips con simetría cíclica (Moosbauer y Poole, 2025) ----------------------------
+//
+// Para matrices n×n, con la tercera matriz traspuesta (C = Wᵀ), el tensor de la multiplicación es
+// invariante bajo σ: A⊗B⊗C ↦ B⊗C⊗A. Un esquema invariante se compone de órbitas de tres términos
+// {t, σt, σ²t}, guardadas por un representante, y de términos fijos X⊗X⊗X. Un flip entre dos
+// órbitas distintas hace a la vez el flip de (t_a, t_b), (σt_a, σt_b) y (σ²t_a, σ²t_b): el
+// esquema sigue siendo invariante y correcto, y cada flip cuenta por tres. Solo módulo 2.
+//
+// Las tres rotaciones de una órbita tienen en la posición f, entre todas, los tres factores del
+// representante: la órbita b es pareja de x en la posición f si **alguno** de sus factores es x
+// (y se gira para ponerlo en f). Los términos fijos no participan en los flips (como en el
+// artículo); un representante que queda de la forma X⊗X⊗X pasa a término fijo (3·t ≡ t mod 2).
+
+const MAXFIX = 64;
+
+/// Esquema simétrico módulo 2: representantes de órbitas por columnas (A, B, C) y términos fijos.
+const Sym = struct {
+    w: [3]Lane = [_]Lane{[_]u32{0} ** MAXR} ** 3,
+    r: usize = 0, // órbitas
+    fixed: [MAXFIX]u32 = [_]u32{0} ** MAXFIX,
+    nf: usize = 0,
+    dirty: Dirty = 0,
+
+    /// Productos del esquema expandido.
+    fn rank(s: *const Sym) usize {
+        return 3 * s.r + s.nf;
+    }
+    inline fn get(s: *const Sym, i: usize, f: usize) u32 {
+        return s.w[f][i];
+    }
+    inline fn put(s: *Sym, i: usize, f: usize, x: u32) void {
+        s.w[f][i] = x;
+    }
+    fn add(s: *Sym, t: [3]u32) void {
+        for (t, 0..) |x, f| s.put(s.r, f, x);
+        s.dirty |= bit(s.r);
+        s.r += 1;
+    }
+    /// El representante i pasa a σ^ρ de sí mismo: posición f ← posición (f + ρ) mod 3.
+    fn rotate(s: *Sym, i: usize, rho: usize) void {
+        if (rho == 0) return;
+        const t = [3]u32{ s.get(i, 0), s.get(i, 1), s.get(i, 2) };
+        for (0..3) |f| s.put(i, f, t[(f + rho) % 3]);
+    }
+    fn remove(s: *Sym, i: usize) void {
+        const last = s.r - 1;
+        for (&s.w) |*lane| lane[i] = lane[last];
+        const was = (s.dirty & bit(last)) != 0;
+        s.dirty &= ~(bit(i) | bit(last));
+        if (was and i != last) s.dirty |= bit(i);
+        s.r = last;
+    }
+    /// Suma (mod 2) un término fijo X⊗X⊗X: si ya estaba, se anulan los dos.
+    fn toggleFixed(s: *Sym, x: u32) bool {
+        for (s.fixed[0..s.nf], 0..) |y, i| if (y == x) {
+            s.nf -= 1;
+            s.fixed[i] = s.fixed[s.nf];
+            return true;
+        };
+        if (s.nf == MAXFIX) return false;
+        s.fixed[s.nf] = x;
+        s.nf += 1;
+        return true;
+    }
+    /// Tras modificar el representante i: fuera si tiene un factor nulo; a término fijo si es
+    /// X⊗X⊗X; si no, queda marcado para la reducción.
+    fn settle(s: *Sym, i: usize) void {
+        const a = s.get(i, 0);
+        const b = s.get(i, 1);
+        const c = s.get(i, 2);
+        if (a == 0 or b == 0 or c == 0) {
+            s.remove(i);
+        } else if (a == b and b == c and s.toggleFixed(a)) {
+            s.remove(i);
+        } else {
+            s.dirty |= bit(i);
+        }
+    }
+    /// Órbitas (≠ a) con algún factor igual a x: máscara por cada columna.
+    inline fn holders(s: *const Sym, x: u32) [3]Dirty {
+        var m = [3]Dirty{ 0, 0, 0 };
+        var c: usize = 0;
+        while (c * VL < s.r) : (c += 1) {
+            const sh: u7 = @intCast(c * VL);
+            for (0..3) |f| m[f] |= @as(Dirty, eqBlock(&s.w[f], c, x)) << sh;
+        }
+        const l = live(s.r);
+        for (&m) |*v| v.* &= l;
+        return m;
+    }
+
+    /// Fusiona órbitas con una rotación que comparte dos factores (t_a + σ^ρ t_b = g⊗h⊗(x_a + x_b)
+    /// y lo mismo en las otras dos rotaciones), revisando solo los representantes sucios.
+    fn reduce(s: *Sym) void {
+        scan: while (s.dirty != 0) {
+            var a: usize = @ctz(s.dirty);
+            s.dirty &= ~bit(a);
+            // eq[f][c]: órbitas cuya columna c es igual al factor f de a
+            const eq = [3][3]Dirty{ s.holders(s.get(a, 0)), s.holders(s.get(a, 1)), s.holders(s.get(a, 2)) };
+            for (0..3) |rho| {
+                const m0 = eq[0][rho % 3];
+                const m1 = eq[1][(1 + rho) % 3];
+                const m2 = eq[2][(2 + rho) % 3];
+                const cand = ((m0 & m1) | (m0 & m2) | (m1 & m2)) & ~bit(a);
+                if (cand == 0) continue;
+                const b: usize = @ctz(cand);
+                const ms = [3]Dirty{ m0, m1, m2 };
+                // la posición que no coincide (si coinciden las tres, cualquiera: se anulan)
+                var f: usize = 0;
+                while (f < 3) : (f += 1) {
+                    if ((ms[(f + 1) % 3] >> @intCast(b)) & ((ms[(f + 2) % 3] >> @intCast(b))) & 1 != 0) break;
+                }
+                s.rotate(b, rho);
+                s.put(a, f, s.get(a, f) ^ s.get(b, f));
+                const moved = a == s.r - 1;
+                s.remove(b);
+                if (moved) a = b;
+                s.settle(a);
+                continue :scan;
+            }
+        }
+    }
+
+    /// Un flip aleatorio entre dos órbitas.
+    fn flip(s: *Sym, rng: *Rng) bool {
+        if (s.r < 2) return false;
+        const a: usize = @intCast(rng.below(s.r));
+        const f: usize = @intCast(rng.below(3));
+        const x = s.get(a, f);
+        const m = s.holders(x);
+        var any = (m[0] | m[1] | m[2]) & ~bit(a);
+        const cnt: usize = @popCount(any);
+        if (cnt == 0) return false;
+        var k: usize = @intCast(rng.below(cnt));
+        while (k > 0) : (k -= 1) any &= any - 1;
+        const b: usize = @ctz(any);
+        // girar b para que su factor x quede en la posición f
+        var c: usize = 0;
+        while ((m[c] >> @intCast(b)) & 1 == 0) c += 1;
+        s.rotate(b, (c + 3 - f) % 3);
+        const g: usize, const h: usize = if (rng.below(2) == 0)
+            .{ (f + 1) % 3, (f + 2) % 3 }
+        else
+            .{ (f + 2) % 3, (f + 1) % 3 };
+        // x⊗g_a⊗h_a + x⊗g_b⊗h_b = x⊗(g_a + g_b)⊗h_a + x⊗g_b⊗(h_b + h_a)
+        s.put(a, g, s.get(a, g) ^ s.get(b, g));
+        s.put(b, h, s.get(b, h) ^ s.get(a, h));
+        s.settle(@max(a, b));
+        s.settle(@min(a, b));
+        return true;
+    }
+
+    /// Transición «plus» (sube el rango en 3 para salir de una meseta):
+    /// A⊗B⊗C + A′⊗B′⊗C′ = (A − A′)⊗B⊗C + A′⊗B⊗(C + C′) + A′⊗(B′ − B)⊗C′.
+    fn plus(s: *Sym, rng: *Rng) bool {
+        if (s.r < 2 or s.r >= MAXR) return false;
+        const a: usize = @intCast(rng.below(s.r));
+        var b: usize = @intCast(rng.below(s.r - 1));
+        if (b >= a) b += 1;
+        s.rotate(b, @intCast(rng.below(3)));
+        const f: usize = @intCast(rng.below(3));
+        const g: usize, const h: usize = if (rng.below(2) == 0)
+            .{ (f + 1) % 3, (f + 2) % 3 }
+        else
+            .{ (f + 2) % 3, (f + 1) % 3 };
+        var t: [3]u32 = undefined;
+        t[f] = s.get(b, f);
+        t[g] = s.get(a, g);
+        t[h] = s.get(a, h) ^ s.get(b, h);
+        s.put(a, f, s.get(a, f) ^ s.get(b, f));
+        s.put(b, g, s.get(b, g) ^ s.get(a, g));
+        s.add(t);
+        s.settle(s.r - 1);
+        s.settle(@max(a, b));
+        s.settle(@min(a, b));
+        return true;
+    }
+
+    /// Punto de partida (definición 6 del artículo): con la partición `part` de la diagonal
+    /// (part[i] = grupo de i), un término fijo (Σ_{i∈P} e_ii)^⊗3 por grupo, y el resto del
+    /// tensor (mod 2) en términos de la base: e_ij⊗e_jk⊗e_ki con i, j, k no todos iguales, y las
+    /// correcciones e_ii⊗e_jj⊗e_kk con i, j, k en el mismo grupo y no todos iguales.
+    fn start(n: usize, part: [*]const u8) Sym {
+        var s = Sym{};
+        const e = struct {
+            fn at(nn: usize, i: usize, j: usize) u32 {
+                return @as(u32, 1) << @intCast(i * nn + j);
+            }
+        }.at;
+        for (0..n) |i| for (0..n) |j| for (0..n) |k| {
+            if (i == j and j == k) continue;
+            // un representante por órbita: la rotación (i, j, k) lexicográficamente menor
+            const lo = (i < j or (i == j and j < k)) and (i < k or (i == k and j <= i));
+            if (!lo) continue;
+            s.add(.{ e(n, i, j), e(n, j, k), e(n, k, i) });
+            if (part[i] == part[j] and part[j] == part[k])
+                s.add(.{ e(n, i, i), e(n, j, j), e(n, k, k) });
+        };
+        var groups: u32 = 0;
+        for (0..n) |i| groups |= @as(u32, 1) << @intCast(part[i]);
+        while (groups != 0) : (groups &= groups - 1) {
+            const g: u32 = @ctz(groups);
+            var x: u32 = 0;
+            for (0..n) |i| if (part[i] == g) {
+                x |= e(n, i, i);
+            };
+            _ = s.toggleFixed(x);
+        }
+        s.dirty = live(s.r);
+        s.reduce();
+        return s;
+    }
+};
+
+/// Traspuesta de una matriz n×n guardada por filas en una máscara.
+fn transpose(x: u32, n: usize) u32 {
+    var y: u32 = 0;
+    for (0..n) |i| for (0..n) |j| {
+        if ((x >> @intCast(i * n + j)) & 1 != 0) y |= @as(u32, 1) << @intCast(j * n + i);
+    };
+    return y;
+}
+
+/// Paseo por el grafo de flips **simétrico** (Z₃) para n×n por n×n, módulo 2, desde la partición
+/// `part` de la diagonal (n valores; grupos < 32). Cada `plus_every` flips sin bajar el rango hace
+/// una transición «plus»; tras `plateau` flips sin mejora vuelve a empezar. Escribe el mejor
+/// esquema **expandido** (los tres términos de cada órbita y los fijos, con la tercera matriz sin
+/// trasponer: el mismo formato que `zk_flip_walk_gf2`) y devuelve su rango, o −1.
+export fn zk_flip_walk_sym(n: u32, part: [*]const u8, target: u32, seed: u64, max_flips: u64, plateau: u64, plus_every: u64, stop: *u32, out: [*]i8, out_flips: *u64, out_restarts: *u64) c_int {
+    if (n == 0 or n * n > 32) return -1;
+    for (0..n) |i| if (part[i] >= 32) return -1;
+    const nn: usize = n * n;
+    const begin = Sym.start(n, part);
+    if (begin.r > MAXR) return -1;
+    var rng = Rng.init(seed);
+    var cur = begin;
+    var best = begin;
+    var flips: u64 = 0;
+    var restarts: u64 = 0;
+    var since: u64 = 0; // flips desde la última mejora
+    var since_plus: u64 = 0;
+    var fails: u64 = 0;
+    var iters: u64 = 0;
+    const max_iters = max_flips *| 50;
+    var best_here = cur.rank(); // mejor rango de este tramo (desde el último reinicio)
+    while (flips < max_flips and best.rank() > target and iters < max_iters) {
+        if (iters % 4096 == 0 and @atomicLoad(u32, stop, .monotonic) != 0) break;
+        iters += 1;
+        if (cur.flip(&rng)) {
+            flips += 1;
+            since += 1;
+            since_plus += 1;
+            fails = 0;
+        } else {
+            fails += 1;
+        }
+        cur.reduce();
+        if (cur.rank() < best_here) {
+            best_here = cur.rank();
+            since = 0;
+            since_plus = 0;
+            if (cur.rank() < best.rank()) best = cur;
+        }
+        if (since > plateau or fails > DEAD_END) {
+            cur = begin;
+            best_here = cur.rank();
+            restarts += 1;
+            since = 0;
+            since_plus = 0;
+            fails = 0;
+        } else if (since_plus > plus_every) {
+            _ = cur.plus(&rng);
+            cur.reduce();
+            since_plus = 0;
+        }
+    }
+    if (best.rank() <= target) @atomicStore(u32, stop, 1, .monotonic);
+
+    var o: usize = 0;
+    const emit = struct {
+        fn f(dst: [*]i8, pos: *usize, x: u32, len: usize) void {
+            for (0..len) |j| {
+                dst[pos.*] = @intCast((x >> @intCast(j)) & 1);
+                pos.* += 1;
+            }
+        }
+    }.f;
+    for (0..best.r) |i| for (0..3) |rho| {
+        const t = [3]u32{ best.get(i, rho % 3), best.get(i, (1 + rho) % 3), best.get(i, (2 + rho) % 3) };
+        emit(out, &o, t[0], nn);
+        emit(out, &o, t[1], nn);
+        emit(out, &o, transpose(t[2], n), nn);
+    };
+    for (best.fixed[0..best.nf]) |x| {
+        emit(out, &o, x, nn);
+        emit(out, &o, x, nn);
+        emit(out, &o, transpose(x, n), nn);
+    }
+    out_flips.* = flips;
+    out_restarts.* = restarts;
+    return @intCast(best.rank());
+}
+
 /// σ de la pareja (x, y) calculado por la búsqueda SIMD de `K.matches`: y se coloca en el
 /// carril `slot` de una columna de `r` términos (slot < r ≤ MAXR) rellena con factores que no
 /// son ±x, y se lee el bit de `slot`. Si aparece algún otro bit, devuelve 2 (error del kernel).

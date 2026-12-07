@@ -113,9 +113,13 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
 
 - ~~**Las 24 h de ejecución** (criterio de salida)~~: hecho el 2026-12-07, acumuladas en 9 sesiones
   (`bforthen autonomo 24 3` y después `bforthen autonomo reanudar 3`, desde la raíz del proyecto).
-- **Matrices grandes estancadas**: 4×4·4×5 en 63 (mejor conocido 61), 4×5·5×5 en 84 (76) y
-  5×5·5×5 en 105 (93). El límite es la búsqueda módulo 2, no el levantamiento: siguiente paso,
-  grafo de flips simétrico (esquemas cíclicos Z₃).
+- ~~**5×5·5×5 estancado en 105**~~: resuelto con el grafo de flips simétrico Z₃
+  (`bforthen simetrica 5`): **93**, el mejor conocido, en 87 s.
+- **Rectangulares estancadas**: 4×4·4×5 en 63 (mejor conocido 61) y 4×5·5×5 en 84 (76). Siguiente
+  paso (Kauers y Wood): partir del 93 simétrico restringido (quitar filas o columnas) en lugar
+  del algoritmo trivial o de Kronecker.
+- **4×4·4×4 por debajo de 49**: en 𝔽₂ se conoce 47 (solo módulo 2); en los enteros, probar la
+  simetría C₃×Z₂ del artículo.
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
 - **Matrices grandes**: los minutos por forma no bastan para 2×4·4×4 en adelante. Hace falta el paseo

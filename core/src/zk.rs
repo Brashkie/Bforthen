@@ -68,6 +68,20 @@ unsafe extern "C" {
         out_restarts: *mut u64,
     ) -> c_int;
     #[allow(clippy::too_many_arguments)]
+    fn zk_flip_walk_sym(
+        n: u32,
+        part: *const u8,
+        target: u32,
+        seed: u64,
+        max_flips: u64,
+        plateau: u64,
+        plus_every: u64,
+        stop: *mut u32,
+        out: *mut i8,
+        out_flips: *mut u64,
+        out_restarts: *mut u64,
+    ) -> c_int;
+    #[allow(clippy::too_many_arguments)]
     fn zk_flip_walk_gf2(
         n: u32,
         m: u32,
@@ -221,6 +235,56 @@ pub fn flip_walk(
             plateau,
             start.map_or(std::ptr::null(), <[i8]>::as_ptr),
             start.map_or(0, |s| (s.len() / width) as u32),
+            stop.as_ptr(),
+            coefs.as_mut_ptr(),
+            &mut flips,
+            &mut restarts,
+        )
+    };
+    let rank = usize::try_from(rank).ok()?;
+    coefs.truncate(rank * width);
+    Some(FlipWalk {
+        coefs,
+        rank,
+        flips,
+        restarts,
+    })
+}
+
+/// Paseo por el grafo de flips **simétrico** (Z₃, Moosbauer y Poole) para n×n por n×n, módulo 2,
+/// desde la partición `part` de la diagonal (grupo de cada índice, n valores). Devuelve el
+/// esquema expandido (mismo formato que [`flip_walk`]) o `None` si n no cabe (n² ≤ 32).
+#[allow(clippy::too_many_arguments)]
+pub fn flip_walk_sym(
+    n: usize,
+    part: &[u8],
+    target: usize,
+    seed: u64,
+    max_flips: u64,
+    plateau: u64,
+    plus_every: u64,
+    stop: &std::sync::atomic::AtomicU32,
+) -> Option<FlipWalk> {
+    if part.len() != n {
+        return None;
+    }
+    let width = 3 * n * n;
+    // el kernel guarda hasta 128 órbitas y 64 términos fijos
+    let mut coefs = vec![0i8; (3 * 128 + 64) * width];
+    let (mut flips, mut restarts) = (0u64, 0u64);
+    let [n32, t32] = [n, target].map(|x| u32::try_from(x).unwrap_or(u32::MAX));
+    // SAFETY: `part` tiene n valores; `coefs` tiene sitio para el mayor esquema que el kernel
+    // puede escribir (128 órbitas de 3 términos y 64 fijos); `stop` vive durante la llamada y
+    // el kernel solo lo usa con operaciones atómicas.
+    let rank = unsafe {
+        zk_flip_walk_sym(
+            n32,
+            part.as_ptr(),
+            t32,
+            seed,
+            max_flips,
+            plateau,
+            plus_every,
             stop.as_ptr(),
             coefs.as_mut_ptr(),
             &mut flips,

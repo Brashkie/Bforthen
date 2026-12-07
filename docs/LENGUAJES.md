@@ -80,6 +80,13 @@ se escribe en el proyecto.
   Brent. Si los signos ±1 no bastan, `lift::hensel` (Rust) levanta a módulo 2⁴⁰ con el
   jacobiano de Brent sobre GF(2) y reconstruye coeficientes racionales; así 3×3×5 llegó a 36
   productos con coeficientes {−4, −2, −1, 0, 1, 2}.
+- Búsqueda **simétrica Z₃** (`zk_flip_walk_sym`, Moosbauer y Poole): en el mismo `flips.zig`, solo
+  módulo 2. Reutiliza el azar, los bloques SIMD (`eqBlock`) y las máscaras de términos. Guarda un
+  representante por órbita (A, B, C = Wᵀ, así σ es un desplazamiento cíclico) y los términos fijos
+  X⊗X⊗X aparte. La pareja de x es cualquier órbita con x en alguna columna: tres comparaciones
+  SIMD por bloque, sin importar la posición. Rust recibe el esquema expandido y lo trata como uno
+  más. 507 ns por flip de órbita (tres flips) frente a 407 ns por flip de `zk_flip_walk_gf2` en
+  5×5×5; 5×5×5 llega a 93 productos en 87 s.
 - Evaluador de la búsqueda evolutiva `zk_gp_values` (`kernels/zig/gpeval.zig`): racionales i128
   exactos por vectores (cada nodo, para los 24 puntos o los 300 pares (n, k) de una suma),
   tablas de factoriales, Fibonacci y binomiales calculadas con `comptime`. El MCD da un paso de

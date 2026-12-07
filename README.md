@@ -55,7 +55,7 @@ Todo lo demás (enteros grandes, hashing, generadores aleatorios, analizadores�
 |---|---|
 | **Rust** | Núcleo: AST, enumeración paralela, deduplicación, demostradores, orquestación |
 | **ASM x86-64** | Multiplicación módulo 2⁶¹ − 1 (huellas) y MCD binario (`kernels/asm/`) |
-| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros y módulo 2), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación |
+| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación |
 | **C** | Biblioteca de 39 algoritmos clásicos con enteros grandes propios (generadores de sucesiones) |
 | **Fortran** | Verificador independiente: fracciones continuas en `real(16)` y algoritmos de matrices (ecuaciones de Brent) |
 | **Ada/SPARK** | Referencia demostrada formalmente de la aritmética del ASM y de los factores del kernel de matrices |
@@ -134,6 +134,12 @@ Bforthen/
   Después, con búsqueda módulo 2 y levantamiento a los enteros, alcanzó **los mejores
   algoritmos conocidos** para 2×4·4×4 (26 productos), 3×3·3×4 (29), 4×4·4×4 (49), 3×4·4×4 (38)
   y 3×3·3×5 (36), y las redes óptimas para 11 y 12 entradas.
+  - **Simetría cíclica (Z₃)**: para matrices cuadradas, el motor busca solo algoritmos invariantes
+    bajo la rotación A⊗B⊗C ↦ B⊗C⊗A (grafo de flips de Moosbauer y Poole, 2025). Cada término forma
+    una órbita de tres, y un flip mueve las tres a la vez; se empieza desde una partición de la
+    diagonal. Con ella, **5×5·5×5 bajó de 105 a 93 productos en 87 s** (el mejor conocido;
+    coeficientes ±1, Brent 15 625/15 625 y Fortran), después de que 24 h de búsqueda sin simetría
+    se quedaran en 105. `bforthen simetrica 5 300`.
   - **Levantamiento**: primero signos ±1; si no bastan, **Hensel completo** (de módulo 2 a
     módulo 2⁴⁰ y reconstrucción racional), que da coeficientes como 2, −4 o ⅓. Así salieron el
     38 de 3×4·4×4 (entero, con 2 y 3) y el 36 de 3×3·3×5 (al principio, racional).
@@ -147,7 +153,7 @@ Bforthen/
   | Matrices | 2×4·4×4 | 3×3·3×4 | 4×4·4×4 | 3×4·4×4 | 3×3·3×5 | 4×4·4×5 | 4×5·5×5 | 5×5·5×5 |
   |---|---|---|---|---|---|---|---|---|
   | Método escolar | 32 | 36 | 64 | 48 | 45 | 80 | 100 | 125 |
-  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 63 | 84 | 105 |
+  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 63 | 84 | **93** |
   | Mejor conocido | 26 | 29 | 49 | 38 | 36 | 61 | 76 | 93 |
 
 - **Fase 0.9 ✅:** búsqueda evolutiva. El motor encuentra fórmulas de tamaño 16–19 que la
@@ -163,7 +169,8 @@ Bforthen/
   `discoveries/informe-autonomo.md`. Las 24 h se acumulan en sesiones (`bforthen autonomo 24 3`,
   y después `bforthen autonomo reanudar 3`). **Corrida de 24 h completa** (2 al 7 de diciembre
   de 2026, en 9 sesiones): 73 ciclos, 280 tareas, 56 hallazgos registrados (entre ellos los
-  récords de matrices de arriba y la fórmula de popcount), **0 errores** y 0 discrepancias en las
+  récords de matrices de arriba, salvo el 93, que llegó después con la simetría, y la fórmula
+  de popcount), **0 errores** y 0 discrepancias en las
   15 comprobaciones de integridad contra SPARK (1 002 003 casos cada una).
 
 - **Fase 1.1 ✅:** demostrador de Zeilberger. Las fórmulas de Motzkin, desarreglos, involuciones,
@@ -175,6 +182,8 @@ Bforthen/
     exacta: la minería es 6 veces más rápida y la enumeración con validación, 12 veces.
   - Búsqueda de matrices en Zig: 53–86 veces más rápida que la versión en Rust; después, por
     columnas con SIMD y azar sin divisiones, la búsqueda 5×5×5 es unas 3,7 veces más rápida.
+    El paseo simétrico (`zk_flip_walk_sym`) hace un flip de órbita (tres flips) en ~510 ns, frente
+    a ~410 ns por flip del paseo módulo 2: unas 2,4 veces más trabajo útil por segundo.
   - Evaluador de la búsqueda evolutiva en Zig: 30,7 → 22,7 µs por fórmula.
   - Biblioteca C: el catálogo completo con 1000 términos pasa de 12,3 s a 1,4 s.
   - Lo que no mejora se descarta (por ejemplo, compilar para la CPU concreta o un MCD con

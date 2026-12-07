@@ -4,6 +4,34 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: grafo de flips con simetría cíclica Z₃ (Moosbauer y Poole) — 5×5×5 con 93 productos
+
+- `kernels/zig/flips.zig`, `zk_flip_walk_sym`: búsqueda módulo 2 de algoritmos n×n invariantes
+  bajo σ: A⊗B⊗C ↦ B⊗C⊗A (con la tercera matriz traspuesta). El esquema son órbitas de tres
+  términos, guardadas por un representante en las mismas columnas SIMD, y términos fijos X⊗X⊗X.
+  Un flip entre dos órbitas hace los tres flips a la vez. La pareja de x en una posición es
+  cualquier órbita que tenga x en alguno de sus factores (girada después). Incluye la reducción
+  entre órbitas con cualquier rotación, el paso de un representante X⊗X⊗X a término fijo, la
+  transición «plus» cada 5·10⁴ flips sin mejora y el punto de partida por partición de la
+  diagonal (definición 6 del artículo; para n = 5, {1,5}, {2,4}, {3}). Devuelve el esquema
+  expandido, que Rust comprueba y levanta como siempre.
+- `tensor::search_sym` y `tensor::sym_partition`. `search_gf2` y la simétrica comparten el bucle de
+  rondas y levantamiento (`lifting_rounds`) y el reparto en hilos (`run_parallel`), sin código
+  duplicado. La simétrica no usa escalera: cada paseo apunta al objetivo final sin
+  interrupciones. Con escalera se quedaba en 99, porque cada escalón reiniciaba todos los paseos.
+- Comando `bforthen simetrica <n> [s] [objetivo] [sem]`. En la ejecución autónoma, las formas
+  cuadradas usan la búsqueda simétrica.
+- **Resultado**: 5×5×5 con **93 productos** (el mejor conocido) en 87 s con 12 hilos, coeficientes
+  ±1, Brent 15 625/15 625 y Fortran. Las 24 h sin simetría se habían quedado en 105. Con 2 minutos
+  y la escalera, 99. 3×3 llega a 23 en 0,1 s; 4×4 se queda en 50 (el 49 del artículo necesita la
+  simetría mayor C₃×Z₂).
+- Medido (`bforthen medir`): 507 ns por flip de órbita (tres flips) frente a 407 ns por flip del
+  paseo módulo 2 en 5×5×5. Las huellas de los paseos existentes no cambian (3×3×3:
+  `1b8ae7197afbb239` y `dd72f0858d367735`).
+- `tests/fase20.rs`: punto de partida correcto e invariante, Laderman simétrico con 5 semillas,
+  paseos 4×4 y 5×5 correctos mod 2 e invariantes en cualquier rango, levantamiento a los enteros
+  y rechazo de dimensiones que no caben. 115 pruebas.
+
 ### Fase 1.0 completa: corrida autónoma de 24 h
 
 - Terminada el 2026-12-07 tras 9 sesiones (desde el 2026-12-02): 73 ciclos, 280 tareas,

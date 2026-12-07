@@ -530,29 +530,45 @@ fn parallel_walks(
     gf2: bool,
 ) -> Vec<crate::zk::FlipWalk> {
     let start_coefs = start.map(Scheme::coefs);
+    run_parallel(threads, deadline, |t, stop| {
+        let from = start_coefs.as_deref().filter(|_| t % 2 == 0);
+        crate::zk::flip_walk(
+            n,
+            m,
+            p,
+            target,
+            thread_seed(seed, t),
+            max_flips,
+            plateau,
+            from,
+            stop,
+            gf2,
+        )
+    })
+}
+
+/// `run(t, stop)` en `threads` hilos, con un indicador de parada común que se levanta al vencer
+/// `deadline` (o que levanta el kernel al llegar al objetivo).
+fn run_parallel<F>(
+    threads: usize,
+    deadline: Option<std::time::Instant>,
+    run: F,
+) -> Vec<crate::zk::FlipWalk>
+where
+    F: Fn(usize, &std::sync::atomic::AtomicU32) -> Option<crate::zk::FlipWalk> + Sync,
+{
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::mpsc::{RecvTimeoutError, channel};
     let threads = threads.max(1);
     let stop = AtomicU32::new(0);
     let (tx, rx) = channel::<()>();
+    let run = &run;
     let walks = std::thread::scope(|sc| {
         let handles: Vec<_> = (0..threads)
             .map(|t| {
                 let (tx, stop) = (tx.clone(), &stop);
-                let from = start_coefs.as_deref().filter(|_| t % 2 == 0);
                 sc.spawn(move || {
-                    let r = crate::zk::flip_walk(
-                        n,
-                        m,
-                        p,
-                        target,
-                        thread_seed(seed, t),
-                        max_flips,
-                        plateau,
-                        from,
-                        stop,
-                        gf2,
-                    );
+                    let r = run(t, stop);
                     let _ = tx.send(());
                     r
                 })
@@ -714,6 +730,78 @@ pub fn search_gf2(
     threads: usize,
     start: Option<&Scheme>,
 ) -> Gf2Result {
+    let base = start.map_or(n * m * p, Scheme::rank);
+    lifting_rounds(n, m, p, target, seed, deadline, round, Some(base), |goal, s, end| {
+        parallel_walks(
+            n,
+            m,
+            p,
+            goal,
+            s,
+            u64::MAX / 64,
+            200_000,
+            Some(end),
+            threads,
+            start,
+            true,
+        )
+    })
+}
+
+/// Partición de la diagonal con la que empieza la búsqueda simétrica de n×n (la del artículo de
+/// Moosbauer y Poole para 5×5: {1,5}, {2,4}, {3}; en general, i con n+1−i).
+pub fn sym_partition(n: usize) -> Vec<u8> {
+    (0..n).map(|i| i.min(n - 1 - i) as u8).collect()
+}
+
+/// Como [`search_gf2`], pero con el grafo de flips **simétrico** (órbitas de la simetría cíclica
+/// Z₃; solo matrices cuadradas n×n, n ≤ 5) desde la partición `part` de la diagonal.
+#[allow(clippy::too_many_arguments)]
+pub fn search_sym(
+    n: usize,
+    part: &[u8],
+    target: usize,
+    seed: u64,
+    deadline: std::time::Instant,
+    round: std::time::Duration,
+    threads: usize,
+) -> Gf2Result {
+    lifting_rounds(n, n, n, target, seed, deadline, round, None, |goal, s, end| {
+        run_parallel(threads, Some(end), |t, stop| {
+            crate::zk::flip_walk_sym(
+                n,
+                part,
+                goal,
+                thread_seed(s, t),
+                u64::MAX / 64,
+                SYM_PLATEAU,
+                SYM_PLUS,
+                stop,
+            )
+        })
+    })
+}
+
+/// Flips sin mejora antes de reiniciar, y entre transiciones «plus» (búsqueda simétrica; los
+/// valores del artículo son 10⁸ y 5·10⁴).
+pub const SYM_PLATEAU: u64 = 20_000_000;
+pub const SYM_PLUS: u64 = 50_000;
+
+/// Rondas de paseos módulo 2 (`walks(objetivo, semilla, fin)`) y levantamiento a los enteros
+/// del mejor esquema de cada paseo. Con `ladder` = Some(rango de partida), escalera: cada ronda
+/// apunta a uno menos que el mejor (para levantar en cuanto se alcanza); con None, al objetivo.
+#[allow(clippy::too_many_arguments)]
+fn lifting_rounds(
+    n: usize,
+    m: usize,
+    p: usize,
+    target: usize,
+    seed: u64,
+    deadline: std::time::Instant,
+    round: std::time::Duration,
+    ladder: Option<usize>,
+    mut walks_of: impl FnMut(usize, u64, std::time::Instant) -> Vec<crate::zk::FlipWalk>,
+) -> Gf2Result {
     use crate::lift::{Lift, hensel, hensel_fits, is_correct_mod2, lift};
     let mut res = Gf2Result {
         best: None,
@@ -729,23 +817,11 @@ pub fn search_gf2(
     let mut k = 0u64;
     // escalera: cada ronda apunta a un producto menos que el mejor levantado, para intentar
     // levantar en cuanto se alcanza (un rango mod 2 más bajo puede no levantarse)
-    let base = start.map_or(n * m * p, Scheme::rank);
     while std::time::Instant::now() < deadline {
         let end = (std::time::Instant::now() + round).min(deadline);
-        let goal = res.best_rank().unwrap_or(base).saturating_sub(1).max(target);
-        let walks = parallel_walks(
-            n,
-            m,
-            p,
-            goal,
-            seed ^ k.wrapping_mul(0x9E37_79B9_7F4A_7C15),
-            u64::MAX / 64,
-            200_000,
-            Some(end),
-            threads,
-            start,
-            true,
-        );
+        // sin escalera (`ladder` = None), cada paseo apunta al objetivo final
+        let goal = ladder.map_or(target, |base| res.best_rank().unwrap_or(base).saturating_sub(1).max(target));
+        let walks = walks_of(goal, seed ^ k.wrapping_mul(0x9E37_79B9_7F4A_7C15), end);
         k += 1;
         for w in walks {
             res.flips += w.flips;

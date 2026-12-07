@@ -34,6 +34,7 @@ target/release/bforthen selftest-zeilberger 3000                 → solidez: ni
 target/release/bforthen catalogo                                 → discoveries/catalogo.md con todos los hallazgos (GitHub)
 target/release/bforthen matrices 2 2 2                          → algoritmo de 7 productos (Strassen), DEMOSTRADO (0.8)
 target/release/bforthen matrices 3 3 3 23                       → 23 productos (Laderman), ~5 min (0.8)
+target/release/bforthen simetrica 5 300                         → 5×5 con simetría Z₃: 93 productos en ~1,5 min (0.8)
 target/release/bforthen ordenacion 8                            → redes de ordenación óptimas n ≤ 8 (0.8)
 target/release/bforthen evolucionar todas 150                    → búsqueda evolutiva para las sucesiones sin fórmula (0.9)
 target/release/bforthen evolucionar motzkin 60                  → Σ C(n,2k)(2k)!/(k!(k+1)!), tamaño 19 (0.9)

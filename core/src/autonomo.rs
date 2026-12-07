@@ -603,21 +603,38 @@ impl Run {
             };
             // objetivo: superar lo registrado (o llegar al mejor conocido)
             let target = prev.map_or(known, |r| r.saturating_sub(1)).min(known);
-            // partir del mejor algoritmo compuesto (Kronecker o bloques), si lo hay
-            let start = tensor::seed_scheme(n, m, p, seed, threads);
+            // matrices cuadradas: grafo de flips con simetría cíclica Z₃ (Moosbauer y Poole), una
+            // sola ronda larga; las demás formas, desde el mejor algoritmo compuesto (Kronecker
+            // o bloques), si lo hay
+            let symmetric = n == m && m == p && n >= 3;
+            let start = (!symmetric)
+                .then(|| tensor::seed_scheme(n, m, p, seed, threads))
+                .flatten();
             // búsqueda módulo 2 (XOR, más rápida) con levantamiento a los enteros; si no levanta
             // nada, se queda la composición, o el algoritmo trivial
-            let r = tensor::search_gf2(
-                n,
-                m,
-                p,
-                target,
-                seed,
-                deadline,
-                Duration::from_secs(60),
-                threads,
-                start.as_ref(),
-            );
+            let r = if symmetric {
+                tensor::search_sym(
+                    n,
+                    &tensor::sym_partition(n),
+                    target,
+                    seed,
+                    deadline,
+                    budget,
+                    threads,
+                )
+            } else {
+                tensor::search_gf2(
+                    n,
+                    m,
+                    p,
+                    target,
+                    seed,
+                    deadline,
+                    Duration::from_secs(60),
+                    threads,
+                    start.as_ref(),
+                )
+            };
             let mut s = [r.best.clone(), start]
                 .into_iter()
                 .flatten()
@@ -654,9 +671,10 @@ impl Run {
             }
             Ok(TaskResult {
                 summary: format!(
-                    "{rank} productos{} ({} flips mod 2, mejor mod 2 {}, {} de {} levantados, {} por Hensel; registrado {}, mejor conocido {known}{simplified}){}",
+                    "{rank} productos{} ({} flips{} mod 2, mejor mod 2 {}, {} de {} levantados, {} por Hensel; registrado {}, mejor conocido {known}{simplified}){}",
                     if q.is_some() { " (racionales)" } else { "" },
                     r.flips,
+                    if symmetric { " simétricos" } else { "" },
                     r.best_mod2,
                     r.lifted,
                     r.candidates,
