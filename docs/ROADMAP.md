@@ -14,7 +14,7 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
 | **0.7** | Kernels con prueba formal | Ada/SPARK | ✅ `gnatprove` sin advertencias en `Bforthen.Arith`. **Superado (2026-12-01):** 93/93 comprobaciones demostradas, 0 justificadas. Incluye la especificación funcional completa de `Mulmod` (`= A·B mod p` para toda entrada). El kernel ASM, comparado con esta referencia demostrada en 10⁷ casos, da 0 discrepancias ([detalle](NUCLEO.md)) |
 | **0.8** | Descubrimiento de algoritmos: matrices, cadenas de adición, redes de ordenación | Rust + Zig | ✅ Reproduce Strassen (2×2, rango 7) y las redes óptimas conocidas para n ≤ 8. **Superado (2026-12-01):** 2×2 con 7 productos (0,03 s), 2×2×3 con 11, 2×3×3 con 15 y **3×3 con 23 (Laderman)**, todos DEMOSTRADOS con las ecuaciones de Brent. Redes de tamaño óptimo para n ≤ 9 (n = 8: 19 comparadores y profundidad 6), DEMOSTRADAS por el principio 0-1 ([detalle](NUCLEO.md)) |
 | **0.9** | Búsqueda evolutiva para tamaños grandes | Rust | ✅ Encuentra fórmulas de tamaño > 15 que la enumeración no alcanza. **Superado (2026-12-01):** Motzkin (tamaño 19), desarreglos (19), involuciones (18) y Pell (16), además de Jacobsthal (12), con sumas de dos variables. Todas verificadas con los 120 términos de sus algoritmos C ([detalle](NUCLEO.md)) |
-| **1.0** | Ejecución autónoma continua + informe de hallazgos | Todos | 🔶 Corre 24 h sin intervención y produce un registro auditable. **Implementado (2026-12-01):** `bforthen autonomo` con registro de eventos, huella del ejecutable, estado reanudable e informe. Demostración de 15 min: 30 tareas sin errores y hallazgos nuevos (redes óptimas n = 11 y 12). **Pendiente:** la corrida de 24 h ([detalle](NUCLEO.md)) |
+| **1.0** | Ejecución autónoma continua + informe de hallazgos | Todos | ✅ Corre 24 h sin intervención y produce un registro auditable. **Implementado (2026-12-01):** `bforthen autonomo` con registro de eventos, huella del ejecutable, estado reanudable e informe. **Corrida de 24 h completa (2026-12-07)**, acumulada en 9 sesiones: 73 ciclos, 280 tareas, 56 hallazgos, 0 errores, integridad ASM contra SPARK 15 veces sin discrepancias; récords de matrices iguales a los mejores conocidos en 2×4·4×4 (26), 3×3·3×4 (29), 3×4·4×4 (38), 4×4·4×4 (49) y 3×3·3×5 (36, entero) ([detalle](NUCLEO.md)) |
 | **1.1** | Demostrador de Zeilberger para sumas hipergeométricas | Rust + C | ✅ Las CONJETURAS de la fase 0.9 pasan a DEMOSTRADO. **Superado (2026-12-02):** Motzkin, desarreglos, involuciones, Pell y Jacobsthal DEMOSTRADAS para todo n, con certificado; también Σ C(n,k) = 2ⁿ, Vandermonde (Σ C(n,k)² = C(2n,n)) y otras. Solidez: 3 000 afirmaciones aleatorias, 0 falsas demostradas ([detalle](VERIFICACION.md)) |
 
 ## Pendientes detectados en la fase 0.1
@@ -111,9 +111,11 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
 
 ## Pendientes detectados en la fase 1.0
 
-- **Las 24 h de ejecución** (criterio de salida), que se pueden **acumular en sesiones**:
-  `bforthen autonomo 24 3` y, los días siguientes, `bforthen autonomo reanudar 3`, desde la raíz del proyecto.
-  Usa todos los núcleos y hasta ~1,2 GB de RAM.
+- ~~**Las 24 h de ejecución** (criterio de salida)~~: hecho el 2026-12-07, acumuladas en 9 sesiones
+  (`bforthen autonomo 24 3` y después `bforthen autonomo reanudar 3`, desde la raíz del proyecto).
+- **Matrices grandes estancadas**: 4×4·4×5 en 63 (mejor conocido 61), 4×5·5×5 en 84 (76) y
+  5×5·5×5 en 105 (93). El límite es la búsqueda módulo 2, no el levantamiento: siguiente paso,
+  grafo de flips simétrico (esquemas cíclicos Z₃).
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
 - **Matrices grandes**: los minutos por forma no bastan para 2×4·4×4 en adelante. Hace falta el paseo

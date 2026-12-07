@@ -4,6 +4,14 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Fase 1.0 completa: corrida autónoma de 24 h
+
+- Terminada el 2026-12-07 tras 9 sesiones (desde el 2026-12-02): 73 ciclos, 280 tareas,
+  56 hallazgos registrados y 0 errores. Las 15 comprobaciones de integridad (kernel ASM contra la
+  referencia Ada/SPARK, 1 002 003 casos cada una) dieron 0 discrepancias.
+- Las dos últimas sesiones (21,82 → 24 h) no dieron récords nuevos; las formas grandes siguen en
+  63 / 84 / 105 productos.
+
 ### Resultado: 3×3×5 con 36 productos, ahora con coeficientes enteros (sesión autónoma 6)
 
 - En el ciclo 60, la simplificación y la búsqueda registraron una versión **entera** del 36

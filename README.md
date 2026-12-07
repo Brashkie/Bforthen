@@ -158,11 +158,13 @@ Bforthen/
   cierta para todo n por el teorema de Lucas (cuenta los k = 2ʲ con C(n, 2ʲ) impar); el motor la
   deja en CONJETURA porque su demostrador no razona con paridades.
 
-- **Fase 1.0 🔶:** ejecución autónoma. `bforthen autonomo 24` encadena todos los motores sin
+- **Fase 1.0 ✅:** ejecución autónoma. `bforthen autonomo 24` encadena todos los motores sin
   intervención, con registro auditable, huella del ejecutable, estado reanudable e informe en
   `discoveries/informe-autonomo.md`. Las 24 h se acumulan en sesiones (`bforthen autonomo 24 3`,
-  y después `bforthen autonomo reanudar 3`): llevadas **21,82 h de 24**, con los récords de
-  matrices de arriba, 0 errores y 0 discrepancias en la comprobación de integridad contra SPARK.
+  y después `bforthen autonomo reanudar 3`). **Corrida de 24 h completa** (2 al 7 de diciembre
+  de 2026, en 9 sesiones): 73 ciclos, 280 tareas, 56 hallazgos registrados (entre ellos los
+  récords de matrices de arriba y la fórmula de popcount), **0 errores** y 0 discrepancias en las
+  15 comprobaciones de integridad contra SPARK (1 002 003 casos cada una).
 
 - **Fase 1.1 ✅:** demostrador de Zeilberger. Las fórmulas de Motzkin, desarreglos, involuciones,
   Pell y Jacobsthal pasan de CONJETURA a **DEMOSTRADO para todo n**, con certificado comprobable;

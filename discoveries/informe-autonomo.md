@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | Inicio | 2026-12-02T13:22:52Z |
-| Última actualización | 2026-12-07T14:44:46Z |
+| Última actualización | 2026-12-07T18:31:41Z |
 | Duración pedida | 24 h |
-| Transcurrido en esta sesión | 3 h 00 min |
-| Trabajado en total (todas las sesiones) | 21.82 h de 24 h |
-| Ciclos completados | 66 |
+| Transcurrido en esta sesión | 0 h 51 min |
+| Trabajado en total (todas las sesiones) | 24.00 h de 24 h |
+| Ciclos completados | 73 |
 | Semilla | 1796217772543695676 |
 | Hilos | 12 |
 | Huella del ejecutable | `dafe4964a24f7878` |
@@ -16,20 +16,20 @@
 
 Kernel ASM de las huellas comparado con la referencia Ada/SPARK demostrada:
 
-- 2026-12-07T14:44:46Z: 1002003 casos, 0 discrepancias
+- 2026-12-07T18:31:41Z: 1002003 casos, 0 discrepancias
 
 ## Tareas
 
 | Tarea | Ejecuciones | Tiempo | Hallazgos nuevos | Errores |
 |---|---|---|---|---|
-| evolutiva | 9 | 4905 s | 0 | 0 |
-| integridad | 1 | 6 s | 0 | 0 |
-| matrices | 9 | 5487 s | 1 | 0 |
-| redes | 9 | 374 s | 0 | 0 |
+| evolutiva | 2 | 1200 s | 0 | 0 |
+| integridad | 1 | 2 s | 0 | 0 |
+| matrices | 3 | 1682 s | 0 | 0 |
+| redes | 2 | 189 s | 0 | 0 |
 
-## Hallazgos nuevos en esta ejecución (1)
+## Hallazgos nuevos en esta ejecución (0)
 
-- `algoritmos.log`: 2026-12-07T12:58:20Z  DEMOSTRADO  matrices 3x3x5  36 productos (trivial 45)  [ecuaciones de Brent 2025/2025; Fortran: todas]  M1 = (A11 + A12) · B25; M2 = (2·A11 + A13 − 2·A31 − A33) · (B15 − B25 − B35); M3 = (A11 + A12 + A13) · (B21 − B22 
+Ninguno todavía.
 
 ## Récords: multiplicación de matrices
 
