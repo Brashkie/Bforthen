@@ -113,4 +113,53 @@ package body Bforthen.Factors with SPARK_Mode is
       return False;
    end Same2;
 
+   --  Lema: poner el bit K solo cambia el bit K.
+   procedure Lemma_Set_Bit (R : Unsigned_32; K : Bit)
+   with Ghost,
+        Post => (for all L in Bit => Has (R or Shift_Left (1, K), L) = (Has (R, L) or L = K))
+   is
+   begin
+      null;
+   end Lemma_Set_Bit;
+
+   ---------------
+   -- Transpose --
+   ---------------
+
+   --  Igual que `transpose` en kernels/zig/flips.zig, recorriendo los bits del resultado.
+   function Transpose (M : Unsigned_32; N : Dim) return Unsigned_32 is
+      R : Unsigned_32 := 0;
+   begin
+      for K in Bit loop
+         if K < N * N and then Has (M, Src (K, N)) then
+            Lemma_Set_Bit (R, K);
+            R := R or Shift_Left (1, K);
+         end if;
+         pragma Loop_Invariant
+           (for all L in Bit =>
+              Has (R, L) = (L <= K and then L < N * N and then Has (M, Src (L, N))));
+      end loop;
+      return R;
+   end Transpose;
+
+   ----------------------
+   -- Lemma_Involution --
+   ----------------------
+
+   procedure Lemma_Involution (M : Unsigned_32; N : Dim) is
+      T  : constant Unsigned_32 := Transpose (M, N);
+      TT : constant Unsigned_32 := Transpose (T, N);
+      I  : Bit;
+   begin
+      --  Src es su propia inversa en 0 .. N² − 1
+      pragma Assert
+        (for all K in Bit =>
+           (if K < N * N then Src (K, N) < N * N and then Src (Src (K, N), N) = K));
+      pragma Assert (for all K in Bit => Has (TT, K) = Has (M, K));
+      if TT /= M then
+         Some_Bit (TT xor M, I);
+         pragma Assert (Has (TT, I) /= Has (M, I));
+      end if;
+   end Lemma_Involution;
+
 end Bforthen.Factors;

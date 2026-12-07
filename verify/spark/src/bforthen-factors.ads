@@ -105,4 +105,36 @@ package Bforthen.Factors with SPARK_Mode, Pure is
    with Post => Same2'Result = (X = Y)
                 and then Same2'Result = (for all I in Bit => Coef2 (X, I) = Coef2 (Y, I));
 
+   --  Simetría cíclica (zk_flip_walk_sym en flips.zig): la búsqueda simétrica guarda la tercera
+   --  matriz traspuesta y la vuelve a trasponer al escribir el algoritmo. Una matriz N×N
+   --  (N ≤ 5) va por filas en una máscara: la entrada (I, J) es el bit I·N + J.
+   subtype Dim is Positive range 1 .. 5;
+
+   --  Posición en el original del bit K de la traspuesta: K = J·N + I ↦ I·N + J (con N
+   --  constante en cada caso, para que la aritmética sea lineal).
+   function Src (K : Bit; N : Dim) return Bit is
+     (case N is
+         when 1 => K,
+         when 2 => (K - (K / 2) * 2) * 2 + K / 2,
+         when 3 => (K mod 3) * 3 + K / 3,
+         when 4 => (K mod 4) * 4 + K / 4,
+         when 5 => (K mod 5) * 5 + K / 5)
+   with Pre => K < N * N;
+
+   --  Matriz N×N bien formada: ningún bit a partir de N².
+   function Fits (M : Unsigned_32; N : Dim) return Boolean is
+     (for all K in Bit => (if K >= N * N then not Has (M, K)));
+
+   --  La traspuesta: el bit K es el bit Src (K) del original; nada a partir de N².
+   function Transpose (M : Unsigned_32; N : Dim) return Unsigned_32
+   with Post =>
+     Fits (Transpose'Result, N)
+     and then (for all K in Bit =>
+                 (if K < N * N then Has (Transpose'Result, K) = Has (M, Src (K, N))));
+
+   --  Trasponer dos veces deja la matriz como estaba (σ³ = identidad en la búsqueda simétrica:
+   --  σ(U, V, W) = (V, Wᵀ, Uᵀ) aplicada tres veces traspone cada factor dos veces).
+   procedure Lemma_Involution (M : Unsigned_32; N : Dim)
+   with Ghost, Pre => Fits (M, N), Post => Transpose (Transpose (M, N), N) = M;
+
 end Bforthen.Factors;

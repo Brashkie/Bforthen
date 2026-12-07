@@ -4,6 +4,32 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: la traspuesta de la búsqueda simétrica, demostrada en SPARK y comparada con Zig
+
+- `Bforthen.Factors.Transpose` (Ada/SPARK): referencia demostrada de `transpose` de
+  `kernels/zig/flips.zig`. La búsqueda simétrica guarda la tercera matriz traspuesta y la vuelve a
+  trasponer al escribir cada algoritmo. Contrato: el bit K del resultado es el bit
+  (K mod N)·N + K / N del original, sin bits a partir de N². `Lemma_Involution`: trasponer dos veces
+  deja la matriz igual, que es lo que hace σ³ = identidad. `Lemma_Set_Bit` es el lema fantasma
+  que necesita el invariante del bucle.
+- `gnatprove`: **169/169** comprobaciones (antes 141), sin justificaciones. Mutación: si la
+  traspuesta copia el bit en lugar de trasponerlo, la prueba falla.
+- Protocolo de `bforthen-spark`: petición `T x n`. `zk_transpose` (Zig) la expone y
+  `selftest-spark` compara las dos: todas las matrices 1×1 a 4×4 (66 066 máscaras) y aleatorias
+  5×5, como operación «traspuesta simétrica (Zig)». 1 068 069 casos, 0 discrepancias. Mutación: con
+  la traspuesta de Zig estropeada aparecen los fallos (`T 2 2: SPARK = 4, kernel = 2`).
+- Resto de lenguajes revisados: Fortran ya comprueba con Brent cada récord nuevo (también el 78);
+  C y ASM no intervienen en la búsqueda de matrices.
+
+### Probado y descartado: varios puntos de partida a la vez
+
+- Prueba: cada hilo parte de una restricción distinta, usando las seis variantes de cada récord
+  mayor (traspuesta y rotaciones cíclicas). Medido con las mismas semillas, 60 s y ejecuciones
+  alternadas: 4×5×5 dio 79/78 con varios y 79/78 con uno; 4×4×5 dio 62/62 en los dos casos. Sin
+  ganancia, así que se retiró y queda un único punto de partida (la mejor restricción).
+- Resultado de esas pruebas: **4×5×5 con 78 productos** (antes 79; mejor conocido 76), con Brent
+  y Fortran. Sale también con un solo punto de partida (semilla 22).
+
 ### Añadido: restricción de récords mayores como punto de partida (Kauers y Wood) — 4×5×5 = 79, 4×4×5 = 62
 
 - `Scheme::restrict(ii, kk, jj)`: el algoritmo para una submatriz (quitar filas de A y C, columnas

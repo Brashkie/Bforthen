@@ -49,6 +49,7 @@ unsafe extern "C" {
         rn: *mut u32,
     ) -> c_int;
     fn zk_factor_ops_gf2(x: u32, y: u32, slot: u32, r: u32, same: *mut i32, sum: *mut u32) -> c_int;
+    fn zk_transpose(x: u32, n: u32, out: *mut u32) -> c_int;
     fn zk_gp_arena_len() -> usize;
     fn zk_gp_values(tree: *const u8, len: usize, arena: *mut GpVal, out: *mut GpVal) -> c_int;
     #[allow(clippy::too_many_arguments)]
@@ -367,4 +368,12 @@ pub fn factor_ops_gf2(x: u32, y: u32) -> (i32, u32) {
     let ret = unsafe { zk_factor_ops_gf2(x, y, slot, r, &mut s, &mut sum) };
     debug_assert_eq!(ret, 1);
     (s, sum)
+}
+
+/// La traspuesta de la búsqueda simétrica (matriz n×n por filas en una máscara), o `None` si n
+/// no está en 1..5.
+pub fn transpose(x: u32, n: u32) -> Option<u32> {
+    let mut out = 0u32;
+    // SAFETY: función pura; `out` vive durante la llamada
+    (unsafe { zk_transpose(x, n, &mut out) } == 0).then_some(out)
 }

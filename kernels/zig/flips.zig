@@ -679,6 +679,14 @@ fn transpose(x: u32, n: usize) u32 {
     return y;
 }
 
+/// La traspuesta que usa la búsqueda simétrica, para compararla con la referencia demostrada en
+/// SPARK (`Bforthen.Factors.Transpose`). −1 si n no está en 1..5.
+export fn zk_transpose(x: u32, n: u32, out: *u32) c_int {
+    if (n == 0 or n > 5) return -1;
+    out.* = transpose(x, n);
+    return 0;
+}
+
 /// Paseo por el grafo de flips **simétrico** (Z₃) para n×n por n×n, módulo 2, desde la partición
 /// `part` de la diagonal (n valores; grupos < 32). Cada `plus_every` flips sin bajar el rango hace
 /// una transición «plus»; tras `plateau` flips sin mejora vuelve a empezar. Escribe el mejor

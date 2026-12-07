@@ -147,7 +147,7 @@ algoritmo.
 
 ### Ada/SPARK: prueba formal
 - `verify/spark/src/bforthen-arith.ad[sb]`: paquete `Bforthen.Arith` con contratos demostrados por
-  `gnatprove` (141/141 comprobaciones en todo el proyecto, sin justificaciones ni `pragma Assume`). Incluye `Mulmod`, cuyo
+  `gnatprove` (169/169 comprobaciones en todo el proyecto, sin justificaciones ni `pragma Assume`). Incluye `Mulmod`, cuyo
   contrato dice `resultado = a·b mod (2⁶¹ − 1)` con enteros matemáticos de 128 bits, además de
   `Addmod`, `Submod`, `Negmod`, `Reduce`, `Powmod` y suma y producto `i64` con detección exacta de desbordamiento.
 - `verify/spark/src/bforthen-factors.ad[sb]`: paquete `Bforthen.Factors`, **referencia demostrada del
@@ -161,6 +161,9 @@ algoritmo.
   de máscaras de `Z.matches`); `Two_Of_Three` (candidatas a fusión) bit a bit; y módulo 2,
   `Add2` (XOR = suma de coeficientes mod 2) y `Same2` (máscaras iguales ⇔ coeficientes iguales).
   Con `Two_Of_Three` o `Neg_Lane` rotos a propósito, `gnatprove` no los demuestra.
+- Para la búsqueda simétrica (2026-12-07): `Transpose` (el bit K es el bit (K mod N)·N + K / N del
+  original) y `Lemma_Involution` (trasponer dos veces es la identidad, σ³ = id). Con la traspuesta
+  rota a propósito, `gnatprove` falla; con la de Zig rota, `selftest-spark` da los fallos.
 - Es la **referencia demostrada** del kernel ASM. El ejecutable `bforthen-spark` (proceso aparte,
   protocolo de texto) se compila desde `core/build.rs` con `gnatmake`, de forma opcional;
   `bforthen selftest-spark` le envía millones de casos y los compara con el ASM y con el kernel Zig

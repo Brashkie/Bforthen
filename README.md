@@ -123,9 +123,9 @@ Bforthen/
 
 - **Fase 0.7 ✅:** prueba formal en Ada/SPARK. `gnatprove` demuestra, para toda entrada, que la
   multiplicación módulo 2⁶¹ − 1 es correcta y, desde 2026-12, también las operaciones de factores
-  del kernel de matrices (comparar, sumar, carriles SIMD y módulo 2): 141/141 comprobaciones,
-  sin justificaciones. Los kernels ASM y Zig, comparados con esa referencia en millones de
-  casos, dan 0 discrepancias.
+  del kernel de matrices (comparar, sumar, carriles SIMD, módulo 2 y la traspuesta de la búsqueda
+  simétrica): 169/169 comprobaciones, sin justificaciones. Los kernels ASM y Zig, comparados con
+  esa referencia en millones de casos, dan 0 discrepancias.
 
 - **Fase 0.8 ✅:** descubrimiento de algoritmos. Partiendo del método escolar, el motor redescubre
   la multiplicación de matrices 2×2 con 7 productos (Strassen) y la de 3×3 con 23 (Laderman, el
@@ -141,10 +141,11 @@ Bforthen/
     coeficientes ±1, Brent 15 625/15 625 y Fortran), después de que 24 h de búsqueda sin simetría
     se quedaran en 105. `bforthen simetrica 5 300`.
   - **Restricción de récords mayores** (Kauers y Wood): quitar filas o columnas de un récord de
-    una forma mayor (el 93 de 5×5·5×5, o el 79 de 4×5·5×5) da el punto de partida de las
-    rectangulares. Con él, 4×5·5×5 bajó de 84 a **79** y 4×4·4×5 de 63 a **62**, en 2 minutos
-    cada una. Medido en 4×5·5×5 con las mismas semillas y 60 s: desde la restricción, 79; desde
-    el algoritmo compuesto (Kronecker o bloques), 84, igual que en las 24 h. `bforthen restringir 4 5 5 120`.
+    una forma mayor (el 93 de 5×5·5×5, o el 78 de 4×5·5×5) da el punto de partida de las
+    rectangulares. Con él, 4×5·5×5 bajó de 84 a **78** y 4×4·4×5 de 63 a **62** en pocos minutos.
+    Medido en 4×5·5×5 con las mismas semillas y 60 s: desde la restricción, 79; desde el algoritmo
+    compuesto (Kronecker o bloques), 84, igual que en las 24 h. Partir de varias restricciones a
+    la vez no mejoró nada y se descartó. `bforthen restringir 4 5 5 120`.
   - **Levantamiento**: primero signos ±1; si no bastan, **Hensel completo** (de módulo 2 a
     módulo 2⁴⁰ y reconstrucción racional), que da coeficientes como 2, −4 o ⅓. Así salieron el
     38 de 3×4·4×4 (entero, con 2 y 3) y el 36 de 3×3·3×5 (al principio, racional).
@@ -158,7 +159,7 @@ Bforthen/
   | Matrices | 2×4·4×4 | 3×3·3×4 | 4×4·4×4 | 3×4·4×4 | 3×3·3×5 | 4×4·4×5 | 4×5·5×5 | 5×5·5×5 |
   |---|---|---|---|---|---|---|---|---|
   | Método escolar | 32 | 36 | 64 | 48 | 45 | 80 | 100 | 125 |
-  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 62 | 79 | **93** |
+  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 62 | 78 | **93** |
   | Mejor conocido | 26 | 29 | 49 | 38 | 36 | 61 | 76 | 93 |
 
 - **Fase 0.9 ✅:** búsqueda evolutiva. El motor encuentra fórmulas de tamaño 16–19 que la

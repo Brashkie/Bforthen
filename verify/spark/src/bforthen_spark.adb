@@ -12,6 +12,8 @@
 --                        X + l·Y con Combine; máscaras de 32 bits, l = ±1)
 --    G x y            →  s r  (factores módulo 2: s = 1 si Same2 (X, Y), si no 0;
 --                        r = Add2 (X, Y))
+--    T x n            →  r    (traspuesta demostrada de una matriz n×n, n ≤ 5, guardada por
+--                        filas en la máscara x: la de la búsqueda simétrica)
 --
 --  Responde una línea por petición; ERR si la petición no es válida.
 with Ada.Text_IO;     use Ada.Text_IO;
@@ -141,6 +143,20 @@ procedure Bforthen_Spark with SPARK_Mode => Off is
       end;
    end Gf2_Request;
 
+   --  T x n: traspuesta demostrada de Bforthen.Factors.
+   procedure Transpose_Request is
+      use Bforthen.Factors;
+      XV : constant Wide := Next;
+      NV : constant Wide := Next;
+   begin
+      if Bad or else XV not in 0 .. 2**32 - 1 or else NV not in 1 .. 5 then
+         Put_Line ("ERR");
+         return;
+      end if;
+      Put_Line
+        (Img (Wide (Transpose (Interfaces.Unsigned_32 (XV), Dim (NV)))));
+   end Transpose_Request;
+
    Op   : Character;
    X, Y : Wide;
    Ok   : Boolean;
@@ -163,6 +179,9 @@ begin
          goto Continue;
       elsif Op = 'G' then
          Gf2_Request;
+         goto Continue;
+      elsif Op = 'T' then
+         Transpose_Request;
          goto Continue;
       end if;
       X := Next;

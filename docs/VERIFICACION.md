@@ -153,8 +153,10 @@ cálculo de las constantes, no en el algoritmo.
 | `Bforthen.Factors.Two_Of_Three (A, B, C)` | bit a bit: puesto ⇔ al menos dos de A, B, C lo tienen (candidatas a fusión) |
 | `Bforthen.Factors.Add2 (X, Y)` | módulo 2: cada coeficiente es la suma mod 2 |
 | `Bforthen.Factors.Same2 (X, Y)` | módulo 2: `Result` ⇔ X = Y ⇔ todos los coeficientes coinciden |
+| `Bforthen.Factors.Transpose (M, N)` | matriz N×N (N ≤ 5) por filas: el bit K del resultado es el bit `Src (K)` = (K mod N)·N + K / N del original, y no hay bits a partir de N² (la traspuesta de la búsqueda simétrica) |
+| `Bforthen.Factors.Lemma_Involution (M, N)` | trasponer dos veces deja la matriz igual (σ³ = identidad en la búsqueda simétrica) |
 
-Resultado: **141/141 comprobaciones demostradas** (CVC5, Z3 y Alt-Ergo; 93 de `Bforthen.Arith` y 48
+Resultado: **169/169 comprobaciones demostradas** (CVC5, Z3 y Alt-Ergo; 93 de `Bforthen.Arith` y 76
 de `Bforthen.Factors`, el modelo del kernel Zig de matrices), con 0 justificadas,
 0 sin demostrar y 0 `pragma Assume`. `Mulmod` usa el mismo plegado de Mersenne que el ASM; las
 cotas no lineales del producto se dan al demostrador con `pragma Assert` intermedios, que
@@ -168,6 +170,7 @@ Protocolo de `bforthen-spark` (una petición por línea):
 ```
 M a b → a·b mod p    A a b → a+b mod p    S a b → a−b mod p    N a → −a mod p
 R x   → x mod p      P b e → bᵉ mod p     X a b / D a b → «1 r» | «0»  (i64 comprobado)
+F xp xn yp yn l → s 1 rp rn | s 0  (factores ±1)   G x y → s r  (módulo 2)   T x n → r  (traspuesta n×n)
 entrada no válida → ERR
 ```
 

@@ -74,14 +74,15 @@ pub fn query(reqs: &[String], procs: usize) -> Result<Vec<String>, String> {
 #[derive(Debug, Default)]
 pub struct CrossReport {
     /// Casos por operación: mulmod, add, sub, neg, reduce, pow, checked_mul, checked_add y
-    /// factores del grafo de flips (Zig) y factores módulo 2 (Zig).
-    pub cases: [u64; 10],
+    /// factores del grafo de flips (Zig), factores módulo 2 (Zig) y traspuesta de la búsqueda
+    /// simétrica (Zig).
+    pub cases: [u64; 11],
     pub mismatches: u64,
     pub failures: Vec<String>,
     pub elapsed: Duration,
 }
 
-pub const OPS: [&str; 10] = [
+pub const OPS: [&str; 11] = [
     "mulmod (ASM)",
     "addmod",
     "submod",
@@ -92,6 +93,7 @@ pub const OPS: [&str; 10] = [
     "suma i64 comprobada",
     "factores ±1 de flips (Zig)",
     "factores mod 2 de flips (Zig)",
+    "traspuesta simétrica (Zig)",
 ];
 
 /// Valores límite de 𝔽ₚ y de los enteros de 64 bits.
@@ -165,7 +167,11 @@ fn case(op: usize, rng: &mut Rng, edges: &[u64]) -> (String, String) {
             (format!("D {a} {b}"), checked(a.checked_add(b)))
         }
         8 => factor_pair(rng),
-        _ => gf2_pair(rng),
+        9 => gf2_pair(rng),
+        _ => {
+            let n = 1 + rng.below(5) as u32;
+            transpose_case(rng.next_u64() as u32 >> rng.below(32), n)
+        }
     }
 }
 
@@ -220,6 +226,12 @@ fn factor_pair(rng: &mut Rng) -> (String, String) {
 fn gf2_case(x: u32, y: u32) -> (String, String) {
     let (s, sum) = crate::zk::factor_ops_gf2(x, y);
     (format!("G {x} {y}"), format!("{s} {sum}"))
+}
+
+/// Petición `T` y respuesta esperada (traspuesta del kernel Zig).
+fn transpose_case(x: u32, n: u32) -> (String, String) {
+    let t = crate::zk::transpose(x, n).expect("n en 1..5");
+    (format!("T {x} {n}"), t.to_string())
 }
 
 /// Pareja módulo 2: iguales, un bit distinto o independientes.
@@ -289,11 +301,20 @@ pub fn cross_check(n: usize, seed: u64, procs: usize) -> Result<CrossReport, Str
             ops.push(9);
         }
     }
+    // traspuesta: todas las matrices 1×1 … 4×4 (2 + 16 + 512 + 65 536 máscaras)
+    for n in 1..=4u32 {
+        for x in 0..1u32 << (n * n) {
+            let (q, w) = transpose_case(x, n);
+            reqs.push(q);
+            want.push(w);
+            ops.push(10);
+        }
+    }
     for _ in 0..n {
         let op = if rng.below(10) < 7 {
             0
         } else {
-            1 + rng.below(9) as usize
+            1 + rng.below(10) as usize
         };
         let (q, w) = case(op, &mut rng, &edges);
         reqs.push(q);
