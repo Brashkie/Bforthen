@@ -419,6 +419,67 @@ pub fn seed_scheme(n: usize, m: usize, p: usize, seed: u64, threads: usize) -> O
         (None, None) => None,
     }
 }
+impl Scheme {
+    /// El algoritmo para una submatriz: filas `ii` de A (y de C), índices `kk` (columnas de A y
+    /// filas de B) y columnas `jj` de B (y de C). Es poner a cero el resto de A y B y no mirar el
+    /// resto de C, así que es correcto si el original lo es; los términos con un factor nulo
+    /// desaparecen.
+    pub fn restrict(&self, ii: &[usize], kk: &[usize], jj: &[usize]) -> Scheme {
+        let pick = |f: &[i8], rows: &[usize], cols: &[usize], width: usize| -> Vec<i8> {
+            rows.iter()
+                .flat_map(|&r| cols.iter().map(move |&c| f[r * width + c]))
+                .collect()
+        };
+        let terms = self
+            .terms
+            .iter()
+            .map(|t| {
+                [
+                    pick(&t[0], ii, kk, self.m),
+                    pick(&t[1], kk, jj, self.p),
+                    pick(&t[2], ii, jj, self.p),
+                ]
+            })
+            .filter(|t| t.iter().all(|f| f.iter().any(|&c| c != 0)))
+            .collect();
+        Scheme {
+            n: ii.len(),
+            m: kk.len(),
+            p: jj.len(),
+            terms,
+        }
+    }
+}
+
+/// La restricción de `big` a n×m×p con menos productos, probando qué filas y columnas se quitan
+/// (Kauers y Wood: los algoritmos grandes son buenos puntos de partida para formas menores).
+/// `None` si n×m×p no cabe en `big`. Comprobada con las ecuaciones de Brent.
+pub fn restrict_best(big: &Scheme, n: usize, m: usize, p: usize) -> Option<Scheme> {
+    if n > big.n || m > big.m || p > big.p || n == 0 || m == 0 || p == 0 {
+        return None;
+    }
+    // subconjuntos de `keep` índices de 0..len (len ≤ 5: a lo sumo 10)
+    let subsets = |len: usize, keep: usize| -> Vec<Vec<usize>> {
+        (0u32..1 << len)
+            .filter(|s| s.count_ones() as usize == keep)
+            .map(|s| (0..len).filter(|&i| s >> i & 1 == 1).collect())
+            .collect()
+    };
+    let (is, ks, js) = (subsets(big.n, n), subsets(big.m, m), subsets(big.p, p));
+    let mut best: Option<Scheme> = None;
+    for ii in &is {
+        for kk in &ks {
+            for jj in &js {
+                let s = big.restrict(ii, kk, jj);
+                if best.as_ref().is_none_or(|b| s.rank() < b.rank()) {
+                    best = Some(s);
+                }
+            }
+        }
+    }
+    best.filter(Scheme::is_correct)
+}
+
 /// Semilla del hilo `t` (el hilo 0 usa la semilla dada).
 fn thread_seed(seed: u64, t: usize) -> u64 {
     seed ^ (t as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)

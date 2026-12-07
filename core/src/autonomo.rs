@@ -192,6 +192,30 @@ fn last_rational_record(n: usize, m: usize, p: usize) -> Option<crate::lift::QSc
         .find(crate::lift::QScheme::is_correct)
 }
 
+/// El récord con coeficientes enteros de una forma (el más reciente con el mejor rango entero),
+/// leído del registro y comprobado.
+pub fn integer_record(n: usize, m: usize, p: usize) -> Option<tensor::Scheme> {
+    let key = format!("matrices {n}x{m}x{p}  ");
+    registro::read_lines("algoritmos.log")
+        .into_iter()
+        .filter(|l| l.contains(&key) && !l.contains("coeficientes racionales"))
+        .filter_map(|l| crate::lift::parse_show(n, m, p, l.rsplit_once("]  ")?.1)?.to_scheme())
+        .filter(tensor::Scheme::is_correct)
+        .min_by_key(tensor::Scheme::rank)
+}
+
+/// El mejor punto de partida para n×m×p obtenido **restringiendo** un récord entero de una forma
+/// mayor (p. ej. el 93 simétrico de 5×5×5 para 4×5×5), o `None` si no hay ninguno.
+pub fn restricted_seed(n: usize, m: usize, p: usize) -> Option<tensor::Scheme> {
+    matrix_records_detail()
+        .into_iter()
+        .filter(|&((a, b, c), (_, integer))| {
+            integer && a >= n && b >= m && c >= p && (a, b, c) != (n, m, p)
+        })
+        .filter_map(|((a, b, c), _)| tensor::restrict_best(&integer_record(a, b, c)?, n, m, p))
+        .min_by_key(tensor::Scheme::rank)
+}
+
 /// Simplifica el récord racional de una forma: lo reduce módulo 2 y lo vuelve a levantar
 /// buscando coeficientes más simples (`lift::hensel_simplest`) hasta `deadline`. Devuelve la
 /// línea de registro si sale una versión entera o una racional más simple, y un resumen.
@@ -604,12 +628,25 @@ impl Run {
             // objetivo: superar lo registrado (o llegar al mejor conocido)
             let target = prev.map_or(known, |r| r.saturating_sub(1)).min(known);
             // matrices cuadradas: grafo de flips con simetría cíclica Z₃ (Moosbauer y Poole), una
-            // sola ronda larga; las demás formas, desde el mejor algoritmo compuesto (Kronecker
-            // o bloques), si lo hay
+            // sola ronda larga; las demás formas, desde el mejor punto de partida que se sabe
+            // construir: un algoritmo compuesto (Kronecker o bloques) o la restricción de un
+            // récord de una forma mayor
             let symmetric = n == m && m == p && n >= 3;
-            let start = (!symmetric)
-                .then(|| tensor::seed_scheme(n, m, p, seed, threads))
-                .flatten();
+            let start = if symmetric {
+                None
+            } else {
+                // la restricción primero: con el mismo rango, gana (medido en 4×5×5: 79 frente a 84)
+                [
+                    restricted_seed(n, m, p),
+                    tensor::seed_scheme(n, m, p, seed, threads),
+                ]
+                .into_iter()
+                .flatten()
+                .min_by_key(tensor::Scheme::rank)
+            };
+            let from = start
+                .as_ref()
+                .map_or(String::new(), |s| format!(", partida {}", s.rank()));
             // búsqueda módulo 2 (XOR, más rápida) con levantamiento a los enteros; si no levanta
             // nada, se queda la composición, o el algoritmo trivial
             let r = if symmetric {
@@ -671,7 +708,7 @@ impl Run {
             }
             Ok(TaskResult {
                 summary: format!(
-                    "{rank} productos{} ({} flips{} mod 2, mejor mod 2 {}, {} de {} levantados, {} por Hensel; registrado {}, mejor conocido {known}{simplified}){}",
+                    "{rank} productos{} ({} flips{} mod 2, mejor mod 2 {}{from}, {} de {} levantados, {} por Hensel; registrado {}, mejor conocido {known}{simplified}){}",
                     if q.is_some() { " (racionales)" } else { "" },
                     r.flips,
                     if symmetric { " simétricos" } else { "" },

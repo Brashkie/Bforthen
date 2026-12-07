@@ -104,3 +104,31 @@ fn rechaza_dimensiones_que_no_caben() {
     assert!(bforthen::zk::flip_walk_sym(3, &[0; 2], 1, 1, 10, 10, 10, &stop).is_none());
     assert!(bforthen::zk::flip_walk_sym(3, &[0, 40, 0], 1, 1, 10, 10, 10, &stop).is_none());
 }
+
+#[test]
+fn restriccion_de_un_algoritmo_mayor() {
+    // el algoritmo escolar restringido es el escolar de la forma menor
+    let s = Scheme::standard(3, 3, 3).restrict(&[0, 2], &[0, 1, 2], &[1, 2]);
+    assert_eq!((s.n, s.m, s.p, s.rank()), (2, 3, 2, 12));
+    assert!(s.is_correct());
+    // Laderman simétrico (23, enteros) restringido a todas las formas menores: siempre correcto
+    let r = tensor::search_sym(
+        3,
+        &tensor::sym_partition(3),
+        23,
+        3,
+        Instant::now() + Duration::from_secs(30),
+        Duration::from_secs(30),
+        2,
+    );
+    let big = r.best.expect("23 levantado");
+    for (n, m, p) in [(2, 3, 3), (3, 2, 3), (3, 3, 2), (2, 2, 3), (2, 2, 2)] {
+        let s = tensor::restrict_best(&big, n, m, p).expect("cabe");
+        assert!(s.is_correct(), "{n}×{m}×{p}");
+        assert!(s.rank() <= 23, "{n}×{m}×{p}: {}", s.rank());
+    }
+    // 2×3×3 sale con menos productos que 23 (se pierden los términos de la fila quitada)
+    assert!(tensor::restrict_best(&big, 2, 3, 3).unwrap().rank() < 23);
+    // no cabe: forma mayor que el original
+    assert!(tensor::restrict_best(&big, 4, 3, 3).is_none());
+}

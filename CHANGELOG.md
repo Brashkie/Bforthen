@@ -4,6 +4,31 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: restricción de récords mayores como punto de partida (Kauers y Wood) — 4×5×5 = 79, 4×4×5 = 62
+
+- `Scheme::restrict(ii, kk, jj)`: el algoritmo para una submatriz (quitar filas de A y C, columnas
+  de A y filas de B, columnas de B y C). Es correcto siempre que el original lo sea; los términos
+  con un factor nulo desaparecen. `tensor::restrict_best` prueba qué índices se quitan y se queda
+  con el de menos productos, comprobado con Brent.
+- `autonomo::integer_record` lee del registro el mejor récord entero de una forma.
+  `autonomo::restricted_seed` restringe todos los récords de formas mayores y devuelve el mejor.
+  En la ejecución autónoma, las formas rectangulares parten de esa restricción o del algoritmo
+  compuesto; a igual rango gana la restricción.
+- Comando `bforthen restringir <n m p> [s] [sem] [compuesto]` (con `compuesto` parte del
+  algoritmo compuesto, para comparar).
+- **Medido** en 4×5×5, mismas semillas (11 y 12) y 60 s, ejecuciones alternadas:
+
+  | Punto de partida | Rango del inicio | Resultado |
+  |---|---|---|
+  | Restricción | 84 | 79 y 79 |
+  | Compuesto | 84 | 84 y 84 |
+  | Récord propio | 79 | 79 y 79 (sin ganancia; descartado) |
+
+- **Resultados** (Brent y Fortran): 4×5×5 con **79** productos (antes 84; mejor conocido 76) y
+  4×4×5 con **62** (antes 63; mejor conocido 61), en 2 minutos cada uno.
+- `tests/fase20.rs`: el algoritmo escolar restringido es el escolar menor; Laderman simétrico
+  restringido a cinco formas menores siempre es correcto. 116 pruebas.
+
 ### Añadido: grafo de flips con simetría cíclica Z₃ (Moosbauer y Poole) — 5×5×5 con 93 productos
 
 - `kernels/zig/flips.zig`, `zk_flip_walk_sym`: búsqueda módulo 2 de algoritmos n×n invariantes

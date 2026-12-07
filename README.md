@@ -140,6 +140,11 @@ Bforthen/
     diagonal. Con ella, **5×5·5×5 bajó de 105 a 93 productos en 87 s** (el mejor conocido;
     coeficientes ±1, Brent 15 625/15 625 y Fortran), después de que 24 h de búsqueda sin simetría
     se quedaran en 105. `bforthen simetrica 5 300`.
+  - **Restricción de récords mayores** (Kauers y Wood): quitar filas o columnas de un récord de
+    una forma mayor (el 93 de 5×5·5×5, o el 79 de 4×5·5×5) da el punto de partida de las
+    rectangulares. Con él, 4×5·5×5 bajó de 84 a **79** y 4×4·4×5 de 63 a **62**, en 2 minutos
+    cada una. Medido en 4×5·5×5 con las mismas semillas y 60 s: desde la restricción, 79; desde
+    el algoritmo compuesto (Kronecker o bloques), 84, igual que en las 24 h. `bforthen restringir 4 5 5 120`.
   - **Levantamiento**: primero signos ±1; si no bastan, **Hensel completo** (de módulo 2 a
     módulo 2⁴⁰ y reconstrucción racional), que da coeficientes como 2, −4 o ⅓. Así salieron el
     38 de 3×4·4×4 (entero, con 2 y 3) y el 36 de 3×3·3×5 (al principio, racional).
@@ -153,7 +158,7 @@ Bforthen/
   | Matrices | 2×4·4×4 | 3×3·3×4 | 4×4·4×4 | 3×4·4×4 | 3×3·3×5 | 4×4·4×5 | 4×5·5×5 | 5×5·5×5 |
   |---|---|---|---|---|---|---|---|---|
   | Método escolar | 32 | 36 | 64 | 48 | 45 | 80 | 100 | 125 |
-  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 63 | 84 | **93** |
+  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 62 | 79 | **93** |
   | Mejor conocido | 26 | 29 | 49 | 38 | 36 | 61 | 76 | 93 |
 
 - **Fase 0.9 ✅:** búsqueda evolutiva. El motor encuentra fórmulas de tamaño 16–19 que la

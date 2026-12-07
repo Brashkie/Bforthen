@@ -115,9 +115,9 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
   (`bforthen autonomo 24 3` y después `bforthen autonomo reanudar 3`, desde la raíz del proyecto).
 - ~~**5×5·5×5 estancado en 105**~~: resuelto con el grafo de flips simétrico Z₃
   (`bforthen simetrica 5`): **93**, el mejor conocido, en 87 s.
-- **Rectangulares estancadas**: 4×4·4×5 en 63 (mejor conocido 61) y 4×5·5×5 en 84 (76). Siguiente
-  paso (Kauers y Wood): partir del 93 simétrico restringido (quitar filas o columnas) en lugar
-  del algoritmo trivial o de Kronecker.
+- ~~**Rectangulares estancadas en 63 y 84**~~: partiendo de la restricción de récords mayores
+  (`bforthen restringir`), 4×4·4×5 = 62 (mejor conocido 61) y 4×5·5×5 = 79 (76). Siguiente:
+  restringir varios esquemas 5×5 de 93 distintos (cada paseo simétrico da uno) y elegir el mejor.
 - **4×4·4×4 por debajo de 49**: en 𝔽₂ se conoce 47 (solo módulo 2); en los enteros, probar la
   simetría C₃×Z₂ del artículo.
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
