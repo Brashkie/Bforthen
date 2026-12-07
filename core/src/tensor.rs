@@ -751,7 +751,11 @@ pub fn search_gf2(
             res.flips += w.flips;
             let s = Scheme::from_coefs(n, m, p, &w.coefs);
             res.best_mod2 = res.best_mod2.min(s.rank());
-            if res.best_rank().is_some_and(|b| b <= s.rank()) || !is_correct_mod2(&s) {
+            // se salta si ya hay uno entero igual o mejor, o uno racional mejor (con uno racional
+            // del mismo rango se sigue buscando una versión entera)
+            let covered = res.best.as_ref().is_some_and(|b| b.rank() <= s.rank())
+                || res.best_q.as_ref().is_some_and(|q| q.rank() < s.rank());
+            if covered || !is_correct_mod2(&s) {
                 continue;
             }
             res.candidates += 1;
@@ -773,7 +777,15 @@ pub fn search_gf2(
                         res.hensel += 1;
                         match q.to_scheme() {
                             Some(z) => res.best = Some(z),
-                            None => res.best_q = Some(q),
+                            // racional: si tiene menos productos, o los mismos con
+                            // coeficientes más simples
+                            None => {
+                                if res.best_q.as_ref().is_none_or(|b| {
+                                    (q.rank(), q.height()) < (b.rank(), b.height())
+                                }) {
+                                    res.best_q = Some(q);
+                                }
+                            }
                         }
                     }
                 }

@@ -4,6 +4,21 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: simplificación de los récords con coeficientes racionales
+
+- `lift::parse_show` lee un algoritmo desde su texto del registro (enteros o racionales) y
+  `QScheme::mod2` lo reduce módulo 2 (denominadores impares).
+- `lift::hensel_simplest`: el mejor de varios levantamientos al azar y subida de colina
+  (cambiar el signo de una variable libre si baja la altura), hasta un tiempo límite o hasta
+  dar coeficientes enteros.
+- En la sesión autónoma, una forma cuyo récord solo existe en racionales sigue teniendo turno:
+  primero se simplifica el récord (hasta 60 s) y se registra si sale entero o más simple;
+  luego la búsqueda también acepta una versión entera del mismo rango. El catálogo muestra la
+  entera, o la racional más reciente (la más simple).
+- Medido con el 36 de 3×3×5 registrado: de más de 80 fracciones distintas (159/41, 263/41…,
+  altura 6501) a {−4, −3, −2, −1, 0, 1, 2, 3, 5, ±1/3, ±4/3} (altura 1708) en 30 s. Ese
+  esquema mod 2 no dio versión entera; otro esquema 3×3×5 de 36 sí la da (`tests/fase19.rs`).
+
 ### Añadido: levantamiento de Hensel completo (coeficientes más allá de ±1)
 
 - `lift::hensel`: levanta la solución módulo 2 a módulo 2⁴⁰ resolviendo en cada paso

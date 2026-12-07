@@ -113,3 +113,36 @@ fn el_limite_de_tamano_deja_fuera_5x5x5() {
     assert!(lift::hensel_fits(&Scheme::standard(4, 4, 4)));
     assert!(!lift::hensel_fits(&tensor::seed_scheme(5, 5, 5, 7, 4).unwrap()));
 }
+#[test]
+fn el_texto_del_registro_se_lee_de_vuelta() {
+    let q = lift::hensel(&fixture(), 16, 3).unwrap();
+    let back = lift::parse_show(3, 3, 5, &q.show().join("; ")).expect("se lee");
+    assert_eq!(back, q);
+    // con fracciones de verdad: el mismo algoritmo con un término escalado (u·3, w/3)
+    let mut r = q.clone();
+    let three = bforthen::rational::Q::int(3);
+    for c in r.terms[0][0].iter_mut() {
+        *c = c.mul(three).unwrap();
+    }
+    for c in r.terms[0][2].iter_mut() {
+        *c = c.div(three).unwrap();
+    }
+    assert!(r.is_correct());
+    assert!(r.to_scheme().is_none());
+    assert_eq!(lift::parse_show(3, 3, 5, &r.show().join("; ")), Some(r.clone()));
+    // y su reducción módulo 2 (denominadores impares) vuelve a ser correcta mod 2
+    assert!(lift::is_correct_mod2(&r.mod2().unwrap()));
+    // un Scheme entero (Strassen) también
+    let s = tensor::walk(2, 2, 2, 7, 3, 1_000_000, 200_000).best;
+    let p = lift::parse_show(2, 2, 2, &s.show().join("; ")).unwrap();
+    assert_eq!(p.to_scheme(), Some(s));
+}
+
+#[test]
+fn simplificar_da_la_version_entera() {
+    let s = fixture();
+    let q = lift::hensel_simplest(&s, 8, 3, std::time::Instant::now() + std::time::Duration::from_secs(60))
+        .unwrap();
+    assert!(q.is_correct());
+    assert!(q.to_scheme().is_some_and(|z| z.is_correct()));
+}

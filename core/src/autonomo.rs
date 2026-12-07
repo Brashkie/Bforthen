@@ -146,8 +146,18 @@ pub struct Run {
 
 /// Mejor resultado registrado: productos por forma de matrices.
 pub fn matrix_records() -> BTreeMap<(usize, usize, usize), usize> {
-    let mut m = BTreeMap::new();
+    matrix_records_detail()
+        .into_iter()
+        .map(|(k, (r, _))| (k, r))
+        .collect()
+}
+
+/// Como [`matrix_records`], y además si el mejor rango tiene alguna versión con coeficientes
+/// enteros (`false` si todas las registradas son racionales).
+pub fn matrix_records_detail() -> BTreeMap<(usize, usize, usize), (usize, bool)> {
+    let mut m: BTreeMap<(usize, usize, usize), (usize, bool)> = BTreeMap::new();
     for l in registro::read_lines("algoritmos.log") {
+        let integer = !l.contains("coeficientes racionales");
         let mut it = l.split("  ");
         let (_, _, kind, prods) = (it.next(), it.next(), it.next(), it.next());
         let (Some(kind), Some(prods)) = (kind, prods) else {
@@ -159,11 +169,63 @@ pub fn matrix_records() -> BTreeMap<(usize, usize, usize), usize> {
         let d: Vec<usize> = shape.split('x').filter_map(|x| x.parse().ok()).collect();
         let r: Option<usize> = prods.split_whitespace().next().and_then(|x| x.parse().ok());
         if let ([a, b, c], Some(r)) = (d.as_slice(), r) {
-            let e = m.entry((*a, *b, *c)).or_insert(usize::MAX);
-            *e = (*e).min(r);
+            let e = m.entry((*a, *b, *c)).or_insert((usize::MAX, false));
+            if r < e.0 {
+                *e = (r, integer);
+            } else if r == e.0 {
+                e.1 |= integer;
+            }
         }
     }
     m
+}
+
+/// El último algoritmo racional registrado con el mejor rango de la forma, y su texto leído.
+fn last_rational_record(n: usize, m: usize, p: usize) -> Option<crate::lift::QScheme> {
+    let rank = *matrix_records().get(&(n, m, p))?;
+    let key = format!("matrices {n}x{m}x{p}  {rank} productos");
+    registro::read_lines("algoritmos.log")
+        .into_iter()
+        .rev()
+        .filter(|l| l.contains(&key) && l.contains("coeficientes racionales"))
+        .filter_map(|l| crate::lift::parse_show(n, m, p, l.rsplit_once("]  ")?.1))
+        .find(crate::lift::QScheme::is_correct)
+}
+
+/// Simplifica el récord racional de una forma: lo reduce módulo 2 y lo vuelve a levantar
+/// buscando coeficientes más simples (`lift::hensel_simplest`) hasta `deadline`. Devuelve la
+/// línea de registro si sale una versión entera o una racional más simple, y un resumen.
+fn simplify_rational(
+    n: usize,
+    m: usize,
+    p: usize,
+    seed: u64,
+    deadline: Instant,
+) -> (Option<String>, String) {
+    let Some(q0) = last_rational_record(n, m, p) else {
+        return (None, "sin récord racional legible".into());
+    };
+    let Some(q) = q0
+        .mod2()
+        .and_then(|s| crate::lift::hensel_simplest(&s, 32, seed, deadline))
+    else {
+        return (None, "no se volvió a levantar".into());
+    };
+    if let Some(mut z) = q.to_scheme().filter(tensor::Scheme::is_correct) {
+        if tensor::fortran_check(&z) == Some(false) {
+            return (None, "Fortran refuta la versión entera".into());
+        }
+        z.normalize();
+        return (
+            Some(tensor::log_line(&utc_now(), &z)),
+            "simplificado: versión entera".into(),
+        );
+    }
+    if q.is_correct() && q.height() < q0.height() && tensor::fortran_check_q(&q) != Some(false) {
+        let msg = format!("simplificado: altura {} → {}", q0.height(), q.height());
+        return (Some(tensor::log_line_q(&utc_now(), &q)), msg);
+    }
+    (None, format!("sin simplificar (altura {})", q0.height()))
 }
 
 /// Mejor resultado registrado: comparadores por n.
@@ -492,10 +554,11 @@ impl Run {
     fn matrices(&mut self, progress: &mut impl FnMut(&str)) {
         let c = self.state.cycle;
         // la siguiente forma con margen: las que ya están en el mejor rango conocido se saltan
-        let records = matrix_records();
+        // (o cuyo récord solo existe con coeficientes racionales: se busca una versión entera)
+        let records = matrix_records_detail();
         let room = |s: &(usize, usize, usize)| {
             let known = tensor::best_known(s.0, s.1, s.2);
-            !matches!((records.get(s), known), (Some(r), Some(k)) if *r <= k)
+            !matches!((records.get(s), known), (Some(&(r, true)), Some(k)) if r <= k)
         };
         // turno rotatorio entre las formas con margen, para que una forma atascada (p. ej. un
         // récord que pide coeficientes fuera de ±1) no acapare todos los ciclos
@@ -514,7 +577,30 @@ impl Run {
         let threads = self.cfg.threads;
         self.task("matrices", &params, progress, |_| {
             let known = tensor::best_known(n, m, p).unwrap_or(1);
-            let prev = matrix_records().get(&(n, m, p)).copied();
+            let detail = matrix_records_detail().get(&(n, m, p)).copied();
+            let prev = detail.map(|d| d.0);
+            // el récord solo existe con coeficientes racionales: una versión entera del mismo
+            // rango también se registra (el catálogo muestra la entera)
+            let mut only_rational = detail.is_some_and(|d| !d.1);
+            let deadline = Instant::now() + budget;
+            let mut added = Vec::new();
+            // primero, simplificar el récord racional (hasta 60 s del presupuesto)
+            let simplified = if only_rational {
+                let (line, msg) = simplify_rational(
+                    n,
+                    m,
+                    p,
+                    seed,
+                    (Instant::now() + Duration::from_secs(60)).min(deadline),
+                );
+                if let Some(l) = line {
+                    only_rational &= l.contains("coeficientes racionales");
+                    added.push(("algoritmos.log".to_string(), l));
+                }
+                format!("; {msg}")
+            } else {
+                String::new()
+            };
             // objetivo: superar lo registrado (o llegar al mejor conocido)
             let target = prev.map_or(known, |r| r.saturating_sub(1)).min(known);
             // partir del mejor algoritmo compuesto (Kronecker o bloques), si lo hay
@@ -527,7 +613,7 @@ impl Run {
                 p,
                 target,
                 seed,
-                Instant::now() + budget,
+                deadline,
                 Duration::from_secs(60),
                 threads,
                 start.as_ref(),
@@ -548,7 +634,9 @@ impl Run {
             }
             let rank = q.map_or(s.rank(), |q| q.rank());
             // solo cuenta si mejora el método escolar y lo ya registrado
-            let better = rank < n * m * p && prev.is_none_or(|p| rank < p);
+            let better = rank < n * m * p
+                && (prev.is_none_or(|p| rank < p)
+                    || (only_rational && q.is_none() && prev == Some(rank)));
             // un récord se comprueba también en Fortran (otro proceso, otro lenguaje)
             let refuted = match q {
                 Some(q) => tensor::fortran_check_q(q) == Some(false),
@@ -557,18 +645,16 @@ impl Run {
             if better && refuted {
                 return Err("el verificador Fortran refuta el algoritmo (no debería ocurrir)".into());
             }
-            let added = if better {
+            if better {
                 let line = match q {
                     Some(q) => tensor::log_line_q(&utc_now(), q),
                     None => tensor::log_line(&utc_now(), &s),
                 };
-                vec![("algoritmos.log".to_string(), line)]
-            } else {
-                vec![]
-            };
+                added.push(("algoritmos.log".to_string(), line));
+            }
             Ok(TaskResult {
                 summary: format!(
-                    "{rank} productos{} ({} flips mod 2, mejor mod 2 {}, {} de {} levantados, {} por Hensel; registrado {}, mejor conocido {known}){}",
+                    "{rank} productos{} ({} flips mod 2, mejor mod 2 {}, {} de {} levantados, {} por Hensel; registrado {}, mejor conocido {known}{simplified}){}",
                     if q.is_some() { " (racionales)" } else { "" },
                     r.flips,
                     r.best_mod2,

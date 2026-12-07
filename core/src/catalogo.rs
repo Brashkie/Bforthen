@@ -342,7 +342,8 @@ pub fn build(date: &str) -> String {
          **demostrado** con las ecuaciones de Brent (comprobación exacta de todos los coeficientes).\n\n\
          | Forma | Productos | Método escolar | Mejor conocido |\n|---|---:|---:|---:|\n",
     );
-    let mut best_mat: BTreeMap<(usize, usize, usize), (usize, String)> = BTreeMap::new();
+    // por forma: (productos, algoritmo, ¿es racional?)
+    let mut best_mat: BTreeMap<(usize, usize, usize), (usize, String, bool)> = BTreeMap::new();
     let mut best_net: BTreeMap<usize, (usize, usize, String)> = BTreeMap::new();
     for l in &algoritmos {
         let f = fields(l);
@@ -363,9 +364,13 @@ pub fn build(date: &str) -> String {
             if let ([a, b, c], Some(r)) = (d.as_slice(), first(size)) {
                 let e = best_mat
                     .entry((*a, *b, *c))
-                    .or_insert((usize::MAX, String::new()));
-                if r < e.0 {
-                    *e = (r, algo);
+                    .or_insert((usize::MAX, String::new(), true));
+                // a igualdad de productos, la versión con coeficientes enteros; entre racionales,
+                // la última (solo se registra otra si es más simple)
+                let integer = !l.contains("coeficientes racionales");
+                let shown_rational = e.2;
+                if r < e.0 || (r == e.0 && shown_rational) {
+                    *e = (r, algo, !integer);
                 }
             }
         } else if let Some(n) = kind
@@ -385,7 +390,7 @@ pub fn build(date: &str) -> String {
             }
         }
     }
-    for (&(a, b, c), (r, _)) in &best_mat {
+    for (&(a, b, c), (r, _, _)) in &best_mat {
         let known = tensor::best_known(a, b, c).map_or("—".into(), |k| k.to_string());
         let _ = writeln!(
             s,
@@ -394,7 +399,7 @@ pub fn build(date: &str) -> String {
         );
     }
     s.push('\n');
-    for (&(a, b, c), (r, algo)) in &best_mat {
+    for (&(a, b, c), (r, algo, _)) in &best_mat {
         let _ = writeln!(
             s,
             "<details><summary>{a}×{b} · {b}×{c} con {r} productos</summary>\n\n```\n{}\n```\n</details>\n",

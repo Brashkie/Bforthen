@@ -549,6 +549,108 @@ impl QScheme {
     }
 }
 
+/// Lee un algoritmo escrito como [`QScheme::show`] o `Scheme::show` (líneas `M1 = … · …` y
+/// `C11 = …`, separadas por `; ` como en el registro). `None` si el texto no encaja.
+pub fn parse_show(n: usize, m: usize, p: usize, text: &str) -> Option<QScheme> {
+    use crate::rational::Q;
+    // combinación lineal: «−2/3·A11 + B12 − M4» → (nombre, coeficiente)
+    fn lin(s: &str) -> Option<Vec<(String, Q)>> {
+        let s = s.trim();
+        let s = s.strip_prefix('(').and_then(|x| x.strip_suffix(')')).unwrap_or(s);
+        let mut out = Vec::new();
+        let mut sign = 1i128;
+        let mut rest = s;
+        if let Some(r) = rest.strip_prefix('−') {
+            sign = -1;
+            rest = r;
+        }
+        loop {
+            let (tok, next, nsign) = match (rest.find(" + "), rest.find(" − ")) {
+                (Some(a), Some(b)) if a < b => (&rest[..a], &rest[a + 3..], 1),
+                (Some(a), None) => (&rest[..a], &rest[a + 3..], 1),
+                (_, Some(b)) => (&rest[..b], &rest[b + " − ".len()..], -1),
+                (None, None) => (rest, "", 0),
+            };
+            let (coef, name) = match tok.split_once('·') {
+                Some((c, nm)) => {
+                    let q = match c.split_once('/') {
+                        Some((a, b)) => Q::new(a.parse().ok()?, b.parse().ok()?).ok()?,
+                        None => Q::int(c.parse().ok()?),
+                    };
+                    (q, nm)
+                }
+                None => (Q::int(1), tok),
+            };
+            out.push((name.to_string(), coef.mul(Q::int(sign)).ok()?));
+            if nsign == 0 {
+                break;
+            }
+            sign = nsign;
+            rest = next;
+        }
+        Some(out)
+    }
+    // índice de «A12» en una matriz de `cols` columnas
+    fn at(name: &str, mat: char, cols: usize) -> Option<usize> {
+        let d = name.strip_prefix(mat)?.as_bytes();
+        if d.len() != 2 {
+            return None;
+        }
+        let (i, j) = ((d[0] - b'1') as usize, (d[1] - b'1') as usize);
+        Some(i * cols + j)
+    }
+    let zero = Q::int(0);
+    let mut terms: Vec<QTerm> = Vec::new();
+    for line in text.split("; ") {
+        let (lhs, rhs) = line.split_once(" = ")?;
+        if let Some(r) = lhs.strip_prefix('M') {
+            let r: usize = r.parse().ok()?;
+            if r != terms.len() + 1 {
+                return None;
+            }
+            let (a, b) = rhs.split_once(" · ")?;
+            let mut t: QTerm = [vec![zero; n * m], vec![zero; m * p], vec![zero; n * p]];
+            for (name, q) in lin(a)? {
+                *t[0].get_mut(at(&name, 'A', m)?)? = q;
+            }
+            for (name, q) in lin(b)? {
+                *t[1].get_mut(at(&name, 'B', p)?)? = q;
+            }
+            terms.push(t);
+        } else {
+            let c = at(lhs, 'C', p)?;
+            for (name, q) in lin(rhs)? {
+                let r: usize = name.strip_prefix('M')?.parse().ok()?;
+                *terms.get_mut(r.checked_sub(1)?)?[2].get_mut(c)? = q;
+            }
+        }
+    }
+    Some(QScheme { n, m, p, terms })
+}
+
+impl QScheme {
+    /// El esquema módulo 2 (coeficientes 0/1); `None` si algún denominador es par.
+    pub fn mod2(&self) -> Option<Scheme> {
+        let mut terms = Vec::with_capacity(self.rank());
+        for t in &self.terms {
+            let mut out: [Vec<i8>; 3] = Default::default();
+            for f in 0..3 {
+                out[f] = t[f]
+                    .iter()
+                    .map(|q| (q.den() % 2 == 1).then(|| q.num().rem_euclid(2) as i8))
+                    .collect::<Option<Vec<i8>>>()?;
+            }
+            terms.push(out);
+        }
+        Some(Scheme {
+            n: self.n,
+            m: self.m,
+            p: self.p,
+            terms,
+        })
+    }
+}
+
 /// Límite de tamaño para Hensel: variables × ecuaciones (la eliminación crece con ambos).
 /// 3×3×5 ≈ 2,8·10⁶, 4×4×4 ≈ 9,6·10⁶, 4×4×5 ≈ 2,3·10⁷; 5×5×5 (~1,2·10⁸) queda fuera.
 pub const HENSEL_MAX: usize = 25_000_000;
@@ -581,6 +683,72 @@ pub fn hensel(s: &Scheme, tries: usize, seed: u64) -> Option<QScheme> {
         }
     }
     best
+}
+
+/// Como [`hensel`], pero buscando los coeficientes **más simples** (idealmente enteros): el
+/// mejor de `tries` intentos al azar y después subida de colina, cambiando el signo de una
+/// variable libre cada vez y quedándose el cambio si baja la altura, hasta `deadline`, hasta que
+/// una pasada entera no mejore o hasta que el resultado sea entero.
+pub fn hensel_simplest(
+    s: &Scheme,
+    tries: usize,
+    seed: u64,
+    deadline: std::time::Instant,
+) -> Option<QScheme> {
+    let core = HenselCore::new(s);
+    let mut rng = Rng::new(seed);
+    let wrap = |terms: Vec<QTerm>| QScheme {
+        n: s.n,
+        m: s.m,
+        p: s.p,
+        terms,
+    };
+    let odd = core.odd_free();
+    let mut best: Option<(QScheme, Vec<bool>)> = None;
+    for attempt in 0..tries.max(1) {
+        let mut neg = vec![false; s.terms.len() * core.per];
+        if attempt > 0 {
+            for &v in &odd {
+                neg[v] = rng.below(2) == 1;
+            }
+        }
+        if let Some(t) = core.lift_with(&neg) {
+            let q = wrap(t);
+            if best.as_ref().is_none_or(|(b, _)| q.height() < b.height()) {
+                best = Some((q, neg));
+            }
+        }
+    }
+    let (mut q, mut neg) = best?;
+    let mut order = odd;
+    loop {
+        if q.to_scheme().is_some() || std::time::Instant::now() >= deadline {
+            return Some(q);
+        }
+        for i in (1..order.len()).rev() {
+            order.swap(i, rng.below(i as u64 + 1) as usize);
+        }
+        let mut improved = false;
+        for &v in &order {
+            if std::time::Instant::now() >= deadline {
+                break;
+            }
+            neg[v] ^= true;
+            match core.lift_with(&neg).map(wrap) {
+                Some(c) if c.height() < q.height() => {
+                    q = c;
+                    improved = true;
+                    if q.to_scheme().is_some() {
+                        return Some(q);
+                    }
+                }
+                _ => neg[v] ^= true,
+            }
+        }
+        if !improved {
+            return Some(q);
+        }
+    }
 }
 
 /// Lo que no cambia entre intentos: jacobiano escalonado y solución mod 2.
@@ -650,19 +818,32 @@ impl<'a> HenselCore<'a> {
         }
     }
 
-    /// Un intento: libres a +1 (el primero) o ±1 al azar; levantar a 2^40, reconstruir y
-    /// comprobar.
+    /// Variables libres que valen 1 mod 2: las que pueden ser +1 o −1.
+    fn odd_free(&self) -> Vec<usize> {
+        (0..self.x0.len())
+            .filter(|&v| !self.is_pivot[v] && self.x0[v])
+            .collect()
+    }
+
+    /// Un intento: libres a +1 (el primero) o ±1 al azar.
     fn attempt(&self, attempt: usize, rng: &mut Rng) -> Option<Vec<QTerm>> {
+        let mut negative = vec![false; self.x0.len()];
+        if attempt > 0 {
+            for v in self.odd_free() {
+                negative[v] = rng.below(2) == 1;
+            }
+        }
+        self.lift_with(&negative)
+    }
+
+    /// Levanta con las libres impares en −1 donde `negative` (−1 = …111 en 2-ádicos) y en +1
+    /// el resto; a 2^40, reconstruye y comprueba.
+    fn lift_with(&self, negative: &[bool]) -> Option<Vec<QTerm>> {
         const BITS: u32 = 40;
         let (s, dims) = (self.s, self.dims);
         let (m, p) = (s.m, s.p);
-        let vars = self.x0.len();
         let eqs = dims[0] * dims[1] * dims[2];
         let ewords = eqs.div_ceil(64).max(1);
-        // valores de las libres: las que valen 1 mod 2 serán +1 o −1 (−1 = …111 en 2-ádicos)
-        let negative: Vec<bool> = (0..vars)
-            .map(|v| !self.is_pivot[v] && self.x0[v] && attempt > 0 && rng.below(2) == 1)
-            .collect();
         let mut x: Vec<u64> = self.x0.iter().map(|&b| b as u64).collect();
         for k in 1..BITS {
             // residuo F(x) módulo 2^64 (exacto en los bits bajos); su bit k es el lado derecho
@@ -690,7 +871,7 @@ impl<'a> HenselCore<'a> {
                     }
                 }
             }
-            let y = self.jac.solve(&b, &negative)?;
+            let y = self.jac.solve(&b, negative)?;
             for (xv, yv) in x.iter_mut().zip(y) {
                 if yv {
                     *xv = xv.wrapping_add(1u64 << k);
