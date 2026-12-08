@@ -421,20 +421,49 @@ fn walk(
     }
     if (best.r <= target) @atomicStore(u32, stop, 1, .monotonic);
 
-    const dims = [3]u32{ nm, mp, np };
+    writeOut(K, &best, .{ nm, mp, np }, out);
+    out_flips.* = flips;
+    out_restarts.* = restarts;
+    return @intCast(best.r);
+}
+
+/// Escribe el esquema `s` en `out`, término a término (u, v, w), como lo lee Rust.
+fn writeOut(comptime K: type, s: anytype, dims: [3]u32, out: [*]i8) void {
     var o: usize = 0;
-    for (0..best.r) |i| {
+    for (0..s.r) |i| {
         for (dims, 0..) |d, f| {
-            const x = best.get(i, f);
+            const x = s.get(i, f);
             for (0..d) |j| {
                 out[o] = K.get(x, j);
                 o += 1;
             }
         }
     }
+}
+
+/// Paseo **aleatorio** desde `start` (sin objetivo ni reinicios): `want` flips sobre los enteros
+/// (cada flip conserva exacta la multiplicación) con reducciones, y escribe en `out` el esquema
+/// **donde termina**, no el mejor visto. Da algoritmos distintos con los mismos productos (o
+/// menos) que el de partida: puntos de partida nuevos para otras búsquedas. Devuelve el rango, o
+/// −1 si las dimensiones no caben o `start` no es válido.
+export fn zk_flip_wander(n: u32, m: u32, p: u32, seed: u64, want: u64, start_coefs: [*]const i8, start_rank: u32, out: [*]i8, out_flips: *u64) c_int {
+    const S = SchemeOf(Z);
+    const nm = n * m;
+    const mp = m * p;
+    const np = n * p;
+    if (n == 0 or m == 0 or p == 0 or nm > 32 or mp > 32 or np > 32 or start_rank == 0 or start_rank > MAXR) return -1;
+    var cur = S.fromCoefs(start_coefs, start_rank, .{ nm, mp, np }) orelse return -1;
+    var rng = Rng.init(seed);
+    var flips: u64 = 0;
+    var iters: u64 = 0;
+    const max_iters = want *| 50;
+    while (flips < want and iters < max_iters) : (iters += 1) {
+        if (cur.flip(&rng)) flips += 1;
+        cur.reduce();
+    }
+    writeOut(Z, &cur, .{ nm, mp, np }, out);
     out_flips.* = flips;
-    out_restarts.* = restarts;
-    return @intCast(best.r);
+    return @intCast(cur.r);
 }
 
 /// Paseo por el grafo de flips desde el algoritmo trivial n×m por m×p, hasta llegar a

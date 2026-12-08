@@ -128,7 +128,11 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
   Sedoglavic (fmm.univ-lille.fr); el aviso automático va a `discoveries/posibles-records.log`.
 - **Formas rectangulares** (en la rotación desde el 2026-12-08): 2×3·3×5 = 25 (igual al mejor
   conocido); a 1 producto del mejor conocido: 2×4·4×5 = 33 (32), 2×5·5×5 = 41 (40),
-  3×4·4×5 = 48 (47) y 3×5·5×5 = 59 (58). Siguiente: horas de búsqueda; después, formas con 6
+  3×4·4×5 = 48 (47) y 3×5·5×5 = 59 (58). Probado sin ganancia: alternar restricción y compuesto
+  (se queda la restricción en 2 de 3 visitas) y rotar entre variantes de los récords (mismos
+  resultados con 60 s). El atasco no es el punto de partida. Siguiente: transiciones «plus»
+  (subir un producto para salir de la meseta, como en la búsqueda simétrica y en Kauers y Wood)
+  también en el paseo general; después, formas con 6
   (hace falta ampliar las máscaras del kernel Zig más allá de 5×5).
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.

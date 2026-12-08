@@ -4,6 +4,41 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: variantes de un récord (paseo aleatorio de flips)
+
+- Zig: `zk_flip_wander` en `kernels/zig/flips.zig`. Da `k` flips sobre los enteros desde un
+  algoritmo y devuelve donde termina (con los mismos productos o menos). La escritura del
+  resultado se comparte con `walk` (`writeOut`). Huellas de `medir` sin cambios.
+- Rust: `zk::flip_wander`, `tensor::wander`. En `autonomo`: `VARIANTS`
+  (`discoveries/variantes.log`), `integer_schemes`, `save_variant` y `restricted_seeds` (la
+  restricción mira récords y variantes de las formas mayores).
+- Comandos:
+  - `bforthen variantes <n m p> [cuántas] [flips] [sem]`: guarda las variantes distintas,
+    comprobadas con Brent y Fortran.
+  - `restringir … k`: parte de la k-ésima restricción.
+  - `simetrica`: guarda como variante un algoritmo con los mismos productos que el récord.
+- Generadas: 8 variantes del 93 de 5×5×5 (2,3 s), 8 del 76 de 4×5×5 y 8 del 62 de 4×4×5.
+  Antes, 6 búsquedas simétricas de 200 s (semillas 1 a 6) no pasaron de 96.
+- Medido y descartado: rotar el punto de partida entre todas las restricciones. Se comparó, a
+  60 s, contra partir siempre de la restricción de los récords con 4 semillas:
+
+  | Forma | 4 semillas, una partida | 4 partidas, una semilla |
+  |---|---|---|
+  | 4×4×5 | 62, 62, 62, 62 (partida 65) | 62, 62, 62, 62 (partidas 64–65) |
+  | 3×4×5 | 48, 48, 48, 48 (51) | 48, 48, 48, 48 (51) |
+  | 3×5×5 | 59, 59, 59, 59 (67) | 59, 59, 59, 59 (65–66) |
+
+  El modo autónomo parte de la restricción con menos productos, que ahora puede venir de una
+  variante.
+- Pruebas nuevas en `fase20.rs`: restricciones ordenadas y sin repetidos; paseos correctos,
+  distintos según la semilla, y `None` si no caben. 119 pruebas, clippy limpio.
+- Lenguajes:
+  - Zig: función nueva.
+  - SPARK: sin cambios. El paseo usa las mismas operaciones de factores que `selftest-spark` ya
+    compara (0 discrepancias).
+  - Fortran: comprueba cada variante con Brent.
+  - ASM y C: no intervienen.
+
 ### Cambiado: la restricción, en 2 de cada 3 visitas
 
 - Ejecución autónoma de 6 h completa (`autonomo 6 3` y `autonomo reanudar 3`): 19 ciclos, 0

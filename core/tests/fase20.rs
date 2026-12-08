@@ -154,3 +154,41 @@ fn formas_rectangulares_y_posibles_records() {
     assert!(possible_record("t", 5, 5, 4, 1).is_some()); // 4×5×5 en otro orden: 76
     assert!(possible_record("t", 1, 1, 7, 1).is_none());
 }
+
+#[test]
+fn restricciones_de_records_y_variantes() {
+    use bforthen::autonomo::{restricted_seed, restricted_seeds};
+    // (solo lee los registros; sin registros, la lista está vacía y no hay nada que comprobar)
+    let v = restricted_seeds(3, 4, 5);
+    for w in v.windows(2) {
+        assert!(w[0].rank() <= w[1].rank(), "ordenadas de menos a más productos");
+    }
+    for s in &v {
+        assert_eq!((s.n, s.m, s.p), (3, 4, 5));
+        assert!(s.is_correct());
+    }
+    // sin repetidos
+    let texts: std::collections::HashSet<_> = v.iter().map(|s| s.show().join("; ")).collect();
+    assert_eq!(texts.len(), v.len());
+    // la primera es la de menos productos
+    assert_eq!(restricted_seed(3, 4, 5).map(|s| s.rank()), v.first().map(|s| s.rank()));
+}
+
+#[test]
+fn paseo_aleatorio_da_variantes_correctas() {
+    // desde el algoritmo escolar 3×3×3: cada paseo es correcto, con 27 productos o menos, y
+    // semillas distintas dan algoritmos distintos
+    let s0 = Scheme::standard(3, 3, 3);
+    let mut seen = std::collections::HashSet::new();
+    for seed in 0..6u64 {
+        let s = tensor::wander(&s0, seed, 2_000).expect("cabe");
+        assert!(s.is_correct(), "semilla {seed}");
+        assert!(s.rank() <= 27);
+        seen.insert(s.coefs());
+    }
+    assert!(seen.len() > 1, "semillas distintas, paseos distintos");
+    // sin flips, el mismo algoritmo
+    assert_eq!(tensor::wander(&s0, 1, 0).unwrap().coefs(), s0.coefs());
+    // no cabe en el kernel: factores de más de 32 entradas
+    assert!(bforthen::zk::flip_wander(6, 6, 6, 1, 10, &[0; 108]).is_none());
+}

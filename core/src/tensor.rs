@@ -1016,3 +1016,10 @@ pub fn walk_gf2(
         restarts: w.map_or(0, |w| w.restarts),
     }
 }
+
+/// Paseo aleatorio de `flips` flips sobre los enteros desde `s` (ver [`crate::zk::flip_wander`]):
+/// otro algoritmo correcto con los mismos productos o menos, o `None` si no cabe en el kernel.
+pub fn wander(s: &Scheme, seed: u64, flips: u64) -> Option<Scheme> {
+    let w = crate::zk::flip_wander(s.n, s.m, s.p, seed, flips, &s.coefs())?;
+    Some(Scheme::from_coefs(s.n, s.m, s.p, &w.coefs))
+}

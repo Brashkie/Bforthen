@@ -83,6 +83,18 @@ unsafe extern "C" {
         out_restarts: *mut u64,
     ) -> c_int;
     #[allow(clippy::too_many_arguments)]
+    fn zk_flip_wander(
+        n: u32,
+        m: u32,
+        p: u32,
+        seed: u64,
+        want: u64,
+        start: *const i8,
+        start_rank: u32,
+        out: *mut i8,
+        out_flips: *mut u64,
+    ) -> c_int;
+    #[allow(clippy::too_many_arguments)]
     fn zk_flip_walk_gf2(
         n: u32,
         m: u32,
@@ -376,4 +388,44 @@ pub fn transpose(x: u32, n: u32) -> Option<u32> {
     let mut out = 0u32;
     // SAFETY: función pura; `out` vive durante la llamada
     (unsafe { zk_transpose(x, n, &mut out) } == 0).then_some(out)
+}
+
+/// Paseo **aleatorio** de `want` flips sobre los enteros desde `start` (coeficientes término a
+/// término, en {−1, 0, 1}), sin objetivo: devuelve el esquema donde termina, con los mismos
+/// productos o menos. `None` si las dimensiones no caben o `start` no es válido.
+pub fn flip_wander(
+    n: usize,
+    m: usize,
+    p: usize,
+    seed: u64,
+    want: u64,
+    start: &[i8],
+) -> Option<FlipWalk> {
+    let width = n * m + m * p + n * p;
+    let rank0 = start.len() / width.max(1);
+    let mut coefs = vec![0i8; rank0 * width];
+    let mut flips = 0u64;
+    let [n32, m32, p32, r32] = [n, m, p, rank0].map(|x| u32::try_from(x).unwrap_or(u32::MAX));
+    // SAFETY: `coefs` tiene sitio para `rank0` términos, y el paseo nunca aumenta el rango.
+    let rank = unsafe {
+        zk_flip_wander(
+            n32,
+            m32,
+            p32,
+            seed,
+            want,
+            start.as_ptr(),
+            r32,
+            coefs.as_mut_ptr(),
+            &mut flips,
+        )
+    };
+    let rank = usize::try_from(rank).ok()?;
+    coefs.truncate(rank * width);
+    Some(FlipWalk {
+        coefs,
+        rank,
+        flips,
+        restarts: 0,
+    })
 }

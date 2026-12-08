@@ -188,6 +188,13 @@ Bforthen/
     autónoma, la restricción iguala o gana en todas: 3×4·4×5 48 frente a 50, 3×5·5×5 59 frente a
     63, 4×4·4×5 62 frente a 63 y 2×5·5×5 41 frente a 42. Por eso el modo autónomo parte de la
     restricción en 2 de cada 3 visitas a la forma y del compuesto en la tercera.
+  - **Variantes de un récord** (`bforthen variantes 5 5 5`): un paseo aleatorio de flips sobre los
+    enteros, en Zig (`zk_flip_wander`), da otros algoritmos con los mismos productos. Por ejemplo,
+    8 variantes del 93 de 5×5·5×5 en 2,3 s, cuando 6 búsquedas simétricas de 200 s se quedaron
+    en 96 y 99. Se guardan en `discoveries/variantes.log` y la restricción las usa: 4×4·4×5 ya
+    parte de 64 en lugar de 65 y 3×5·5×5, de 65 en lugar de 67. Medido: el resultado final no
+    cambia (60 s, 4 partidas distintas frente a 4 semillas: los mismos 62, 48 y 59), así que se
+    descartó rotar entre partidas. El atasco no viene del punto de partida.
   - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
     `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el
     catálogo público antes de anunciarlo, porque la tabla de mejores conocidos puede quedarse

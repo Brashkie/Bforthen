@@ -31,7 +31,8 @@ const USO: &str = "uso:
   bforthen fraccion \"<a(n)>\" \"<b(n)>\"            identifica una fracción continua concreta
   bforthen matrices [n m p] [objetivo] [sem]     busca algoritmos de multiplicación de matrices (Strassen)
   bforthen simetrica <n> [s] [objetivo] [sem]    lo mismo para n×n con simetría cíclica Z₃ (Moosbauer–Poole)
-  bforthen restringir <n m p> [s] [sem] [compuesto] parte de un récord mayor restringido (Kauers–Wood)
+  bforthen restringir <n m p> [s] [sem] [compuesto|k] parte de un récord mayor restringido (Kauers–Wood)
+  bforthen variantes <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
   bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
   bforthen evolucionar [nombres|todas] [s] [sem] búsqueda evolutiva de fórmulas grandes (fase 0.9)
   bforthen autonomo <h total> [h sesión] [s] [sem] ejecución autónoma acumulable por sesiones (1.0)
@@ -1017,8 +1018,72 @@ fn cmd_simetrica(args: &[String]) -> Result<bool, String> {
         let added = append_log("algoritmos.log", &[line])?;
         println!("{added} resultado nuevo añadido a discoveries/algoritmos.log");
         flag_possible_record(n, n, n, s.rank())?;
+    } else if proved && bforthen::autonomo::save_variant(&s)? {
+        // mismo número de productos que el récord, pero otro algoritmo: punto de partida distinto
+        // para la restricción de las formas menores
+        println!(
+            "variante nueva del récord ({} productos) añadida a discoveries/{}",
+            s.rank(),
+            bforthen::autonomo::VARIANTS
+        );
     }
     Ok(proved)
+}
+
+/// `variantes n m p [cuántas] [flips] [sem]`: paseos aleatorios de flips (enteros) desde los
+/// algoritmos registrados de n×m×p; guarda en `variantes.log` los distintos que conservan los
+/// productos del récord (puntos de partida nuevos para la restricción de las formas menores).
+fn cmd_variantes(args: &[String]) -> Result<bool, String> {
+    use bforthen::{autonomo, tensor};
+    let n = arg_u64(args, 0, 5)?.clamp(1, 5) as usize;
+    let m = arg_u64(args, 1, 5)?.clamp(1, 5) as usize;
+    let p = arg_u64(args, 2, 5)?.clamp(1, 5) as usize;
+    let count = arg_u64(args, 3, 8)?;
+    let flips = arg_u64(args, 4, 100_000)?;
+    let seed = arg_u64(args, 5, 0xB4_0808)?;
+    println!("Bforthen · fase 0.8 · variantes de un récord (paseo aleatorio de flips)");
+    let known = autonomo::integer_schemes(n, m, p);
+    let Some(first) = known.first() else {
+        println!("{n}×{m}·{m}×{p}: no hay ningún algoritmo entero registrado");
+        return Ok(true);
+    };
+    println!(
+        "{n}×{m}·{m}×{p}: {} algoritmos registrados con {} productos; {count} paseos de {flips} flips",
+        known.len(),
+        first.rank()
+    );
+    let (mut saved, mut ok) = (0, true);
+    for k in 0..count {
+        let from = &known[k as usize % known.len()];
+        let Some(s) = tensor::wander(from, seed ^ k.wrapping_mul(0x9E37_79B9_7F4A_7C15), flips)
+        else {
+            return Err("las dimensiones no caben en el kernel".into());
+        };
+        let correct = s.is_correct() && tensor::fortran_check(&s) != Some(false);
+        ok &= correct;
+        let new = correct && autonomo::save_variant(&s)?;
+        saved += usize::from(new);
+        println!(
+            "  paseo {}: {} productos · {} · {}",
+            k + 1,
+            s.rank(),
+            if correct { "correcto (Brent y Fortran)" } else { "INCORRECTO" },
+            if new {
+                "variante nueva"
+            } else if s.rank() < first.rank() {
+                "¡menos productos que el récord! (búscalo con restringir o matrices)"
+            } else {
+                "repetido o con más productos"
+            }
+        );
+        if correct && s.rank() < first.rank() {
+            let line = tensor::log_line(&mine::utc_now(), &s);
+            append_log("algoritmos.log", &[line])?;
+            flag_possible_record(n, m, p, s.rank())?;
+        }
+    }
+    println!("{saved} variantes nuevas en discoveries/{}", autonomo::VARIANTS);
+    Ok(ok)
 }
 
 fn cmd_restringir(args: &[String]) -> Result<bool, String> {
@@ -1028,14 +1093,24 @@ fn cmd_restringir(args: &[String]) -> Result<bool, String> {
     let p = arg_u64(args, 2, 5)?.clamp(1, 5) as usize;
     let secs = arg_u64(args, 3, 120)?;
     let seed = arg_u64(args, 4, 0xB4_0808)?;
-    // «compuesto»: partir del algoritmo compuesto en lugar de la restricción (para comparar)
+    // «compuesto»: partir del algoritmo compuesto en lugar de la restricción (para comparar);
+    // un número k: partir de la k-ésima restricción (de menos a más productos; récords y variantes)
     let composed_start = args.get(5).map(String::as_str) == Some("compuesto");
+    let which: usize = args.get(5).and_then(|x| x.parse().ok()).unwrap_or(1).max(1);
     let known = tensor::best_known(n, m, p).unwrap_or(1);
     println!("Bforthen · fase 0.8 · restricción de récords mayores (Kauers y Wood)");
     let restricted = if composed_start {
         tensor::seed_scheme(n, m, p, seed, threads())
     } else {
-        bforthen::autonomo::restricted_seed(n, m, p)
+        let seeds = bforthen::autonomo::restricted_seeds(n, m, p);
+        if !seeds.is_empty() {
+            println!(
+                "restricción {} de {} (récords y variantes de las formas mayores)",
+                (which - 1) % seeds.len() + 1,
+                seeds.len()
+            );
+        }
+        seeds.into_iter().cycle().nth(which - 1)
     };
     let Some(start) = restricted else {
         println!("{n}×{m}·{m}×{p}: no hay ningún récord entero de una forma mayor que restringir");
@@ -1509,6 +1584,7 @@ fn main() -> ExitCode {
         Some("matrices") => cmd_matrices(rest),
         Some("simetrica") => cmd_simetrica(rest),
         Some("restringir") => cmd_restringir(rest),
+        Some("variantes") => cmd_variantes(rest),
         Some("ordenacion") => cmd_ordenacion(rest),
         Some("evolucionar") => cmd_evolucionar(rest),
         Some("autonomo") => cmd_autonomo(rest),

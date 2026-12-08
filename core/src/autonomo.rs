@@ -226,16 +226,71 @@ pub fn integer_record(n: usize, m: usize, p: usize) -> Option<tensor::Scheme> {
         .min_by_key(tensor::Scheme::rank)
 }
 
-/// El mejor punto de partida para n×m×p obtenido **restringiendo** un récord entero de una forma
-/// mayor (p. ej. el 93 simétrico de 5×5×5 para 4×5×5), o `None` si no hay ninguno.
-pub fn restricted_seed(n: usize, m: usize, p: usize) -> Option<tensor::Scheme> {
-    matrix_records_detail()
+/// Registro de **variantes**: algoritmos distintos con el mismo número de productos que el récord
+/// de su forma (p. ej. cada búsqueda simétrica de 5×5×5 con otra semilla da un 93 distinto). No
+/// son hallazgos; sirven como puntos de partida distintos para la restricción.
+pub const VARIANTS: &str = "variantes.log";
+
+/// Texto que identifica un algoritmo (sus productos, ya normalizado).
+fn scheme_text(s: &tensor::Scheme) -> String {
+    s.show().join("; ")
+}
+
+/// Los algoritmos enteros correctos de n×m×p con el menor número de productos registrado, del
+/// registro de récords y del de variantes, sin repetidos.
+pub fn integer_schemes(n: usize, m: usize, p: usize) -> Vec<tensor::Scheme> {
+    let key = format!("matrices {n}x{m}x{p}  ");
+    let mut seen = std::collections::HashSet::new();
+    let mut v: Vec<tensor::Scheme> = ["algoritmos.log", VARIANTS]
+        .into_iter()
+        .flat_map(registro::read_lines)
+        .filter(|l| l.contains(&key) && !l.contains("coeficientes racionales"))
+        .filter_map(|l| crate::lift::parse_show(n, m, p, l.rsplit_once("]  ")?.1)?.to_scheme())
+        .filter(tensor::Scheme::is_correct)
+        .filter(|s| seen.insert(scheme_text(s)))
+        .collect();
+    let best = v.iter().map(tensor::Scheme::rank).min().unwrap_or(0);
+    v.retain(|s| s.rank() == best);
+    v
+}
+
+/// Guarda `s` en [`VARIANTS`] si tiene los mismos productos que el récord de su forma y no está
+/// ya registrado (ni como récord ni como variante). Devuelve si se guardó.
+pub fn save_variant(s: &tensor::Scheme) -> Result<bool, String> {
+    let (n, m, p) = (s.n, s.m, s.p);
+    if matrix_records().get(&(n, m, p)) != Some(&s.rank()) || !s.is_correct() {
+        return Ok(false);
+    }
+    let mut z = s.clone();
+    z.normalize();
+    let text = scheme_text(&z);
+    if integer_schemes(n, m, p).iter().any(|x| scheme_text(x) == text) {
+        return Ok(false);
+    }
+    registro::append_raw(VARIANTS, &tensor::log_line(&utc_now(), &z))?;
+    Ok(true)
+}
+
+/// Puntos de partida para n×m×p obtenidos **restringiendo** cada algoritmo entero (récord o
+/// variante) de cada forma mayor registrada, sin repetidos, de menos a más productos.
+pub fn restricted_seeds(n: usize, m: usize, p: usize) -> Vec<tensor::Scheme> {
+    let mut seen = std::collections::HashSet::new();
+    let mut v: Vec<tensor::Scheme> = matrix_records_detail()
         .into_iter()
         .filter(|&((a, b, c), (_, integer))| {
             integer && a >= n && b >= m && c >= p && (a, b, c) != (n, m, p)
         })
-        .filter_map(|((a, b, c), _)| tensor::restrict_best(&integer_record(a, b, c)?, n, m, p))
-        .min_by_key(tensor::Scheme::rank)
+        .flat_map(|((a, b, c), _)| integer_schemes(a, b, c))
+        .filter_map(|big| tensor::restrict_best(&big, n, m, p))
+        .filter(|s| seen.insert(scheme_text(s)))
+        .collect();
+    v.sort_by_key(tensor::Scheme::rank);
+    v
+}
+
+/// El mejor punto de partida obtenido por restricción (el de menos productos), o `None`.
+pub fn restricted_seed(n: usize, m: usize, p: usize) -> Option<tensor::Scheme> {
+    restricted_seeds(n, m, p).into_iter().next()
 }
 
 /// Simplifica el récord racional de una forma: lo reduce módulo 2 y lo vuelve a levantar
@@ -665,12 +720,15 @@ impl Run {
             // restricción iguala o gana en las 5 formas, también en 2×5×5 (41 frente a 42): 3×4×5 48
             // frente a 50, 3×5×5 59 frente a 63, 4×4×5 62 frente a 63. Por eso parte de la
             // restricción en 2 de cada 3 visitas y del compuesto en la tercera.
-            let starts: Vec<(&str, tensor::Scheme)> = if symmetric {
+            let starts: Vec<(String, tensor::Scheme)> = if symmetric {
                 Vec::new()
             } else {
+                // la restricción de menos productos, entre récords y variantes. Rotar entre todas no
+                // mejoró nada (60 s, 3 formas, 4 partidas distintas frente a 4 semillas: mismos 62,
+                // 48 y 59), así que se descartó
                 [
-                    restricted_seed(n, m, p).map(|s| ("restricción", s)),
-                    tensor::seed_scheme(n, m, p, seed, threads).map(|s| ("compuesto", s)),
+                    restricted_seed(n, m, p).map(|s| ("restricción".to_string(), s)),
+                    tensor::seed_scheme(n, m, p, seed, threads).map(|s| ("compuesto".to_string(), s)),
                 ]
                 .into_iter()
                 .flatten()

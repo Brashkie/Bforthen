@@ -87,6 +87,13 @@ se escribe en el proyecto.
   SIMD por bloque, sin importar la posición. Rust recibe el esquema expandido y lo trata como uno
   más. 507 ns por flip de órbita (tres flips) frente a 407 ns por flip de `zk_flip_walk_gf2` en
   5×5×5; 5×5×5 llega a 93 productos en 87 s.
+- Paseo **aleatorio** `zk_flip_wander` (mismo `flips.zig`): `k` flips sobre los enteros desde un
+  algoritmo dado, sin objetivo ni reinicios, y devuelve donde termina (no el mejor visto). Da
+  variantes de un récord con los mismos productos (8 del 93 de 5×5×5 en 2,3 s, cuando una búsqueda
+  simétrica de 200 s no pasa de 96). La escritura del resultado se comparte con `walk`
+  (`writeOut`); las huellas de `medir` no cambian. No necesita prueba SPARK nueva: usa las mismas
+  operaciones de factores (`flip`, `reduce`) que ya comprueba `selftest-spark`, y Rust comprueba
+  cada variante con Brent y Fortran antes de guardarla.
 - Evaluador de la búsqueda evolutiva `zk_gp_values` (`kernels/zig/gpeval.zig`): racionales i128
   exactos por vectores (cada nodo, para los 24 puntos o los 300 pares (n, k) de una suma),
   tablas de factoriales, Fibonacci y binomiales calculadas con `comptime`. El MCD da un paso de

@@ -36,6 +36,8 @@ target/release/bforthen matrices 2 2 2                          → algoritmo de
 target/release/bforthen matrices 3 3 3 23                       → 23 productos (Laderman), ~5 min (0.8)
 target/release/bforthen simetrica 5 300                         → 5×5 con simetría Z₃: 93 productos en ~1,5 min (0.8)
 target/release/bforthen restringir 4 5 5 120                    → 4×5·5×5 desde el 93 restringido: 79 productos (0.8)
+target/release/bforthen restringir 3 4 5 60 7 2                → empieza desde la 2.ª restricción (récords y variantes, de menos a más productos)
+target/release/bforthen variantes 5 5 5 8 100000              → 8 algoritmos distintos de 93 productos (paseo aleatorio de flips), a discoveries/variantes.log
 target/release/bforthen ordenacion 8                            → redes de ordenación óptimas n ≤ 8 (0.8)
 target/release/bforthen evolucionar todas 150                    → búsqueda evolutiva para las sucesiones sin fórmula (0.9)
 target/release/bforthen evolucionar motzkin 60                  → Σ C(n,2k)(2k)!/(k!(k+1)!), tamaño 19 (0.9)
