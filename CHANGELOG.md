@@ -4,6 +4,35 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: formas rectangulares nuevas y aviso de posible récord
+
+- Cinco formas en la rotación del modo autónomo (`autonomo::SHAPES`, ahora 18): 2×3×5, 2×4×5,
+  2×5×5, 3×4×5 y 3×5×5. Primeros resultados (`bforthen restringir`, 120 s, todos con Brent y
+  Fortran): **2×3×5 = 25** (el mejor conocido), 2×4×5 = 33 (32), 2×5×5 = 41 (40), 3×4×5 = 48 (47)
+  y 3×5×5 = 59 (58).
+- Cambiado: el modo autónomo ya no parte del algoritmo con menos productos, sino que alterna
+  entre la restricción y el compuesto. Medido con 2 semillas (7 y 11) y 120 s:
+
+  | Forma | Restricción (partida) | Compuesto (partida) |
+  |---|---|---|
+  | 2×3×5 | 25 (28) | 25 (26) |
+  | 2×4×5 | 33 y 33 (38) | 34 y 34 (34) |
+  | 2×5×5 | 42 y 42 (49) | 41 y 41 (44) |
+  | 3×4×5 | 48 y 48 (51) | 50 y 50 (50) |
+  | 3×5×5 | 59 y 59 (67) | 61 y 63 (64) |
+
+  Con la regla anterior (la de menos productos), siempre partía del compuesto, que pierde en 3
+  de las 5 formas.
+- `discoveries/posibles-records.log`: cuando un algoritmo demostrado baja del mejor conocido,
+  el modo autónomo y los comandos `matrices`, `simetrica` y `restringir` lo anotan como
+  **posible** récord, que hay que contrastar con el catálogo antes de anunciarlo. El resumen dice
+  «POSIBLE RÉCORD» en lugar de «¡MEJORA EL MEJOR CONOCIDO!».
+- Prueba nueva en `fase20.rs` (todas las formas de la rotación tienen un mejor conocido; el aviso
+  sale solo por debajo de él): 117 pruebas, clippy limpio.
+- Lenguajes: cambia Rust (orquestación). Fortran comprueba con Brent cada forma nueva sin
+  cambios (arreglos dinámicos), y el kernel Zig ya admite dimensiones hasta 5. SPARK, ASM y C no
+  intervienen.
+
 ### Corregido: «mejor conocido» contrastado con el catálogo público
 
 - La tabla `tensor::best_known` estaba escrita de memoria. Contrastada con el catálogo de

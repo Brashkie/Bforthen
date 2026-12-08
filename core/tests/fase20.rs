@@ -132,3 +132,25 @@ fn restriccion_de_un_algoritmo_mayor() {
     // no cabe: forma mayor que el original
     assert!(tensor::restrict_best(&big, 4, 3, 3).is_none());
 }
+
+#[test]
+fn formas_rectangulares_y_posibles_records() {
+    use bforthen::autonomo::{possible_record, SHAPES};
+    // toda forma de la rotación tiene un mejor conocido con el que compararse
+    for &(n, m, p) in &SHAPES {
+        assert!(tensor::best_known(n, m, p).is_some(), "{n}×{m}×{p}");
+    }
+    // las rectangulares nuevas caben en 4×5×5 (se puede partir de su restricción)
+    for (n, m, p) in [(2, 3, 5), (2, 4, 5), (2, 5, 5), (3, 4, 5), (3, 5, 5)] {
+        assert!(SHAPES.contains(&(n, m, p)));
+        assert!(n <= 4 && m <= 5 && p <= 5);
+    }
+    // aviso solo por debajo del mejor conocido; igualarlo no es un posible récord
+    let l = possible_record("t", 4, 4, 4, 47).expect("47 < 48");
+    assert!(l.contains("POSIBLE RÉCORD  matrices 4x4x4  47 productos (mejor conocido 48)"));
+    assert!(possible_record("t", 4, 4, 4, 48).is_none());
+    assert!(possible_record("t", 3, 4, 5, 46).is_some());
+    // forma sin mejor conocido en la tabla: no se puede afirmar nada
+    assert!(possible_record("t", 5, 5, 4, 1).is_some()); // 4×5×5 en otro orden: 76
+    assert!(possible_record("t", 1, 1, 7, 1).is_none());
+}

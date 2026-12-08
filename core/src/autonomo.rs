@@ -22,7 +22,9 @@ use crate::registro::{self, utc_now};
 use crate::{cf, ck, fit, mine, sortnet, spark, tensor};
 
 /// Formas de matrices que se recorren buscando récords (la de 2×2 se omite: es trivial).
-pub const SHAPES: [(usize, usize, usize); 13] = [
+/// Las cinco últimas (rectangulares hasta 5) nunca se habían buscado: parten de la restricción
+/// de los récords de 4×5×5 y 5×5×5, y es donde un récord nuevo es más probable.
+pub const SHAPES: [(usize, usize, usize); 18] = [
     (2, 2, 3),
     (2, 3, 3),
     (2, 2, 4),
@@ -36,6 +38,11 @@ pub const SHAPES: [(usize, usize, usize); 13] = [
     (4, 4, 5),
     (4, 5, 5),
     (5, 5, 5),
+    (2, 3, 5),
+    (2, 4, 5),
+    (2, 5, 5),
+    (3, 4, 5),
+    (3, 5, 5),
 ];
 
 const EVENTS: &str = "autonomo.log";
@@ -178,6 +185,21 @@ pub fn matrix_records_detail() -> BTreeMap<(usize, usize, usize), (usize, bool)>
         }
     }
     m
+}
+
+/// Registro de los algoritmos demostrados con menos productos que el mejor conocido de la tabla
+/// [`tensor::best_known`]. Una entrada aquí **no** es un récord confirmado: hay que contrastarla a
+/// mano con el catálogo público (la tabla puede estar desfasada) antes de anunciarla.
+pub const POSSIBLE_RECORDS: &str = "posibles-records.log";
+
+/// Línea para [`POSSIBLE_RECORDS`] si `rank` baja del mejor conocido de n×m·m×p.
+pub fn possible_record(now: &str, n: usize, m: usize, p: usize, rank: usize) -> Option<String> {
+    let known = tensor::best_known(n, m, p)?;
+    (rank < known).then(|| {
+        format!(
+            "{now}  POSIBLE RÉCORD  matrices {n}x{m}x{p}  {rank} productos (mejor conocido {known})  [algoritmo en algoritmos.log; contrastar con el catálogo de Sedoglavic, fmm.univ-lille.fr, antes de anunciarlo]"
+        )
+    })
 }
 
 /// El último algoritmo racional registrado con el mejor rango de la forma, y su texto leído.
@@ -632,21 +654,29 @@ impl Run {
             // construir: un algoritmo compuesto (Kronecker o bloques) o la restricción de un
             // récord de una forma mayor
             let symmetric = n == m && m == p && n >= 3;
-            let start = if symmetric {
-                None
+            // El punto de partida con menos productos no es el mejor. Medido con 2 semillas y
+            // 120 s: la restricción gana en 2×4×5 (33 frente a 34), 3×4×5 (48 frente a 50),
+            // 3×5×5 (59 frente a 61 y 63) y 4×5×5 (79 frente a 84), aunque empiece con más; el
+            // compuesto gana en 2×5×5 (41 frente a 42). Así que se alterna entre los dos.
+            let starts: Vec<(&str, tensor::Scheme)> = if symmetric {
+                Vec::new()
             } else {
-                // la restricción primero: con el mismo rango, gana (medido en 4×5×5: 79 frente a 84)
                 [
-                    restricted_seed(n, m, p),
-                    tensor::seed_scheme(n, m, p, seed, threads),
+                    restricted_seed(n, m, p).map(|s| ("restricción", s)),
+                    tensor::seed_scheme(n, m, p, seed, threads).map(|s| ("compuesto", s)),
                 ]
                 .into_iter()
                 .flatten()
-                .min_by_key(tensor::Scheme::rank)
+                .collect()
             };
-            let from = start
-                .as_ref()
-                .map_or(String::new(), |s| format!(", partida {}", s.rank()));
+            let pick = (!starts.is_empty()).then(|| (seed >> 32) as usize % starts.len());
+            let (from, start) = match pick {
+                Some(i) => (
+                    format!(", partida {} ({})", starts[i].1.rank(), starts[i].0),
+                    Some(starts[i].1.clone()),
+                ),
+                None => (String::new(), None),
+            };
             // búsqueda módulo 2 (XOR, más rápida) con levantamiento a los enteros; si no levanta
             // nada, se queda la composición, o el algoritmo trivial
             let r = if symmetric {
@@ -705,6 +735,9 @@ impl Run {
                     None => tensor::log_line(&utc_now(), &s),
                 };
                 added.push(("algoritmos.log".to_string(), line));
+                if let Some(l) = possible_record(&utc_now(), n, m, p, rank) {
+                    added.push((POSSIBLE_RECORDS.to_string(), l));
+                }
             }
             Ok(TaskResult {
                 summary: format!(
@@ -718,7 +751,7 @@ impl Run {
                     r.hensel,
                     prev.map_or("—".into(), |x| x.to_string()),
                     if rank < known {
-                        "  ¡MEJORA EL MEJOR CONOCIDO!"
+                        "  POSIBLE RÉCORD: baja del mejor conocido (contrastar con el catálogo)"
                     } else {
                         ""
                     }

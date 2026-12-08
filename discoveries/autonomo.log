@@ -374,3 +374,8 @@
 2026-12-08T12:23:21Z  FIN     matrices  4x4x5, semilla 3358468846115584257, 439 s  439.0 s  nuevos=0  62 productos (13888871979 flips mod 2, mejor mod 2 62, partida 65, 3 de 3 levantados, 0 por Hensel; registrado 62, mejor conocido 61)
 2026-12-08T12:23:23Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.6 s  nuevos=0  1068069 casos, 0 discrepancias
 2026-12-08T12:23:23Z  FIN      autonomo  ciclos=19 nuevos=0 sesion=4113 s acumulado=6.00 h de 6 h
+2026-12-08T14:13:23Z  INICIO   autonomo  horas=6 semilla=1796739203201454772 hilos=12 huella=5745afaccba18627 fin_unix=1796750003 ciclo=0
+2026-12-08T14:13:24Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.5 s  nuevos=0  1068069 casos, 0 discrepancias
+2026-12-08T14:13:28Z  FIN     sucesiones  tamaño 9, 120 términos  3.7 s  nuevos=0  30 con fórmula, 9 sin fórmula pendientes
+2026-12-08T14:13:35Z  FIN     mineria  tamaño 8, verificar 3000  2.9 s  nuevos=0  1660 demostradas, 1100 conjeturas, 1 descartadas
+2026-12-08T14:13:37Z  FIN     fracciones  coeficientes ≤ 5  1.8 s  nuevos=0  95474 fracciones evaluadas, 37 identidades (37 conjeturas)

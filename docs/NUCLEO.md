@@ -471,7 +471,7 @@ hasta agotar el tiempo, sin intervención:
 | inicio | **integridad**: kernel ASM contra la referencia SPARK, 10⁶ casos; **sucesiones**: fórmulas para la biblioteca C, tamaño ≤ 9 |
 | 0 | **minería** de identidades, tamaño 8 |
 | 0…3 | **fracciones** continuas con coeficientes ≤ 5, 6, 7, 8 (de 95 000 a 677 000 fracciones) |
-| cada ciclo | **matrices**: una forma de 2×2·2×3 a 4×4·4×4, buscando superar lo registrado; **redes**: un n de 9 a 12, con un haz que crece con los ciclos; **evolutiva**: una sucesión aún sin fórmula |
+| cada ciclo | **matrices**: una forma de las 18 de la rotación (de 2×2·2×3 a 5×5·5×5, con las rectangulares 2×3·3×5 … 3×5·5×5), solo las que tienen margen, alternando el punto de partida (restricción o compuesto); un algoritmo bajo el mejor conocido se anota en `posibles-records.log`; **redes**: un n de 9 a 12, con un haz que crece con los ciclos; **evolutiva**: una sucesión aún sin fórmula |
 | final | **integridad** otra vez |
 
 Todo queda en `discoveries/`:

@@ -125,8 +125,11 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
   la simetría C₃×Z₂, y ver si el 48 sin complejos usa coeficientes ½: con denominador par no sale
   del levantamiento desde módulo 2.
 - **Comprobar la novedad**: antes de anunciar un récord, contrastarlo con el catálogo de
-  Sedoglavic (fmm.univ-lille.fr). Formas rectangulares con margen para probar: 2×3·3×5 (25),
-  2×4·4×5 (32), 2×5·5×5 (40), 3×4·4×5 (47), 3×5·5×5 (58), ya en `best_known`.
+  Sedoglavic (fmm.univ-lille.fr); el aviso automático va a `discoveries/posibles-records.log`.
+- **Formas rectangulares** (en la rotación desde el 2026-12-08): 2×3·3×5 = 25 (igual al mejor
+  conocido); a 1 producto del mejor conocido: 2×4·4×5 = 33 (32), 2×5·5×5 = 41 (40),
+  3×4·4×5 = 48 (47) y 3×5·5×5 = 59 (58). Siguiente: horas de búsqueda; después, formas con 6
+  (hace falta ampliar las máscaras del kernel Zig más allá de 5×5).
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
 - **Matrices grandes**: los minutos por forma no bastan para 2×4·4×4 en adelante. Hace falta el paseo

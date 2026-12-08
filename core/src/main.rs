@@ -917,6 +917,19 @@ fn cmd_selftest_spark(args: &[String]) -> Result<bool, String> {
     Ok(r.mismatches == 0)
 }
 
+/// Si un algoritmo demostrado baja del mejor conocido, lo anota en `posibles-records.log` y avisa:
+/// es un récord **posible**, que hay que contrastar con el catálogo público antes de anunciarlo.
+fn flag_possible_record(n: usize, m: usize, p: usize, rank: usize) -> Result<(), String> {
+    use bforthen::autonomo::{possible_record, POSSIBLE_RECORDS};
+    if let Some(l) = possible_record(&mine::utc_now(), n, m, p, rank) {
+        append_log(POSSIBLE_RECORDS, &[l])?;
+        println!(
+            "POSIBLE RÉCORD: {rank} productos, menos que el mejor conocido; anotado en discoveries/{POSSIBLE_RECORDS}. Contrastarlo con fmm.univ-lille.fr antes de anunciarlo"
+        );
+    }
+    Ok(())
+}
+
 fn append_log(name: &str, lines: &[String]) -> Result<usize, String> {
     let Some(dir) = discoveries_dir() else {
         return Ok(0);
@@ -1003,6 +1016,7 @@ fn cmd_simetrica(args: &[String]) -> Result<bool, String> {
         let line = tensor::log_line(&mine::utc_now(), &s);
         let added = append_log("algoritmos.log", &[line])?;
         println!("{added} resultado nuevo añadido a discoveries/algoritmos.log");
+        flag_possible_record(n, n, n, s.rank())?;
     }
     Ok(proved)
 }
@@ -1077,6 +1091,7 @@ fn cmd_restringir(args: &[String]) -> Result<bool, String> {
         let line = tensor::log_line(&mine::utc_now(), &s);
         let added = append_log("algoritmos.log", &[line])?;
         println!("{added} resultado nuevo añadido a discoveries/algoritmos.log");
+        flag_possible_record(n, m, p, s.rank())?;
     }
     Ok(proved)
 }
@@ -1173,6 +1188,7 @@ fn cmd_matrices(args: &[String]) -> Result<bool, String> {
         let line = bforthen::tensor::log_line(&mine::utc_now(), s);
         let added = append_log("algoritmos.log", &[line])?;
         println!("\n{added} resultado nuevo añadido a discoveries/algoritmos.log");
+        flag_possible_record(n, m, p, s.rank())?;
     }
     Ok(proved && agree)
 }

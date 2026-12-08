@@ -171,6 +171,26 @@ Bforthen/
   coinciden. Ninguno de estos algoritmos de Bforthen es nuevo: todos igualan o se quedan por
   encima de un récord ya publicado.
 
+  - **Formas rectangulares nuevas** (2026-12-08): cinco formas que Bforthen no había buscado
+    nunca, ahora en la rotación del modo autónomo, porque es donde un récord nuevo es más
+    probable. Primeros resultados, 2 × 120 s por forma:
+
+    | Matrices | 2×3·3×5 | 2×4·4×5 | 2×5·5×5 | 3×4·4×5 | 3×5·5×5 |
+    |---|---|---|---|---|---|
+    | Método escolar | 30 | 40 | 50 | 60 | 75 |
+    | **Bforthen** | **25** | 33 | 41 | 48 | 59 |
+    | Mejor conocido | 25 | 32 | 40 | 47 | 58 |
+
+  - **Punto de partida**: el que tiene menos productos no es el mejor. Con 2 semillas y 120 s,
+    la restricción de un récord mayor gana en 2×4·4×5 (33 frente a 34), 3×4·4×5 (48 frente a 50)
+    y 3×5·5×5 (59 frente a 61 y 63), aunque empieza con más productos (38, 51 y 67 frente a 34,
+    50 y 64); el algoritmo compuesto gana en 2×5·5×5 (41 frente a 42). El modo autónomo alterna
+    entre los dos.
+  - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
+    `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el
+    catálogo público antes de anunciarlo, porque la tabla de mejores conocidos puede quedarse
+    desfasada (como pasó con 4×4·4×4).
+
 - **Fase 0.9 ✅:** búsqueda evolutiva. El motor encuentra fórmulas de tamaño 16–19 que la
   enumeración no alcanza: Motzkin, desarreglos, involuciones y Pell, como sumas de dos variables,
   verificadas con 120 términos de sus algoritmos C. Registro en `discoveries/evolutiva.log`.
