@@ -134,7 +134,7 @@ Bforthen/
   Después, con búsqueda módulo 2 y levantamiento a los enteros, alcanzó **los mejores
   algoritmos conocidos** para 2×4·4×4 (26 productos), 3×3·3×4 (29), 3×4·4×4 (38) y 3×3·3×5 (36); en 4×4·4×4, 49
   (Strassen por Strassen; el mejor conocido es 48, ver abajo), y las redes óptimas para 11 y 12 entradas.
-  - **Simetría cíclica (Z₃)**: para matrices cuadradas, el motor busca solo algoritmos invariantes
+  - **Simetría cíclica (Z₃)**: para matrices cuadradas de 3 y 5, el motor busca solo algoritmos invariantes
     bajo la rotación A⊗B⊗C ↦ B⊗C⊗A (grafo de flips de Moosbauer y Poole, 2025). Cada término forma
     una órbita de tres, y un flip mueve las tres a la vez; se empieza desde una partición de la
     diagonal. Con ella, **5×5·5×5 bajó de 105 a 93 productos en 87 s** (el mejor conocido;
@@ -185,7 +185,9 @@ Bforthen/
     la restricción de un récord mayor gana en 2×4·4×5 (33 frente a 34), 3×4·4×5 (48 frente a 50)
     y 3×5·5×5 (59 frente a 61 y 63), aunque empieza con más productos (38, 51 y 67 frente a 34,
     50 y 64); el algoritmo compuesto gana en 2×5·5×5 (41 frente a 42). El modo autónomo alterna
-    entre los dos.
+    entre los dos en cada visita a la forma. Al principio elegía al azar, y en la primera sesión
+    salieron 6 compuestos y 2 restricciones; con el compuesto, 3×4·4×5 se quedó en 50 y 4×4·4×5
+    en 63.
   - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
     `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el
     catálogo público antes de anunciarlo, porque la tabla de mejores conocidos puede quedarse

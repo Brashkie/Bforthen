@@ -3,29 +3,26 @@
 | | |
 |---|---|
 | Inicio | 2026-12-08T14:13:23Z |
-| Última actualización | 2026-12-08T14:13:37Z |
+| Última actualización | 2026-12-08T21:16:00Z |
 | Duración pedida | 6 h |
 | Transcurrido en esta sesión | 0 h 00 min |
-| Trabajado en total (todas las sesiones) | 0.00 h de 6 h |
-| Ciclos completados | 0 |
+| Trabajado en total (todas las sesiones) | 6.08 h de 6 h |
+| Ciclos completados | 19 |
 | Semilla | 1796739203201454772 |
 | Hilos | 12 |
-| Huella del ejecutable | `5745afaccba18627` |
+| Huella del ejecutable | `44daef1148fccaaf` |
 
 ## Integridad
 
 Kernel ASM de las huellas comparado con la referencia Ada/SPARK demostrada:
 
-- 2026-12-08T14:13:24Z: 1068069 casos, 0 discrepancias
+- 2026-12-08T21:16:00Z: 1068069 casos, 0 discrepancias
 
 ## Tareas
 
 | Tarea | Ejecuciones | Tiempo | Hallazgos nuevos | Errores |
 |---|---|---|---|---|
-| fracciones | 1 | 2 s | 0 | 0 |
 | integridad | 1 | 2 s | 0 | 0 |
-| mineria | 1 | 3 s | 0 | 0 |
-| sucesiones | 1 | 4 s | 0 | 0 |
 
 ## Hallazgos nuevos en esta ejecución (0)
 

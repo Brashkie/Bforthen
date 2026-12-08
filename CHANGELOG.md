@@ -4,6 +4,18 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Corregido: alternancia del punto de partida y 4×4×4 sin simetría
+
+- Sesión autónoma de 3 h (`autonomo 6 3`, primera mitad): 0 hallazgos. 2×5×5 = 41 y
+  3×5×5 = 59 se repiten; integridad 2 veces, 0 discrepancias.
+- La alternancia era al azar y salió 6 a 2 a favor del compuesto; con él, 3×4×5 se quedó en 50
+  (48 con la restricción) y 4×4×5 en 63 (62). Ahora alterna por visitas a cada forma, sin azar.
+- 4×4×4 usaba la búsqueda simétrica Z₃ y se quedaba en 50 (dos tareas de 600 s), peor que el 49
+  compuesto. La simetría queda solo para 3×3×3 y 5×5×5; sin ella, 4×4×4 llega a 49 en 120 s
+  desde los dos puntos de partida (restricción 53 y compuesto 49).
+- 117 pruebas, clippy limpio. Lenguajes: solo cambia Rust; Zig, ASM, C, Fortran y SPARK sin
+  cambios.
+
 ### Añadido: formas rectangulares nuevas y aviso de posible récord
 
 - Cinco formas en la rotación del modo autónomo (`autonomo::SHAPES`, ahora 18): 2×3×5, 2×4×5,

@@ -614,6 +614,8 @@ impl Run {
         } else {
             open[(c as usize) % open.len()]
         };
+        // cuántas veces se ha visitado ya esta forma en la rotación: decide el punto de partida
+        let visit = c as usize / open.len().max(1);
         let seed = mix(self.cfg.seed, c, 1);
         let budget = self
             .state
@@ -653,7 +655,9 @@ impl Run {
             // sola ronda larga; las demás formas, desde el mejor punto de partida que se sabe
             // construir: un algoritmo compuesto (Kronecker o bloques) o la restricción de un
             // récord de una forma mayor
-            let symmetric = n == m && m == p && n >= 3;
+            // (solo 3×3×3 y 5×5×5: en 4×4×4 la simetría Z₃ se queda en 50, peor que el 49 compuesto,
+            // medido en las dos tareas de la sesión del 2026-12-08)
+            let symmetric = n == m && m == p && (n == 3 || n == 5);
             // El punto de partida con menos productos no es el mejor. Medido con 2 semillas y
             // 120 s: la restricción gana en 2×4×5 (33 frente a 34), 3×4×5 (48 frente a 50),
             // 3×5×5 (59 frente a 61 y 63) y 4×5×5 (79 frente a 84), aunque empiece con más; el
@@ -669,7 +673,9 @@ impl Run {
                 .flatten()
                 .collect()
             };
-            let pick = (!starts.is_empty()).then(|| (seed >> 32) as usize % starts.len());
+            // alterna por visitas (no al azar: al azar salieron 6 compuestos y 2 restricciones en
+            // 8 tareas, y cada forma necesita los dos)
+            let pick = (!starts.is_empty()).then(|| visit % starts.len());
             let (from, start) = match pick {
                 Some(i) => (
                     format!(", partida {} ({})", starts[i].1.rank(), starts[i].0),
