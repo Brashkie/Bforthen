@@ -661,7 +661,10 @@ impl Run {
             // El punto de partida con menos productos no es el mejor. Medido con 2 semillas y
             // 120 s: la restricción gana en 2×4×5 (33 frente a 34), 3×4×5 (48 frente a 50),
             // 3×5×5 (59 frente a 61 y 63) y 4×5×5 (79 frente a 84), aunque empiece con más; el
-            // compuesto gana en 2×5×5 (41 frente a 42). Así que se alterna entre los dos.
+            // compuesto gana en 2×5×5 (41 frente a 42). Con 600 s (sesión del 2026-12-08), la
+            // restricción iguala o gana en las 5 formas, también en 2×5×5 (41 frente a 42): 3×4×5 48
+            // frente a 50, 3×5×5 59 frente a 63, 4×4×5 62 frente a 63. Por eso parte de la
+            // restricción en 2 de cada 3 visitas y del compuesto en la tercera.
             let starts: Vec<(&str, tensor::Scheme)> = if symmetric {
                 Vec::new()
             } else {
@@ -673,9 +676,9 @@ impl Run {
                 .flatten()
                 .collect()
             };
-            // alterna por visitas (no al azar: al azar salieron 6 compuestos y 2 restricciones en
-            // 8 tareas, y cada forma necesita los dos)
-            let pick = (!starts.is_empty()).then(|| visit % starts.len());
+            // por visitas, no al azar (al azar salieron 6 compuestos y 2 restricciones en 8 tareas);
+            // la restricción va primero en `starts` cuando existe
+            let pick = (!starts.is_empty()).then(|| usize::from(visit % 3 == 2) % starts.len());
             let (from, start) = match pick {
                 Some(i) => (
                     format!(", partida {} ({})", starts[i].1.rank(), starts[i].0),

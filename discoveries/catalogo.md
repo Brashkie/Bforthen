@@ -1,6 +1,6 @@
 # Catálogo de hallazgos de Bforthen
 
-> Generado por `bforthen catalogo` el 2026-12-08T21:16:00Z a partir de los registros de `discoveries/`,
+> Generado por `bforthen catalogo` el 2026-12-08T21:17:07Z a partir de los registros de `discoveries/`,
 > que solo crecen. Para regenerarlo: `bforthen catalogo` desde la raíz del proyecto.
 
 | Estado | Significado |

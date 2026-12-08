@@ -184,10 +184,10 @@ Bforthen/
   - **Punto de partida**: el que tiene menos productos no es el mejor. Con 2 semillas y 120 s,
     la restricción de un récord mayor gana en 2×4·4×5 (33 frente a 34), 3×4·4×5 (48 frente a 50)
     y 3×5·5×5 (59 frente a 61 y 63), aunque empieza con más productos (38, 51 y 67 frente a 34,
-    50 y 64); el algoritmo compuesto gana en 2×5·5×5 (41 frente a 42). El modo autónomo alterna
-    entre los dos en cada visita a la forma. Al principio elegía al azar, y en la primera sesión
-    salieron 6 compuestos y 2 restricciones; con el compuesto, 3×4·4×5 se quedó en 50 y 4×4·4×5
-    en 63.
+    50 y 64); el algoritmo compuesto gana en 2×5·5×5 (41 frente a 42). Con 600 s, en la ejecución
+    autónoma, la restricción iguala o gana en todas: 3×4·4×5 48 frente a 50, 3×5·5×5 59 frente a
+    63, 4×4·4×5 62 frente a 63 y 2×5·5×5 41 frente a 42. Por eso el modo autónomo parte de la
+    restricción en 2 de cada 3 visitas a la forma y del compuesto en la tercera.
   - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
     `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el
     catálogo público antes de anunciarlo, porque la tabla de mejores conocidos puede quedarse

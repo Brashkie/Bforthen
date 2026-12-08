@@ -4,6 +4,19 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Cambiado: la restricción, en 2 de cada 3 visitas
+
+- Ejecución autónoma de 6 h completa (`autonomo 6 3` y `autonomo reanudar 3`): 19 ciclos, 0
+  hallazgos nuevos, 0 errores, integridad 3 veces con 0 discrepancias. La segunda mitad ya corrió
+  con los dos arreglos: 4×4×4 se queda en 49 (no en 50), y la alternancia por visitas reparte
+  los puntos de partida.
+- Comparación con 600 s en esa sesión (restricción frente a compuesto): 3×4×5 48 frente a 50 y
+  50; 3×5×5 59 y 59 frente a 63; 4×4×5 62 frente a 63 y 63; 2×5×5 41 y 41 frente a 42; 2×4×5 33
+  frente a 34 y 33. La restricción iguala o gana en todas (también en 2×5×5, donde con 120 s
+  perdía por 1). Ahora parte de ella en 2 de cada 3 visitas, y del compuesto en la tercera.
+- 117 pruebas, clippy limpio. Lenguajes: solo cambia Rust; Zig, ASM, C, Fortran y SPARK sin
+  cambios.
+
 ### Corregido: alternancia del punto de partida y 4×4×4 sin simetría
 
 - Sesión autónoma de 3 h (`autonomo 6 3`, primera mitad): 0 hallazgos. 2×5×5 = 41 y

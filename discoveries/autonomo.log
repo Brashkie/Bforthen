@@ -444,3 +444,6 @@
 2026-12-08T21:15:53Z  REANUDA  autonomo  horas=6 semilla=1796739203201454772 hilos=12 huella=44daef1148fccaaf fin_unix=1796764553 ciclo=19
 2026-12-08T21:16:00Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.7 s  nuevos=0  1068069 casos, 0 discrepancias
 2026-12-08T21:16:00Z  FIN      autonomo  ciclos=19 nuevos=0 sesion=7 s acumulado=6.08 h de 6 h
+2026-12-08T21:17:01Z  REANUDA  autonomo  horas=6 semilla=1796739203201454772 hilos=12 huella=44daef1148fccaaf fin_unix=1796764621 ciclo=19
+2026-12-08T21:17:07Z  FIN     integridad  ASM contra SPARK, 10⁶ casos  1.8 s  nuevos=0  1068069 casos, 0 discrepancias
+2026-12-08T21:17:07Z  FIN      autonomo  ciclos=19 nuevos=0 sesion=6 s acumulado=6.08 h de 6 h
