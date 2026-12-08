@@ -732,6 +732,8 @@ pub fn log_line_q(date: &str, q: &crate::lift::QScheme) -> String {
 }
 
 /// Mejor número de productos conocido (literatura) para n×m·m×p, coeficientes racionales.
+/// Contrastado el 2026-12-08 con el catálogo de Sedoglavic (fmm.univ-lille.fr), que no
+/// distingue cuerpos salvo en notas (en 𝔽₂, 4×4·4×4 baja a 47).
 pub fn best_known(n: usize, m: usize, p: usize) -> Option<usize> {
     let mut d = [n, m, p];
     d.sort();
@@ -745,8 +747,14 @@ pub fn best_known(n: usize, m: usize, p: usize) -> Option<usize> {
         [2, 4, 4] => 26,
         [3, 3, 4] => 29,
         [3, 4, 4] => 38,
-        [4, 4, 4] => 49,
+        // AlphaEvolve (2025), con complejos; Dumas, Pernet y Sedoglavic (2025), sin complejos
+        [4, 4, 4] => 48,
         [3, 3, 5] => 36,
+        [2, 3, 5] => 25,
+        [2, 4, 5] => 32,
+        [2, 5, 5] => 40,
+        [3, 4, 5] => 47,
+        [3, 5, 5] => 58,
         [4, 4, 5] => 61,
         [4, 5, 5] => 76,
         [5, 5, 5] => 93,

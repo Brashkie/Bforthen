@@ -1,6 +1,6 @@
 # Catálogo de hallazgos de Bforthen
 
-> Generado por `bforthen catalogo` el 2026-12-08T01:07:11Z a partir de los registros de `discoveries/`,
+> Generado por `bforthen catalogo` el 2026-12-08T12:29:33Z a partir de los registros de `discoveries/`,
 > que solo crecen. Para regenerarlo: `bforthen catalogo` desde la raíz del proyecto.
 
 | Estado | Significado |
@@ -304,7 +304,7 @@ Un algoritmo para multiplicar una matriz $n \times m$ por una $m \times p$ con m
 | $3 \times 3 \cdot 3 \times 4$ | **29** | 36 | 29 |
 | $3 \times 3 \cdot 3 \times 5$ | **36** | 45 | 36 |
 | $3 \times 4 \cdot 4 \times 4$ | **38** | 48 | 38 |
-| $4 \times 4 \cdot 4 \times 4$ | **49** | 64 | 49 |
+| $4 \times 4 \cdot 4 \times 4$ | **49** | 64 | 48 |
 | $4 \times 4 \cdot 4 \times 5$ | **62** | 80 | 61 |
 | $4 \times 5 \cdot 5 \times 5$ | **76** | 100 | 76 |
 | $5 \times 5 \cdot 5 \times 5$ | **93** | 125 | 93 |

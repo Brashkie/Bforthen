@@ -132,8 +132,8 @@ Bforthen/
   mejor resultado conocido), y las redes de ordenación de tamaño óptimo hasta n = 9. Todo queda
   **demostrado** (ecuaciones de Brent, principio 0-1). Registro en `discoveries/algoritmos.log`.
   Después, con búsqueda módulo 2 y levantamiento a los enteros, alcanzó **los mejores
-  algoritmos conocidos** para 2×4·4×4 (26 productos), 3×3·3×4 (29), 4×4·4×4 (49), 3×4·4×4 (38)
-  y 3×3·3×5 (36), y las redes óptimas para 11 y 12 entradas.
+  algoritmos conocidos** para 2×4·4×4 (26 productos), 3×3·3×4 (29), 3×4·4×4 (38) y 3×3·3×5 (36); en 4×4·4×4, 49
+  (Strassen por Strassen; el mejor conocido es 48, ver abajo), y las redes óptimas para 11 y 12 entradas.
   - **Simetría cíclica (Z₃)**: para matrices cuadradas, el motor busca solo algoritmos invariantes
     bajo la rotación A⊗B⊗C ↦ B⊗C⊗A (grafo de flips de Moosbauer y Poole, 2025). Cada término forma
     una órbita de tres, y un flip mueve las tres a la vez; se empieza desde una partición de la
@@ -162,8 +162,14 @@ Bforthen/
   | Matrices | 2×4·4×4 | 3×3·3×4 | 4×4·4×4 | 3×4·4×4 | 3×3·3×5 | 4×4·4×5 | 4×5·5×5 | 5×5·5×5 |
   |---|---|---|---|---|---|---|---|---|
   | Método escolar | 32 | 36 | 64 | 48 | 45 | 80 | 100 | 125 |
-  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 62 | **76** | **93** |
-  | Mejor conocido | 26 | 29 | 49 | 38 | 36 | 61 | 76 | 93 |
+  | **Bforthen** | **26** | **29** | 49 | **38** | **36** | 62 | **76** | **93** |
+  | Mejor conocido | 26 | 29 | 48 | 38 | 36 | 61 | 76 | 93 |
+
+  La fila «mejor conocido» está contrastada (2026-12-08) con el catálogo público de Sedoglavic
+  (fmm.univ-lille.fr). Corrección: 4×4·4×4 es **48** desde 2025 (AlphaEvolve, con complejos;
+  Dumas, Pernet y Sedoglavic, sin complejos), no 49 como decía esta tabla. Las demás cifras
+  coinciden. Ninguno de estos algoritmos de Bforthen es nuevo: todos igualan o se quedan por
+  encima de un récord ya publicado.
 
 - **Fase 0.9 ✅:** búsqueda evolutiva. El motor encuentra fórmulas de tamaño 16–19 que la
   enumeración no alcanza: Motzkin, desarreglos, involuciones y Pell, como sumas de dos variables,

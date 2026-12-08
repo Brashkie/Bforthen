@@ -4,6 +4,24 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Corregido: «mejor conocido» contrastado con el catálogo público
+
+- La tabla `tensor::best_known` estaba escrita de memoria. Contrastada con el catálogo de
+  Sedoglavic (fmm.univ-lille.fr, 2026-12-08): **4×4·4×4 es 48, no 49** (AlphaEvolve 2025 con
+  complejos; Dumas, Pernet y Sedoglavic 2025 sin complejos). Las otras 13 cifras coinciden.
+  Bforthen sigue en 49 en esa forma, así que ya no cuenta como «igual al mejor conocido».
+- Añadidas formas rectangulares del catálogo: 2×3×5 = 25, 2×4×5 = 32, 2×5×5 = 40, 3×4×5 = 47 y
+  3×5×5 = 58 (todavía fuera de la rotación del modo autónomo).
+- Efecto en el modo autónomo: 4×4×4 vuelve a la rotación de matrices, junto a 4×4×5.
+- Prueba nueva en `fase10.rs`. 116 pruebas, clippy limpio. Lenguajes: solo cambia Rust (una
+  tabla de datos); Zig, ASM, C, Fortran y SPARK no intervienen en ella.
+
+### Ejecución autónoma de 6 h completa
+
+- `bforthen autonomo 6 3` y `autonomo reanudar 3`: 20 ciclos, 1 hallazgo (**4×5×5 = 76**),
+  0 errores, integridad ASM contra SPARK 3 veces con 0 discrepancias. 4×4×5 se queda en 62 en sus
+  12 tareas de matrices (unos 112 minutos).
+
 ### Récord: 4×5×5 con 76 productos (el mejor conocido)
 
 - Sesión autónoma de 3 h (`bforthen autonomo 6 3`), la primera que parte de la restricción de

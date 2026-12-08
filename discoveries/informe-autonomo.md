@@ -3,11 +3,11 @@
 | | |
 |---|---|
 | Inicio | 2026-12-07T22:07:09Z |
-| Última actualización | 2026-12-08T01:07:11Z |
+| Última actualización | 2026-12-08T12:23:23Z |
 | Duración pedida | 6 h |
-| Transcurrido en esta sesión | 3 h 00 min |
-| Trabajado en total (todas las sesiones) | 3.00 h de 6 h |
-| Ciclos completados | 10 |
+| Transcurrido en esta sesión | 1 h 08 min |
+| Trabajado en total (todas las sesiones) | 6.00 h de 6 h |
+| Ciclos completados | 19 |
 | Semilla | 1796681229497821380 |
 | Hilos | 12 |
 | Huella del ejecutable | `426716ee15256f01` |
@@ -16,24 +16,20 @@
 
 Kernel ASM de las huellas comparado con la referencia Ada/SPARK demostrada:
 
-- 2026-12-07T22:07:24Z: 1068069 casos, 0 discrepancias
-- 2026-12-08T01:07:11Z: 1068069 casos, 0 discrepancias
+- 2026-12-08T12:23:23Z: 1068069 casos, 0 discrepancias
 
 ## Tareas
 
 | Tarea | Ejecuciones | Tiempo | Hallazgos nuevos | Errores |
 |---|---|---|---|---|
-| evolutiva | 9 | 5281 s | 0 | 0 |
-| fracciones | 4 | 16 s | 0 | 0 |
-| integridad | 2 | 12 s | 0 | 0 |
-| matrices | 10 | 5426 s | 1 | 0 |
-| mineria | 1 | 14 s | 0 | 0 |
-| redes | 9 | 24 s | 0 | 0 |
-| sucesiones | 1 | 14 s | 0 | 0 |
+| evolutiva | 3 | 1801 s | 0 | 0 |
+| integridad | 1 | 2 s | 0 | 0 |
+| matrices | 4 | 2239 s | 0 | 0 |
+| redes | 3 | 65 s | 0 | 0 |
 
-## Hallazgos nuevos en esta ejecución (1)
+## Hallazgos nuevos en esta ejecución (0)
 
-- `algoritmos.log`: 2026-12-07T23:14:37Z  DEMOSTRADO  matrices 4x5x5  76 productos (trivial 100)  [ecuaciones de Brent 10000/10000; Fortran: todas]  M1 = (A13 − A33) · B35; M2 = (A22 − A24) · B44; M3 = (A42 − A44) · B22; M4 = A44 · (B22 + B42); M5 = (A11 + A35
+Ninguno todavía.
 
 ## Récords: multiplicación de matrices
 

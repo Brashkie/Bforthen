@@ -37,6 +37,9 @@ fn mejores_conocidos_y_lineas() {
     assert_eq!(tensor::best_known(5, 5, 5), Some(93));
     assert_eq!(tensor::best_known(5, 4, 4), Some(61)); // simétrico
     assert_eq!(tensor::best_known(6, 6, 6), None);
+    // contrastado con el catálogo de Sedoglavic: AlphaEvolve bajó 4×4·4×4 a 48
+    assert_eq!(tensor::best_known(4, 4, 4), Some(48));
+    assert_eq!(tensor::best_known(5, 4, 3), Some(47)); // simétrico
     let s = tensor::walk(2, 2, 2, 7, 1, 1_000_000, 200_000).best;
     let l = tensor::log_line("F", &s);
     assert!(

@@ -14,7 +14,7 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
 | **0.7** | Kernels con prueba formal | Ada/SPARK | ✅ `gnatprove` sin advertencias en `Bforthen.Arith`. **Superado (2026-12-01):** 93/93 comprobaciones demostradas, 0 justificadas. Incluye la especificación funcional completa de `Mulmod` (`= A·B mod p` para toda entrada). El kernel ASM, comparado con esta referencia demostrada en 10⁷ casos, da 0 discrepancias ([detalle](NUCLEO.md)) |
 | **0.8** | Descubrimiento de algoritmos: matrices, cadenas de adición, redes de ordenación | Rust + Zig | ✅ Reproduce Strassen (2×2, rango 7) y las redes óptimas conocidas para n ≤ 8. **Superado (2026-12-01):** 2×2 con 7 productos (0,03 s), 2×2×3 con 11, 2×3×3 con 15 y **3×3 con 23 (Laderman)**, todos DEMOSTRADOS con las ecuaciones de Brent. Redes de tamaño óptimo para n ≤ 9 (n = 8: 19 comparadores y profundidad 6), DEMOSTRADAS por el principio 0-1 ([detalle](NUCLEO.md)) |
 | **0.9** | Búsqueda evolutiva para tamaños grandes | Rust | ✅ Encuentra fórmulas de tamaño > 15 que la enumeración no alcanza. **Superado (2026-12-01):** Motzkin (tamaño 19), desarreglos (19), involuciones (18) y Pell (16), además de Jacobsthal (12), con sumas de dos variables. Todas verificadas con los 120 términos de sus algoritmos C ([detalle](NUCLEO.md)) |
-| **1.0** | Ejecución autónoma continua + informe de hallazgos | Todos | ✅ Corre 24 h sin intervención y produce un registro auditable. **Implementado (2026-12-01):** `bforthen autonomo` con registro de eventos, huella del ejecutable, estado reanudable e informe. **Corrida de 24 h completa (2026-12-07)**, acumulada en 9 sesiones: 73 ciclos, 280 tareas, 56 hallazgos, 0 errores, integridad ASM contra SPARK 15 veces sin discrepancias; récords de matrices iguales a los mejores conocidos en 2×4·4×4 (26), 3×3·3×4 (29), 3×4·4×4 (38), 4×4·4×4 (49) y 3×3·3×5 (36, entero) ([detalle](NUCLEO.md)) |
+| **1.0** | Ejecución autónoma continua + informe de hallazgos | Todos | ✅ Corre 24 h sin intervención y produce un registro auditable. **Implementado (2026-12-01):** `bforthen autonomo` con registro de eventos, huella del ejecutable, estado reanudable e informe. **Corrida de 24 h completa (2026-12-07)**, acumulada en 9 sesiones: 73 ciclos, 280 tareas, 56 hallazgos, 0 errores, integridad ASM contra SPARK 15 veces sin discrepancias; récords de matrices iguales a los mejores conocidos en 2×4·4×4 (26), 3×3·3×4 (29), 3×4·4×4 (38) y 3×3·3×5 (36, entero); 4×4·4×4 en 49 (el mejor conocido es 48, contrastado el 2026-12-08) ([detalle](NUCLEO.md)) |
 | **1.1** | Demostrador de Zeilberger para sumas hipergeométricas | Rust + C | ✅ Las CONJETURAS de la fase 0.9 pasan a DEMOSTRADO. **Superado (2026-12-02):** Motzkin, desarreglos, involuciones, Pell y Jacobsthal DEMOSTRADAS para todo n, con certificado; también Σ C(n,k) = 2ⁿ, Vandermonde (Σ C(n,k)² = C(2n,n)) y otras. Solidez: 3 000 afirmaciones aleatorias, 0 falsas demostradas ([detalle](VERIFICACION.md)) |
 
 ## Pendientes detectados en la fase 0.1
@@ -120,8 +120,13 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
   conocido, en la primera sesión autónoma con restricción). Probado: varias restricciones a la
   vez, sin ganancia; restringir el 76 da 65 y vuelve a 62. Falta 1 producto en 4×4·4×5:
   restringir otros esquemas 5×5 de 93 distintos (cada paseo simétrico da uno) o más horas.
-- **4×4·4×4 por debajo de 49**: en 𝔽₂ se conoce 47 (solo módulo 2); en los enteros, probar la
-  simetría C₃×Z₂ del artículo.
+- **4×4·4×4 por debajo de 49**: el mejor conocido es **48** (AlphaEvolve 2025 con complejos;
+  Dumas, Pernet y Sedoglavic 2025 sin complejos), no 49 como se creía. En 𝔽₂ se conoce 47. Probar
+  la simetría C₃×Z₂, y ver si el 48 sin complejos usa coeficientes ½: con denominador par no sale
+  del levantamiento desde módulo 2.
+- **Comprobar la novedad**: antes de anunciar un récord, contrastarlo con el catálogo de
+  Sedoglavic (fmm.univ-lille.fr). Formas rectangulares con margen para probar: 2×3·3×5 (25),
+  2×4·4×5 (32), 2×5·5×5 (40), 3×4·4×5 (47), 3×5·5×5 (58), ya en `best_known`.
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
 - **Matrices grandes**: los minutos por forma no bastan para 2×4·4×4 en adelante. Hace falta el paseo
