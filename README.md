@@ -141,8 +141,11 @@ Bforthen/
     coeficientes ±1, Brent 15 625/15 625 y Fortran), después de que 24 h de búsqueda sin simetría
     se quedaran en 105. `bforthen simetrica 5 300`.
   - **Restricción de récords mayores** (Kauers y Wood): quitar filas o columnas de un récord de
-    una forma mayor (el 93 de 5×5·5×5, o el 78 de 4×5·5×5) da el punto de partida de las
-    rectangulares. Con él, 4×5·5×5 bajó de 84 a **78** y 4×4·4×5 de 63 a **62** en pocos minutos.
+    una forma mayor (el 93 de 5×5·5×5, o el 76 de 4×5·5×5) da el punto de partida de las
+    rectangulares. Con él, 4×5·5×5 bajó de 84 a 78 y 4×4·4×5 de 63 a **62** en pocos minutos; después,
+    en la primera sesión autónoma que ya partía de la restricción, 4×5·5×5 llegó a **76**, el mejor
+    conocido (374 s, coeficientes ±1, Brent 10 000/10 000 y Fortran). Restringir ese 76 a 4×4·4×5
+    da 65 y la búsqueda vuelve a 62.
     Medido en 4×5·5×5 con las mismas semillas y 60 s: desde la restricción, 79; desde el algoritmo
     compuesto (Kronecker o bloques), 84, igual que en las 24 h. Partir de varias restricciones a
     la vez no mejoró nada y se descartó. `bforthen restringir 4 5 5 120`.
@@ -159,7 +162,7 @@ Bforthen/
   | Matrices | 2×4·4×4 | 3×3·3×4 | 4×4·4×4 | 3×4·4×4 | 3×3·3×5 | 4×4·4×5 | 4×5·5×5 | 5×5·5×5 |
   |---|---|---|---|---|---|---|---|---|
   | Método escolar | 32 | 36 | 64 | 48 | 45 | 80 | 100 | 125 |
-  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 62 | 78 | **93** |
+  | **Bforthen** | **26** | **29** | **49** | **38** | **36** | 62 | **76** | **93** |
   | Mejor conocido | 26 | 29 | 49 | 38 | 36 | 61 | 76 | 93 |
 
 - **Fase 0.9 ✅:** búsqueda evolutiva. El motor encuentra fórmulas de tamaño 16–19 que la

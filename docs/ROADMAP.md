@@ -116,9 +116,10 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
 - ~~**5×5·5×5 estancado en 105**~~: resuelto con el grafo de flips simétrico Z₃
   (`bforthen simetrica 5`): **93**, el mejor conocido, en 87 s.
 - ~~**Rectangulares estancadas en 63 y 84**~~: partiendo de la restricción de récords mayores
-  (`bforthen restringir`), 4×4·4×5 = 62 (mejor conocido 61) y 4×5·5×5 = 78 (76). Probado:
-  varias restricciones a la vez, sin ganancia. Siguiente: más horas de búsqueda, o restringir
-  otros esquemas 5×5 de 93 distintos (cada paseo simétrico da uno).
+  (`bforthen restringir`), 4×4·4×5 = 62 (mejor conocido 61) y 4×5·5×5 = **76** (el mejor
+  conocido, en la primera sesión autónoma con restricción). Probado: varias restricciones a la
+  vez, sin ganancia; restringir el 76 da 65 y vuelve a 62. Falta 1 producto en 4×4·4×5:
+  restringir otros esquemas 5×5 de 93 distintos (cada paseo simétrico da uno) o más horas.
 - **4×4·4×4 por debajo de 49**: en 𝔽₂ se conoce 47 (solo módulo 2); en los enteros, probar la
   simetría C₃×Z₂ del artículo.
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.

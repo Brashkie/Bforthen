@@ -2,34 +2,38 @@
 
 | | |
 |---|---|
-| Inicio | 2026-12-02T13:22:52Z |
-| Última actualización | 2026-12-07T18:31:41Z |
-| Duración pedida | 24 h |
-| Transcurrido en esta sesión | 0 h 51 min |
-| Trabajado en total (todas las sesiones) | 24.00 h de 24 h |
-| Ciclos completados | 73 |
-| Semilla | 1796217772543695676 |
+| Inicio | 2026-12-07T22:07:09Z |
+| Última actualización | 2026-12-08T01:07:11Z |
+| Duración pedida | 6 h |
+| Transcurrido en esta sesión | 3 h 00 min |
+| Trabajado en total (todas las sesiones) | 3.00 h de 6 h |
+| Ciclos completados | 10 |
+| Semilla | 1796681229497821380 |
 | Hilos | 12 |
-| Huella del ejecutable | `dafe4964a24f7878` |
+| Huella del ejecutable | `426716ee15256f01` |
 
 ## Integridad
 
 Kernel ASM de las huellas comparado con la referencia Ada/SPARK demostrada:
 
-- 2026-12-07T18:31:41Z: 1002003 casos, 0 discrepancias
+- 2026-12-07T22:07:24Z: 1068069 casos, 0 discrepancias
+- 2026-12-08T01:07:11Z: 1068069 casos, 0 discrepancias
 
 ## Tareas
 
 | Tarea | Ejecuciones | Tiempo | Hallazgos nuevos | Errores |
 |---|---|---|---|---|
-| evolutiva | 2 | 1200 s | 0 | 0 |
-| integridad | 1 | 2 s | 0 | 0 |
-| matrices | 3 | 1682 s | 0 | 0 |
-| redes | 2 | 189 s | 0 | 0 |
+| evolutiva | 9 | 5281 s | 0 | 0 |
+| fracciones | 4 | 16 s | 0 | 0 |
+| integridad | 2 | 12 s | 0 | 0 |
+| matrices | 10 | 5426 s | 1 | 0 |
+| mineria | 1 | 14 s | 0 | 0 |
+| redes | 9 | 24 s | 0 | 0 |
+| sucesiones | 1 | 14 s | 0 | 0 |
 
-## Hallazgos nuevos en esta ejecución (0)
+## Hallazgos nuevos en esta ejecución (1)
 
-Ninguno todavía.
+- `algoritmos.log`: 2026-12-07T23:14:37Z  DEMOSTRADO  matrices 4x5x5  76 productos (trivial 100)  [ecuaciones de Brent 10000/10000; Fortran: todas]  M1 = (A13 − A33) · B35; M2 = (A22 − A24) · B44; M3 = (A42 − A44) · B22; M4 = A44 · (B22 + B42); M5 = (A11 + A35
 
 ## Récords: multiplicación de matrices
 
@@ -46,9 +50,9 @@ Ninguno todavía.
 | 3×4·4×4 | 48 | 38 | 38 |
 | 4×4·4×4 | 64 | 49 | 49 |
 | 3×3·3×5 | 45 | 36 | 36 |
-| 4×4·4×5 | 80 | 63 | 61 |
-| 4×5·5×5 | 100 | 84 | 76 |
-| 5×5·5×5 | 125 | 105 | 93 |
+| 4×4·4×5 | 80 | 62 | 61 |
+| 4×5·5×5 | 100 | 76 | 76 |
+| 5×5·5×5 | 125 | 93 | 93 |
 
 ## Récords: redes de ordenación
 
@@ -73,7 +77,7 @@ Ninguno todavía.
 | `identidades.log` | CONJETURA 1100 · DEMOSTRADO 1660 · INDECIDIDO 239 |
 | `sucesiones.log` | CONJETURA 10 · DEMOSTRADO 14 |
 | `fracciones.log` | CONJETURA 46 |
-| `algoritmos.log` | DEMOSTRADO 40 |
+| `algoritmos.log` | DEMOSTRADO 46 |
 | `evolutiva.log` | CONJETURA 6 · DEMOSTRADO 6 |
 
 ## Pendientes

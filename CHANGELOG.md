@@ -4,6 +4,19 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Récord: 4×5×5 con 76 productos (el mejor conocido)
+
+- Sesión autónoma de 3 h (`bforthen autonomo 6 3`), la primera que parte de la restricción de
+  récords mayores: en el ciclo 3, **4×5×5 bajó de 78 a 76** en 374 s (8 003 940 531 flips mod 2,
+  partida 84, 8 de 8 levantados con signos ±1). DEMOSTRADO: Brent 10 000/10 000 y Fortran.
+  Iguala el mejor conocido.
+- 4×4×5 sigue en 62 (mejor conocido 61): 7 tareas de 600 s en la sesión, y 300 s más partiendo
+  del 76 restringido (65 productos), todas en 62.
+- Resto de la sesión: 0 hallazgos nuevos en sucesiones, minería, fracciones, redes y evolutiva;
+  integridad ASM contra SPARK 2 veces, 1 068 069 casos, 0 discrepancias.
+- Lenguajes: sin cambios de código. Fortran comprobó el 76 (Brent) al registrarlo; SPARK, Zig,
+  ASM y C no cambian, y la comprobación cruzada sigue en 0 discrepancias.
+
 ### Añadido: la traspuesta de la búsqueda simétrica, demostrada en SPARK y comparada con Zig
 
 - `Bforthen.Factors.Transpose` (Ada/SPARK): referencia demostrada de `transpose` de
