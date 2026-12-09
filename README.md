@@ -207,11 +207,28 @@ Bforthen/
     distintas, que es lo que hace el algoritmo publicado. 2×5·5×5 se queda en 41 con algoritmos
     propios; no se importa el del catálogo.
 
-  **Siguiente terreno**: términos nuevos de sucesiones poco exploradas. Primer objetivo,
-  OEIS A198683: cuántos valores distintos da i^i^…^i con n letras i según dónde se pongan los
-  paréntesis. Se conocen 12 términos (a(12) = 2926, confirmado en noviembre de 2026); a(13) no se
-  conoce. Un prototipo con f64 reproduce a(1..10) y falla desde n = 11, así que hace falta
-  precisión arbitraria con cotas de error demostradas (ver `docs/ROADMAP.md`).
+  **Terreno nuevo: OEIS A198683** (2026-12-09, `bforthen torres 13`): cuántos valores distintos
+  da i^i^…^i con n letras i según dónde se pongan los paréntesis. Se conocían 12 términos (a(12) =
+  2926, confirmado en noviembre de 2026, tras años de duda entre 2919 y 2926). Bforthen calcula
+  con **aritmética de bolas propia** (`bola.rs`: reales y complejos de precisión arbitraria con
+  cota de error demostrada) y guarda cada valor por su exponente E (valor = exp(iπ/2·E)), de modo
+  que los números con módulo e^(10³⁴) no desbordan:
+
+  | n | 1–10 | 11 | 12 | **13** |
+  |---|---|---|---|---|
+  | OEIS | 1 … 462 | 1152 | 2926 | desconocido |
+  | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — |
+  | **Bforthen** (256 y 512 bits) | iguales | 1152 | 2926 | **7537** (CONJETURA) |
+
+  - a(12) = 2926 sin supuestos: el único valor astronómico (módulo e^(±e^(10³⁴))) se demuestra
+    distinto de todos los demás.
+  - **a(13) = 7537** con un supuesto declarado: un valor (el astronómico de n = 12 elevado a i)
+    tiene el módulo acotado pero una fase que depende de un número de ~10³⁵ cifras, imposible de
+    calcular. Las bolas lo separan de los valores fuera de su franja de módulo, y se supone
+    distinto de los 7028 que quedan dentro. Si coincidiera con alguno, sería 7536.
+  - Las igualdades se dan por buenas cuando las bolas coinciden con 256 y con 512 bits (el
+    resultado es el mismo con las dos precisiones). Falta demostrarlas de forma exacta.
+  - Tiempo: 10,8 s hasta n = 13 con 256 bits.
   - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
     `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el
     catálogo público antes de anunciarlo, porque la tabla de mejores conocidos puede quedarse

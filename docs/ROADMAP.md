@@ -138,10 +138,17 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
 - **Siguiente terreno: sucesiones con pocos términos conocidos**, donde calcular términos nuevos
   sí está al alcance de un PC. Primer objetivo: **OEIS A198683** (valores distintos de
   i^i^…^i según los paréntesis; se conocen 12 términos, a(12) = 2926 confirmado en 2026-11;
-  a(13) desconocido). Prototipo con f64: reproduce a(1..10) y falla desde n = 11 (1151 en lugar
-  de 1152). Hace falta aritmética compleja de precisión arbitraria con cotas de error (bolas),
-  representación de módulos gigantes (e^(10^34) ya en n = 11) y demostrar las igualdades por
-  identidades exactas, no por cercanía numérica.
+  a(13) desconocido). Hecho (2026-12-09): `bola.rs` (bolas reales y complejas propias) y
+  `torres.rs` (exponentes E con valor = exp(iπ/2·E), valores astronómicos por el logaritmo de E):
+  a(1..12) coinciden con OEIS y **a(13) = 7537** (CONJETURA, 1 supuesto: el valor M^i, de fase
+  indecidible, distinto de 7028 valores de su franja de módulo). Pendiente:
+  - **Demostrar las igualdades** de forma exacta (hoy: bolas que coinciden con 256 y 512 bits).
+    Idea: forma canónica de E como combinación con coeficientes en ℤ[i] de exp(iπ/2·F) con F
+    canónicos; dos valores son iguales si las formas difieren en un múltiplo de 4.
+  - Contrastar a(13) con otra vía (otro orden de cálculo, o Fortran real(16) para los valores
+    normales) y, si se sostiene, proponerlo a OEIS como término condicionado.
+  - a(14): hace falta tratar valores de nivel 3 (hoy el método se detiene ahí).
+  - Otras sucesiones de la misma familia con pocos términos: A003018/A003019 (3 y 4 en lugar de i).
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
 - **Matrices grandes**: los minutos por forma no bastan para 2×4·4×4 en adelante. Hace falta el paseo

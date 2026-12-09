@@ -4,6 +4,35 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: aritmética de bolas y OEIS A198683 hasta a(13)
+
+- Rust: `bola.rs`, reales y complejos de precisión arbitraria con cota de error demostrada, sobre
+  los `Nat`/`Int` propios (sin dependencias). Suma, producto, división, raíz, exp, ln, seno y
+  coseno (con reducción de argumentos de 113 bits), atan, atan2 y las constantes π (Machin) y ln 2.
+  Si algo no se puede decidir (signo de una bola que contiene el 0, corte de rama), devuelve
+  `None` en lugar de un valor dudoso. `bigint.rs`: `Nat::shr`.
+- Rust: `torres.rs` y el comando `bforthen torres [n] [bits]`, que calcula OEIS A198683 (valores
+  distintos de i^i^…^i con todos los paréntesis). Cada valor se guarda por su exponente E (valor =
+  exp(iπ/2·E)); E(z^w) = exp(iπ/2·E_w)·(E_z − 4k). Los valores con |E| astronómico se guardan por
+  ln E, y lo que no se puede decidir se anota como supuesto. El cálculo se repite con el doble de
+  bits y se exige el mismo resultado.
+- Medido (hasta n = 13, 256 bits, 10,8 s):
+
+  | n | 11 | 12 | 13 |
+  |---|---|---|---|
+  | OEIS | 1152 | 2926 | desconocido |
+  | Prototipo con f64 | 1151 | 2914 | — |
+  | Bforthen | 1152 | 2926 (sin supuestos) | **7537** (1 supuesto) |
+
+  a(1..10) coinciden también. El supuesto de a(13): el valor M^i (M, el astronómico de n = 12)
+  tiene la fase indecidible (depende de ~10³⁵ cifras); se supone distinto de los 7028 valores de su
+  franja de módulo. Si coincidiera con uno, a(13) = 7536. Registro: `discoveries/terminos.log`.
+- Pruebas: `tests/fase21.rs` (π, e y ln 2 con 100 decimales; identidades que deben contener el 0;
+  cuadrantes y corte de rama; precisión creciente; a(1..12) de A198683). 125 pruebas, clippy limpio.
+- Lenguajes: todo en Rust. Zig, C, Fortran, ASM y SPARK sin cambios. Revisado: Fortran real(16)
+  no llega a los módulos astronómicos, pero puede servir de comprobación independiente para los
+  valores normales (pendiente en el ROADMAP).
+
 ### Analizado: la construcción de Hopcroft y Kerr (2×n·n×n)
 
 - Objetivo: construir directamente 2×5·5×5 = 40 (Hopcroft y Kerr, 1971) en lugar de buscarlo.

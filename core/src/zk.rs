@@ -48,7 +48,8 @@ unsafe extern "C" {
         rp: *mut u32,
         rn: *mut u32,
     ) -> c_int;
-    fn zk_factor_ops_gf2(x: u32, y: u32, slot: u32, r: u32, same: *mut i32, sum: *mut u32) -> c_int;
+    fn zk_factor_ops_gf2(x: u32, y: u32, slot: u32, r: u32, same: *mut i32, sum: *mut u32)
+    -> c_int;
     fn zk_transpose(x: u32, n: u32, out: *mut u32) -> c_int;
     fn zk_gp_arena_len() -> usize;
     fn zk_gp_values(tree: *const u8, len: usize, arena: *mut GpVal, out: *mut GpVal) -> c_int;
@@ -362,9 +363,7 @@ pub fn factor_ops(x: (u32, u32), y: (u32, u32), lambda: i32) -> Option<(i32, Opt
     let h = ((x.0 as u64) << 32 | x.1 as u64) ^ ((y.0 as u64) << 32 | y.1 as u64).rotate_left(17);
     let (slot, r) = lane_of(h ^ lambda as u64);
     // SAFETY: función pura; solo escribe en las tres variables locales
-    let ret = unsafe {
-        zk_factor_ops(x.0, x.1, y.0, y.1, lambda, slot, r, &mut s, &mut p, &mut n)
-    };
+    let ret = unsafe { zk_factor_ops(x.0, x.1, y.0, y.1, lambda, slot, r, &mut s, &mut p, &mut n) };
     match ret {
         1 => Some((s, Some((p, n)))),
         0 => Some((s, None)),

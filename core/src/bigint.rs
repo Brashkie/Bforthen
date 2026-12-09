@@ -283,6 +283,13 @@ impl Nat {
         Nat(u).shl(shift)
     }
 
+    /// Desplazamiento a la derecha (división entera entre 2^k, truncando).
+    pub fn shr(&self, k: u64) -> Nat {
+        let mut v = self.0.clone();
+        shr_in_place(&mut v, k);
+        Nat(v)
+    }
+
     pub fn shl(&self, k: u64) -> Nat {
         if self.is_zero() {
             return Nat::zero();

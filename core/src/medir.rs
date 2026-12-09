@@ -170,9 +170,17 @@ pub fn run(scale: u64) -> Vec<Row> {
     let flips = 200_000 * scale;
     for (kernel, kind, d) in [
         ("grafo de flips 3×3×3 (zk_flip_walk)", Walk::Z, 3),
-        ("grafo de flips mod 2 3×3×3 (zk_flip_walk_gf2)", Walk::Gf2, 3),
+        (
+            "grafo de flips mod 2 3×3×3 (zk_flip_walk_gf2)",
+            Walk::Gf2,
+            3,
+        ),
         ("grafo de flips 5×5×5 (zk_flip_walk)", Walk::Z, 5),
-        ("grafo de flips mod 2 5×5×5 (zk_flip_walk_gf2)", Walk::Gf2, 5),
+        (
+            "grafo de flips mod 2 5×5×5 (zk_flip_walk_gf2)",
+            Walk::Gf2,
+            5,
+        ),
         ("grafo simétrico Z₃ 5×5×5 (zk_flip_walk_sym)", Walk::Sym, 5),
     ] {
         let (ns, print) = flip_row(kind, d, flips);

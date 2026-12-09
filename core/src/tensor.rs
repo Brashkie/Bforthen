@@ -800,21 +800,31 @@ pub fn search_gf2(
     start: Option<&Scheme>,
 ) -> Gf2Result {
     let base = start.map_or(n * m * p, Scheme::rank);
-    lifting_rounds(n, m, p, target, seed, deadline, round, Some(base), |goal, s, end| {
-        parallel_walks(
-            n,
-            m,
-            p,
-            goal,
-            s,
-            u64::MAX / 64,
-            200_000,
-            Some(end),
-            threads,
-            start,
-            true,
-        )
-    })
+    lifting_rounds(
+        n,
+        m,
+        p,
+        target,
+        seed,
+        deadline,
+        round,
+        Some(base),
+        |goal, s, end| {
+            parallel_walks(
+                n,
+                m,
+                p,
+                goal,
+                s,
+                u64::MAX / 64,
+                200_000,
+                Some(end),
+                threads,
+                start,
+                true,
+            )
+        },
+    )
 }
 
 /// Partición de la diagonal con la que empieza la búsqueda simétrica de n×n (la del artículo de
@@ -835,20 +845,30 @@ pub fn search_sym(
     round: std::time::Duration,
     threads: usize,
 ) -> Gf2Result {
-    lifting_rounds(n, n, n, target, seed, deadline, round, None, |goal, s, end| {
-        run_parallel(threads, Some(end), |t, stop| {
-            crate::zk::flip_walk_sym(
-                n,
-                part,
-                goal,
-                thread_seed(s, t),
-                u64::MAX / 64,
-                SYM_PLATEAU,
-                SYM_PLUS,
-                stop,
-            )
-        })
-    })
+    lifting_rounds(
+        n,
+        n,
+        n,
+        target,
+        seed,
+        deadline,
+        round,
+        None,
+        |goal, s, end| {
+            run_parallel(threads, Some(end), |t, stop| {
+                crate::zk::flip_walk_sym(
+                    n,
+                    part,
+                    goal,
+                    thread_seed(s, t),
+                    u64::MAX / 64,
+                    SYM_PLATEAU,
+                    SYM_PLUS,
+                    stop,
+                )
+            })
+        },
+    )
 }
 
 /// Flips sin mejora antes de reiniciar, y entre transiciones «plus» (búsqueda simétrica; los
@@ -889,7 +909,12 @@ fn lifting_rounds(
     while std::time::Instant::now() < deadline {
         let end = (std::time::Instant::now() + round).min(deadline);
         // sin escalera (`ladder` = None), cada paseo apunta al objetivo final
-        let goal = ladder.map_or(target, |base| res.best_rank().unwrap_or(base).saturating_sub(1).max(target));
+        let goal = ladder.map_or(target, |base| {
+            res.best_rank()
+                .unwrap_or(base)
+                .saturating_sub(1)
+                .max(target)
+        });
         let walks = walks_of(goal, seed ^ k.wrapping_mul(0x9E37_79B9_7F4A_7C15), end);
         k += 1;
         for w in walks {
@@ -925,9 +950,11 @@ fn lifting_rounds(
                             // racional: si tiene menos productos, o los mismos con
                             // coeficientes más simples
                             None => {
-                                if res.best_q.as_ref().is_none_or(|b| {
-                                    (q.rank(), q.height()) < (b.rank(), b.height())
-                                }) {
+                                if res
+                                    .best_q
+                                    .as_ref()
+                                    .is_none_or(|b| (q.rank(), q.height()) < (b.rank(), b.height()))
+                                {
                                     res.best_q = Some(q);
                                 }
                             }
@@ -1023,4 +1050,3 @@ pub fn wander(s: &Scheme, seed: u64, flips: u64) -> Option<Scheme> {
     let w = crate::zk::flip_wander(s.n, s.m, s.p, seed, flips, &s.coefs())?;
     Some(Scheme::from_coefs(s.n, s.m, s.p, &w.coefs))
 }
-

@@ -33,6 +33,7 @@ const USO: &str = "uso:
   bforthen simetrica <n> [s] [objetivo] [sem]    lo mismo para n×n con simetría cíclica Z₃ (Moosbauer–Poole)
   bforthen restringir <n m p> [s] [sem] [compuesto|k] parte de un récord mayor restringido (Kauers–Wood)
   bforthen variantes <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
+  bforthen torres [n] [bits]                     OEIS A198683: valores distintos de i^i^…^i (bolas de precisión arbitraria)
   bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
   bforthen evolucionar [nombres|todas] [s] [sem] búsqueda evolutiva de fórmulas grandes (fase 0.9)
   bforthen autonomo <h total> [h sesión] [s] [sem] ejecución autónoma acumulable por sesiones (1.0)
@@ -921,7 +922,7 @@ fn cmd_selftest_spark(args: &[String]) -> Result<bool, String> {
 /// Si un algoritmo demostrado baja del mejor conocido, lo anota en `posibles-records.log` y avisa:
 /// es un récord **posible**, que hay que contrastar con el catálogo público antes de anunciarlo.
 fn flag_possible_record(n: usize, m: usize, p: usize, rank: usize) -> Result<(), String> {
-    use bforthen::autonomo::{possible_record, POSSIBLE_RECORDS};
+    use bforthen::autonomo::{POSSIBLE_RECORDS, possible_record};
     if let Some(l) = possible_record(&mine::utc_now(), n, m, p, rank) {
         append_log(POSSIBLE_RECORDS, &[l])?;
         println!(
@@ -1033,6 +1034,56 @@ fn cmd_simetrica(args: &[String]) -> Result<bool, String> {
 /// `variantes n m p [cuántas] [flips] [sem]`: paseos aleatorios de flips (enteros) desde los
 /// algoritmos registrados de n×m×p; guarda en `variantes.log` los distintos que conservan los
 /// productos del récord (puntos de partida nuevos para la restricción de las formas menores).
+/// Términos de OEIS A198683 ya publicados (a(12) confirmado en 2026-11).
+const A198683: [usize; 12] = [1, 1, 2, 3, 7, 15, 34, 77, 187, 462, 1152, 2926];
+
+fn cmd_torres(args: &[String]) -> Result<bool, String> {
+    let nmax = arg_u64(args, 0, 12)?.clamp(1, 16) as usize;
+    let p = arg_u64(args, 1, 256)?.clamp(64, 8192);
+    println!("Bforthen · OEIS A198683 · valores distintos de i^i^…^i con todos los paréntesis");
+    println!("bolas de {p} bits y, para comprobar, de {} bits\n", 2 * p);
+    let t0 = std::time::Instant::now();
+    let (a, fa) = bforthen::torres::calcular(nmax, p);
+    let t1 = t0.elapsed().as_secs_f64();
+    let (b, _) = bforthen::torres::calcular(nmax, 2 * p);
+    println!("   n   a(n)   candidatos   monstruos   OEIS    estado");
+    let mut ok = true;
+    for (x, y) in a.iter().zip(&b) {
+        let known = A198683.get(x.n - 1).copied();
+        let same = x.valor == y.valor;
+        ok &= same;
+        let estado = match (same, x.supuestos.is_empty(), known) {
+            (false, _, _) => "INESTABLE (cambia con la precisión)".to_string(),
+            (true, true, Some(k)) if k == x.valor => "coincide".to_string(),
+            (true, true, Some(_)) => "DIFIERE de OEIS".to_string(),
+            (true, true, None) => "NUEVO (iguales a la precisión usada)".to_string(),
+            (true, false, _) => format!("CONJETURA ({} supuestos)", x.supuestos.len()),
+        };
+        println!(
+            "{:>4} {:>6} {:>12} {:>11}   {:>5}   {estado}",
+            x.n,
+            x.valor,
+            x.candidatos,
+            x.monstruos,
+            known.map_or("?".to_string(), |k| k.to_string())
+        );
+    }
+    for x in &a {
+        for s in &x.supuestos {
+            println!("  supuesto en n = {}: {s}", x.n);
+        }
+    }
+    if let Some(f) = fa {
+        println!("\nparada: {f}");
+    }
+    println!(
+        "\n{:.2} s con {p} bits; {:.2} s en total",
+        t1,
+        t0.elapsed().as_secs_f64()
+    );
+    Ok(ok)
+}
+
 fn cmd_variantes(args: &[String]) -> Result<bool, String> {
     use bforthen::{autonomo, tensor};
     let n = arg_u64(args, 0, 5)?.clamp(1, 5) as usize;
@@ -1067,7 +1118,11 @@ fn cmd_variantes(args: &[String]) -> Result<bool, String> {
             "  paseo {}: {} productos · {} · {}",
             k + 1,
             s.rank(),
-            if correct { "correcto (Brent y Fortran)" } else { "INCORRECTO" },
+            if correct {
+                "correcto (Brent y Fortran)"
+            } else {
+                "INCORRECTO"
+            },
             if new {
                 "variante nueva"
             } else if s.rank() < first.rank() {
@@ -1082,7 +1137,10 @@ fn cmd_variantes(args: &[String]) -> Result<bool, String> {
             flag_possible_record(n, m, p, s.rank())?;
         }
     }
-    println!("{saved} variantes nuevas en discoveries/{}", autonomo::VARIANTS);
+    println!(
+        "{saved} variantes nuevas en discoveries/{}",
+        autonomo::VARIANTS
+    );
     Ok(ok)
 }
 
@@ -1585,6 +1643,7 @@ fn main() -> ExitCode {
         Some("simetrica") => cmd_simetrica(rest),
         Some("restringir") => cmd_restringir(rest),
         Some("variantes") => cmd_variantes(rest),
+        Some("torres") => cmd_torres(rest),
         Some("ordenacion") => cmd_ordenacion(rest),
         Some("evolucionar") => cmd_evolucionar(rest),
         Some("autonomo") => cmd_autonomo(rest),

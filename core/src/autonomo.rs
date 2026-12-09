@@ -264,7 +264,10 @@ pub fn save_variant(s: &tensor::Scheme) -> Result<bool, String> {
     let mut z = s.clone();
     z.normalize();
     let text = scheme_text(&z);
-    if integer_schemes(n, m, p).iter().any(|x| scheme_text(x) == text) {
+    if integer_schemes(n, m, p)
+        .iter()
+        .any(|x| scheme_text(x) == text)
+    {
         return Ok(false);
     }
     registro::append_raw(VARIANTS, &tensor::log_line(&utc_now(), &z))?;

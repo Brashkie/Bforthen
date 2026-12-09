@@ -50,7 +50,10 @@ fn hensel_levanta_un_3x3x5_de_36_que_los_signos_no() {
     let shown = z.show().join("; ");
     assert!(shown.contains("2·") || shown.contains("4·"), "{shown}");
     let l = tensor::log_line("F", &z);
-    assert!(l.contains("matrices 3x3x5  36 productos (trivial 45)"), "{l}");
+    assert!(
+        l.contains("matrices 3x3x5  36 productos (trivial 45)"),
+        "{l}"
+    );
     if bforthen::fortran::path().is_some() {
         assert_eq!(tensor::fortran_check(&z), Some(true));
     }
@@ -58,8 +61,14 @@ fn hensel_levanta_un_3x3x5_de_36_que_los_signos_no() {
         assert_eq!(tensor::fortran_check_q(&q), Some(true));
     }
     let l = tensor::log_line_q("F", &q);
-    assert!(l.contains("matrices 3x3x5  36 productos (trivial 45, coeficientes racionales)"), "{l}");
-    assert!(l.contains("[ecuaciones de Brent 2025/2025 en los racionales"), "{l}");
+    assert!(
+        l.contains("matrices 3x3x5  36 productos (trivial 45, coeficientes racionales)"),
+        "{l}"
+    );
+    assert!(
+        l.contains("[ecuaciones de Brent 2025/2025 en los racionales"),
+        "{l}"
+    );
 }
 
 #[test]
@@ -87,12 +96,18 @@ fn la_escala_entera_cumple_brent_por_d() {
                 let s: i128 = (0..q.rank())
                     .map(|t| {
                         let o = t * per;
-                        c[o + a] as i128 * c[o + n * m + b] as i128 * c[o + n * m + m * p + cc] as i128
+                        c[o + a] as i128
+                            * c[o + n * m + b] as i128
+                            * c[o + n * m + m * p + cc] as i128
                     })
                     .sum();
                 let (i, k) = (a / m, a % m);
                 let (k2, j) = (b / p, b % p);
-                let want = if k == k2 && cc == i * p + j { d as i128 } else { 0 };
+                let want = if k == k2 && cc == i * p + j {
+                    d as i128
+                } else {
+                    0
+                };
                 assert_eq!(s, want);
             }
         }
@@ -111,7 +126,9 @@ fn hensel_da_strassen_con_enteros() {
 #[test]
 fn el_limite_de_tamano_deja_fuera_5x5x5() {
     assert!(lift::hensel_fits(&Scheme::standard(4, 4, 4)));
-    assert!(!lift::hensel_fits(&tensor::seed_scheme(5, 5, 5, 7, 4).unwrap()));
+    assert!(!lift::hensel_fits(
+        &tensor::seed_scheme(5, 5, 5, 7, 4).unwrap()
+    ));
 }
 #[test]
 fn el_texto_del_registro_se_lee_de_vuelta() {
@@ -129,7 +146,10 @@ fn el_texto_del_registro_se_lee_de_vuelta() {
     }
     assert!(r.is_correct());
     assert!(r.to_scheme().is_none());
-    assert_eq!(lift::parse_show(3, 3, 5, &r.show().join("; ")), Some(r.clone()));
+    assert_eq!(
+        lift::parse_show(3, 3, 5, &r.show().join("; ")),
+        Some(r.clone())
+    );
     // y su reducción módulo 2 (denominadores impares) vuelve a ser correcta mod 2
     assert!(lift::is_correct_mod2(&r.mod2().unwrap()));
     // un Scheme entero (Strassen) también
@@ -141,8 +161,13 @@ fn el_texto_del_registro_se_lee_de_vuelta() {
 #[test]
 fn simplificar_da_la_version_entera() {
     let s = fixture();
-    let q = lift::hensel_simplest(&s, 8, 3, std::time::Instant::now() + std::time::Duration::from_secs(60))
-        .unwrap();
+    let q = lift::hensel_simplest(
+        &s,
+        8,
+        3,
+        std::time::Instant::now() + std::time::Duration::from_secs(60),
+    )
+    .unwrap();
     assert!(q.is_correct());
     assert!(q.to_scheme().is_some_and(|z| z.is_correct()));
 }

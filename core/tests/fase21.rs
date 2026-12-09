@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Aritmética de bolas (`bola.rs`): constantes con 100 decimales, identidades que deben contener
+//! el 0, argumentos enormes y casos que no se pueden decidir.
+
+use bforthen::bola::{Complex, Real};
+use std::cmp::Ordering;
+
+const PI100: &str = "31415926535897932384626433832795028841971693993751\
+                     058209749445923078164062862089986280348253421170679";
+const E100: &str = "27182818284590452353602874713526624977572470936999\
+                    595749669676277240766303535475945713821785251664274";
+const LN2_100: &str = "6931471805599453094172321214581765680755001343602\
+                       552541206800094933936219696947156058633269964186875";
+
+#[test]
+fn constantes_con_100_decimales() {
+    let p = 420;
+    assert_eq!(Real::pi(p).digits(100), PI100);
+    assert_eq!(Real::from_i64(1).exp(p).unwrap().digits(100), E100);
+    assert_eq!(Real::ln2(p).digits(100), LN2_100);
+    // el radio es del orden de la precisión pedida
+    assert!(Real::pi(p).rad().top() < -(p as i64) + 8);
+}
+
+#[test]
+fn identidades_que_contienen_el_cero() {
+    let p = 300;
+    let third = Real::from_i64(1).div(&Real::from_i64(3), p).unwrap();
+    // x = 10^34 + 1/3: el seno necesita reducir un argumento de 113 bits
+    let big = Real::from_int(bforthen::bigint::Int::from_i128(10i128.pow(34))).add(&third, p);
+    for x in [
+        third.clone(),
+        big.clone(),
+        third.neg(),
+        Real::dyadic(-7, -3),
+    ] {
+        let (s, c) = x.sin_cos(p).unwrap();
+        let one = s
+            .mul(&s, p)
+            .add(&c.mul(&c, p), p)
+            .sub(&Real::from_i64(1), p);
+        assert!(one.contains_zero(), "sen² + cos² − 1 no contiene 0");
+        // el radio crece con |x| (x lleva su propio error de redondeo relativo)
+        assert!(one.rad().top() < -(p as i64) + 40 + x.top().unwrap_or(0).max(0));
+    }
+    for x in [third.clone(), Real::from_i64(12345), Real::dyadic(3, -200)] {
+        let back = x.ln(p).unwrap().exp(p).unwrap().sub(&x, p);
+        assert!(back.contains_zero(), "exp(ln x) − x no contiene 0");
+    }
+    // atan(1) = π/4, raíz de 2 al cuadrado
+    let d = Real::from_i64(1)
+        .atan(p)
+        .unwrap()
+        .mul_pow2(2)
+        .sub(&Real::pi(p), p);
+    assert!(d.contains_zero());
+    let r2 = Real::from_i64(2).sqrt(p).unwrap();
+    assert!(r2.mul(&r2, p).sub(&Real::from_i64(2), p).contains_zero());
+}
+
+#[test]
+fn argumentos_y_cuadrantes() {
+    let p = 200;
+    let pi = Real::pi(p);
+    let one = Real::from_i64(1);
+    let m1 = Real::from_i64(-1);
+    let z = Real::zero();
+    // (y, x, múltiplo de π/4)
+    for (y, x, k) in [
+        (&one, &one, 1),
+        (&one, &m1, 3),
+        (&m1, &m1, -3),
+        (&m1, &one, -1),
+        (&one, &z, 2),
+        (&m1, &z, -2),
+        (&z, &m1, 4),
+    ] {
+        let a = Real::atan2(y, x, p).unwrap();
+        let want = pi.mul_i64(k, p).mul_pow2(-2);
+        assert!(a.sub(&want, p).contains_zero(), "atan2({k})");
+    }
+    // en el corte de rama con una bola que contiene 0 no se decide
+    let fuzzy = Real::zero().widen(bforthen::bola::Rad::pow2(-50));
+    assert!(Real::atan2(&fuzzy, &m1, p).is_none());
+    assert_eq!(Real::from_i64(-3).sign(), Some(Ordering::Less));
+    assert_eq!(fuzzy.sign(), None);
+}
+
+#[test]
+fn exponencial_y_logaritmo_complejos() {
+    let p = 256;
+    let i = Complex::from_i64(0, 1);
+    // i^i = exp(i·Log i) = e^(−π/2)
+    let li = i.ln(p).unwrap();
+    let ii = i.mul(&li, p).exp(p).unwrap();
+    let want = Real::pi(p).mul_pow2(-1).neg().exp(p).unwrap();
+    assert!(ii.re.sub(&want, p).contains_zero());
+    assert!(ii.im.contains_zero());
+    // ln(exp(z)) = z si Im z ∈ (−π, π)
+    let z = Complex::new(Real::dyadic(5, -1), Real::dyadic(-11, -2));
+    let back = z.exp(p).unwrap().ln(p).unwrap().sub(&z, p);
+    assert!(back.re.contains_zero() && back.im.contains_zero());
+    // exp de un argumento ≥ 2^60 no cabe: se rechaza en lugar de dar basura
+    assert!(Real::dyadic(1, 61).exp(p).is_none());
+}
+
+#[test]
+fn mas_precision_da_bolas_dentro_de_las_anteriores() {
+    let x = Real::from_int(bforthen::bigint::Int::from_i128(10i128.pow(34)))
+        .add(&Real::dyadic(1, -5), 1200);
+    let (s1, _) = x.sin_cos(160).unwrap();
+    let (s2, _) = x.sin_cos(1000).unwrap();
+    // el centro fino está dentro de la bola gruesa, y la fina es mucho más estrecha
+    assert!(s1.sub(&s2.mid(), 1000).contains_zero());
+    assert!(s2.rad().top() < s1.rad().top() - 700);
+}
+
+#[test]
+fn a198683_reproduce_los_terminos_publicados() {
+    // OEIS A198683, a(1..12); a(12) = 2926 confirmado en noviembre de 2026
+    let known = [1, 1, 2, 3, 7, 15, 34, 77, 187, 462, 1152, 2926];
+    let (t, fallo) = bforthen::torres::calcular(12, 256);
+    assert!(fallo.is_none());
+    for (x, k) in t.iter().zip(known) {
+        assert_eq!(x.valor, k, "a({})", x.n);
+        assert!(x.supuestos.is_empty(), "a({}) sin supuestos", x.n);
+    }
+    // n = 12: exactamente un valor astronómico (módulo e^(±e^(10³⁴))), demostrado distinto
+    assert_eq!(t[11].monstruos, 1);
+}

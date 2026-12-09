@@ -45,9 +45,19 @@ fn punto_de_partida_con_particion_diagonal() {
         (5, vec![0, 1, 2, 1, 0], 135), // la del artículo: 40 + 4 órbitas, 3 fijos
     ] {
         let s = sym_walk(n, &part, 1, 1, 0);
-        assert!(is_correct_mod2(&s), "n = {n}: el punto de partida debe multiplicar mod 2");
-        assert!(invariant(&s), "n = {n}: el punto de partida debe ser simétrico");
-        assert!(s.rank() <= most, "n = {n}, partición {part:?}: {} > {most}", s.rank());
+        assert!(
+            is_correct_mod2(&s),
+            "n = {n}: el punto de partida debe multiplicar mod 2"
+        );
+        assert!(
+            invariant(&s),
+            "n = {n}: el punto de partida debe ser simétrico"
+        );
+        assert!(
+            s.rank() <= most,
+            "n = {n}, partición {part:?}: {} > {most}",
+            s.rank()
+        );
         // rango = 3·órbitas + fijos: con un fijo por grupo, rango ≡ grupos (mod 3)
         let groups = part.iter().collect::<std::collections::HashSet<_>>().len();
         assert_eq!(s.rank() % 3, groups % 3, "n = {n}");
@@ -74,7 +84,10 @@ fn paseos_simetricos_correctos_mod_2_en_4x4_y_5x5() {
         let part = tensor::sym_partition(n);
         for seed in 1..=3 {
             let s = sym_walk(n, &part, 1, seed, flips);
-            assert!(s.rank() < n * n * n, "n = {n}: debe bajar del algoritmo escolar");
+            assert!(
+                s.rank() < n * n * n,
+                "n = {n}: debe bajar del algoritmo escolar"
+            );
             assert!(is_correct_mod2(&s), "n = {n}, semilla {seed}");
             assert!(invariant(&s), "n = {n}, semilla {seed}");
         }
@@ -135,7 +148,7 @@ fn restriccion_de_un_algoritmo_mayor() {
 
 #[test]
 fn formas_rectangulares_y_posibles_records() {
-    use bforthen::autonomo::{possible_record, SHAPES};
+    use bforthen::autonomo::{SHAPES, possible_record};
     // toda forma de la rotación tiene un mejor conocido con el que compararse
     for &(n, m, p) in &SHAPES {
         assert!(tensor::best_known(n, m, p).is_some(), "{n}×{m}×{p}");
@@ -161,7 +174,10 @@ fn restricciones_de_records_y_variantes() {
     // (solo lee los registros; sin registros, la lista está vacía y no hay nada que comprobar)
     let v = restricted_seeds(3, 4, 5);
     for w in v.windows(2) {
-        assert!(w[0].rank() <= w[1].rank(), "ordenadas de menos a más productos");
+        assert!(
+            w[0].rank() <= w[1].rank(),
+            "ordenadas de menos a más productos"
+        );
     }
     for s in &v {
         assert_eq!((s.n, s.m, s.p), (3, 4, 5));
@@ -171,7 +187,10 @@ fn restricciones_de_records_y_variantes() {
     let texts: std::collections::HashSet<_> = v.iter().map(|s| s.show().join("; ")).collect();
     assert_eq!(texts.len(), v.len());
     // la primera es la de menos productos
-    assert_eq!(restricted_seed(3, 4, 5).map(|s| s.rank()), v.first().map(|s| s.rank()));
+    assert_eq!(
+        restricted_seed(3, 4, 5).map(|s| s.rank()),
+        v.first().map(|s| s.rank())
+    );
 }
 
 #[test]
@@ -192,4 +211,3 @@ fn paseo_aleatorio_da_variantes_correctas() {
     // no cabe en el kernel: factores de más de 32 entradas
     assert!(bforthen::zk::flip_wander(6, 6, 6, 1, 10, &[0; 108]).is_none());
 }
-

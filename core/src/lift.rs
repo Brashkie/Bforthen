@@ -285,7 +285,12 @@ struct Tracked {
 }
 
 fn parity_and(a: &[u64], b: &[u64]) -> bool {
-    a.iter().zip(b).map(|(x, y)| (x & y).count_ones()).sum::<u32>() % 2 == 1
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (x & y).count_ones())
+        .sum::<u32>()
+        % 2
+        == 1
 }
 
 /// Jacobiano escalonado: pivotes (columna, fila) y filas que se anularon (deben dar 0).
@@ -483,9 +488,9 @@ impl QScheme {
             .iter()
             .map(|t| std::array::from_fn(|f| t[f].iter().fold(1, |l, q| lcm(l, q.den()))))
             .collect();
-        let d = dens
-            .iter()
-            .try_fold(1i128, |l, ds| Some(lcm(l, ds[0].checked_mul(ds[1])?.checked_mul(ds[2])?)))?;
+        let d = dens.iter().try_fold(1i128, |l, ds| {
+            Some(lcm(l, ds[0].checked_mul(ds[1])?.checked_mul(ds[2])?))
+        })?;
         let mut out = Vec::new();
         for (t, ds) in self.terms.iter().zip(&dens) {
             // el término queda multiplicado por ds[0]·ds[1]·ds[2]; w completa hasta D
@@ -527,12 +532,14 @@ impl QScheme {
         let paren = |s: String| if s.contains(' ') { format!("({s})") } else { s };
         let mut out = Vec::new();
         for (r, t) in self.terms.iter().enumerate() {
-            let a = lin(t[0].iter().enumerate().map(|(i, &q)| {
-                (format!("A{}{}", i / self.m + 1, i % self.m + 1), q)
-            }));
-            let b = lin(t[1].iter().enumerate().map(|(i, &q)| {
-                (format!("B{}{}", i / self.p + 1, i % self.p + 1), q)
-            }));
+            let a = lin(t[0]
+                .iter()
+                .enumerate()
+                .map(|(i, &q)| (format!("A{}{}", i / self.m + 1, i % self.m + 1), q)));
+            let b = lin(t[1]
+                .iter()
+                .enumerate()
+                .map(|(i, &q)| (format!("B{}{}", i / self.p + 1, i % self.p + 1), q)));
             out.push(format!("M{} = {} · {}", r + 1, paren(a), paren(b)));
         }
         for i in 0..self.n {
@@ -556,7 +563,10 @@ pub fn parse_show(n: usize, m: usize, p: usize, text: &str) -> Option<QScheme> {
     // combinación lineal: «−2/3·A11 + B12 − M4» → (nombre, coeficiente)
     fn lin(s: &str) -> Option<Vec<(String, Q)>> {
         let s = s.trim();
-        let s = s.strip_prefix('(').and_then(|x| x.strip_suffix(')')).unwrap_or(s);
+        let s = s
+            .strip_prefix('(')
+            .and_then(|x| x.strip_suffix(')'))
+            .unwrap_or(s);
         let mut out = Vec::new();
         let mut sign = 1i128;
         let mut rest = s;
@@ -777,7 +787,10 @@ impl<'a> HenselCore<'a> {
         let x0: Vec<bool> = s
             .terms
             .iter()
-            .flat_map(|t| t.iter().flat_map(|f| f.iter().map(|&c| c.rem_euclid(2) == 1)))
+            .flat_map(|t| {
+                t.iter()
+                    .flat_map(|f| f.iter().map(|&c| c.rem_euclid(2) == 1))
+            })
             .collect();
         // jacobiano mod 2 de cada ecuación (a, b, c)
         let words = vars.div_ceil(64).max(1);

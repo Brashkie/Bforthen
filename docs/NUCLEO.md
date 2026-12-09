@@ -38,6 +38,7 @@ target/release/bforthen simetrica 5 300                         → 5×5 con sim
 target/release/bforthen restringir 4 5 5 120                    → 4×5·5×5 desde el 93 restringido: 79 productos (0.8)
 target/release/bforthen restringir 3 4 5 60 7 2                → empieza desde la 2.ª restricción (récords y variantes, de menos a más productos)
 target/release/bforthen variantes 5 5 5 8 100000              → 8 algoritmos distintos de 93 productos (paseo aleatorio de flips), a discoveries/variantes.log
+target/release/bforthen torres 13 256                          → OEIS A198683 hasta a(13), con 256 y 512 bits
 target/release/bforthen ordenacion 8                            → redes de ordenación óptimas n ≤ 8 (0.8)
 target/release/bforthen evolucionar todas 150                    → búsqueda evolutiva para las sucesiones sin fórmula (0.9)
 target/release/bforthen evolucionar motzkin 60                  → Σ C(n,2k)(2k)!/(k!(k+1)!), tamaño 19 (0.9)
@@ -72,6 +73,7 @@ core/
 │   ├── enumerate.rs    enumerador paralelo con equivalencia observacional
 │   ├── selftest_enum.rs validación cruzada del enumerador
 │   ├── bigint.rs       enteros y racionales de precisión arbitraria (propios)
+│   ├── bola.rs         aritmética de bolas: reales y complejos con cota de error (exp, ln, sen, cos, atan2, π)
 │   ├── exact.rs        evaluador exacto sin límite de 128 bits
 │   ├── prove.rs        demostración por el método C-finito y verificación exacta
 │   ├── mine.rs         minería de identidades con embudo de filtros
@@ -81,6 +83,7 @@ core/
 │   ├── cf.rs           fracciones continuas para constantes + verificador Fortran
 │   ├── spark.rs        validación cruzada contra la referencia Ada/SPARK demostrada
 │   ├── tensor.rs       algoritmos de multiplicación de matrices (grafo de flips, ecuaciones de Brent)
+│   ├── torres.rs       OEIS A198683: valores distintos de i^i^…^i (exponentes con bolas, valores astronómicos)
 │   ├── zeil.rs         demostrador de Zeilberger: certificados, frontera, dominio simbólico
 │   ├── latex.rs        notación LaTeX (Markdown de GitHub) para fórmulas y registros
 │   ├── catalogo.rs     catálogo de hallazgos: discoveries/catalogo.md
