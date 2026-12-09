@@ -4,6 +4,34 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Probado y descartado: transiciones «plus» en la búsqueda general
+
+- Prueba: la misma transición «plus» de la búsqueda simétrica
+  (A⊗B⊗C + A′⊗B′⊗C′ = (A − A′)⊗B⊗C + A′⊗B⊗(C + C′) + A′⊗(B′ − B)⊗C′, que sube el rango en 1)
+  en el paseo general de `flips.zig`, módulo 2. Para salir de las mesetas de las formas
+  rectangulares, como hacen Kauers y Wood.
+- Funciona: los esquemas siguen siendo correctos módulo 2 (prueba con «plus» cada 50 flips) y el
+  paseo cambia (otro número de flips). Si es demasiado frecuente (cada 100 flips), 2×4×5 empeora
+  de 33 a 34.
+- Medido con `restringir`, semilla 7:
+
+  | Forma | Sin «plus» | Meseta 2·10⁵, «plus» cada 2·10⁴ | Meseta 2·10⁷, cada 5·10⁴ | Meseta 2·10⁶, cada 2·10⁴ |
+  |---|---|---|---|---|
+  | 4×4×5, 60 s | 62 | 62 | 62 | 62 |
+  | 3×4×5, 60 s | 48 | 48 | 48 | 48 |
+  | 3×5×5, 60 s | 59 | 59 | 59 | 59 |
+  | 2×4×5, 60 s | 33 | 33 | 33 | 33 |
+  | 4×4×5, 600 s | 62 | — | 62 | — |
+  | 3×4×5, 600 s | 48 | — | 48 | — |
+
+  Sin ganancia, ni con 600 s (la duración de una tarea del modo autónomo). Se retiró todo el
+  código (kernel, enlace y prueba); las huellas de `medir` son las de antes y quedan 119 pruebas.
+- Conclusión: en estas formas, ni el punto de partida, ni las semillas, ni las «plus» cambian el
+  resultado. Los récords que faltan (2×4×5 = 32, 4×4×5 = 61, 3×4×5 = 47) son de AlphaTensor y
+  AlphaEvolve, con mucho más cálculo; 2×5×5 = 40 es la construcción de Hopcroft y Kerr (1971).
+- Lenguajes: Zig, Rust y la prueba vuelven a su estado anterior. SPARK, Fortran, ASM y C no se
+  tocaron.
+
 ### Añadido: variantes de un récord (paseo aleatorio de flips)
 
 - Zig: `zk_flip_wander` en `kernels/zig/flips.zig`. Da `k` flips sobre los enteros desde un

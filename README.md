@@ -195,6 +195,9 @@ Bforthen/
     parte de 64 en lugar de 65 y 3×5·5×5, de 65 en lugar de 67. Medido: el resultado final no
     cambia (60 s, 4 partidas distintas frente a 4 semillas: los mismos 62, 48 y 59), así que se
     descartó rotar entre partidas. El atasco no viene del punto de partida.
+  - **Transiciones «plus» en la búsqueda general** (subir un producto para salir de la meseta,
+    como en la búsqueda simétrica): probadas y descartadas. Mismos resultados en 2×4·4×5,
+    3×4·4×5, 3×5·5×5 y 4×4·4×5 con 3 configuraciones, a 60 s y a 600 s.
   - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
     `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el
     catálogo público antes de anunciarlo, porque la tabla de mejores conocidos puede quedarse

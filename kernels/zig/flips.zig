@@ -356,6 +356,7 @@ fn SchemeOf(comptime K: type) type {
             if (s.hasZero(lo)) s.remove(lo);
             return true;
         }
+
     };
 }
 

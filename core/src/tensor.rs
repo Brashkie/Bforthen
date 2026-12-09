@@ -1023,3 +1023,4 @@ pub fn wander(s: &Scheme, seed: u64, flips: u64) -> Option<Scheme> {
     let w = crate::zk::flip_wander(s.n, s.m, s.p, seed, flips, &s.coefs())?;
     Some(Scheme::from_coefs(s.n, s.m, s.p, &w.coefs))
 }
+

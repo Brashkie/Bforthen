@@ -192,3 +192,4 @@ fn paseo_aleatorio_da_variantes_correctas() {
     // no cabe en el kernel: factores de más de 32 entradas
     assert!(bforthen::zk::flip_wander(6, 6, 6, 1, 10, &[0; 108]).is_none());
 }
+
