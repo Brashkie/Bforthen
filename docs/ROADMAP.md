@@ -131,9 +131,17 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
   3×4·4×5 = 48 (47) y 3×5·5×5 = 59 (58). Probado sin ganancia: alternar restricción y compuesto
   (se queda la restricción en 2 de 3 visitas) y rotar entre variantes de los récords (mismos
   resultados con 60 s). El atasco no es el punto de partida. Transiciones «plus» en el paseo general: probadas y
-  descartadas (iguales resultados con 60 s y 600 s). Siguiente: la construcción de Hopcroft y
-  Kerr para 2×m·m×n (da el 40 de 2×5·5×5 de forma directa); después, formas con 6
+  descartadas (iguales resultados con 60 s y 600 s). Hopcroft y Kerr analizado: con enteros,
+  la construcción por parejas solo llega a n = 3; el 40 de 2×5·5×5 necesita cancelaciones entre
+  parejas (o coeficientes 1/(t_k − t_j)), así que queda en 41. Pendiente: formas con 6
   (hace falta ampliar las máscaras del kernel Zig más allá de 5×5).
+- **Siguiente terreno: sucesiones con pocos términos conocidos**, donde calcular términos nuevos
+  sí está al alcance de un PC. Primer objetivo: **OEIS A198683** (valores distintos de
+  i^i^…^i según los paréntesis; se conocen 12 términos, a(12) = 2926 confirmado en 2026-11;
+  a(13) desconocido). Prototipo con f64: reproduce a(1..10) y falla desde n = 11 (1151 en lugar
+  de 1152). Hace falta aritmética compleja de precisión arbitraria con cotas de error (bolas),
+  representación de módulos gigantes (e^(10^34) ya en n = 11) y demostrar las igualdades por
+  identidades exactas, no por cercanía numérica.
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
 - **Matrices grandes**: los minutos por forma no bastan para 2×4·4×4 en adelante. Hace falta el paseo

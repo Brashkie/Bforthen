@@ -4,6 +4,22 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Analizado: la construcción de Hopcroft y Kerr (2×n·n×n)
+
+- Objetivo: construir directamente 2×5·5×5 = 40 (Hopcroft y Kerr, 1971) en lugar de buscarlo.
+- El artículo no se pudo leer (el PDF de Cornell rechaza la descarga y la otra copia es un
+  escaneo). Se dedujo la estructura: (3n² + n)/2 productos, 2 por índice y 3 por pareja de
+  índices. Cada índice tiene un tipo (un par de rectas del plano, span{P, I − P}); una pareja se
+  resuelve con 3 productos propios si y solo si los dos tipos comparten exactamente una recta.
+  Con enteros solo hay 3 rectas compatibles ({e₁, e₂, e₁ + e₂}), así que la versión por parejas
+  llega a n = 3; con más índices hacen falta coeficientes 1/(t_k − t_j) o cancelaciones entre
+  parejas, como en el algoritmo publicado.
+- Medido: la búsqueda en la orientación 5×2·2×5 (mismo rango) no llega a 40; 3×2·2×3 da 15 (el
+  mejor conocido) y quedó en `discoveries/algoritmos.log`.
+- Resultado: 2×5·5×5 sigue en 41. No se importa el algoritmo del catálogo (cero terceros).
+- Lenguajes: ningún cambio de código (Zig, Rust, C, Fortran, ASM y SPARK sin tocar).
+- Siguiente terreno elegido: OEIS A198683 (i^i^…^i), con a(13) desconocido. Ver ROADMAP.
+
 ### Probado y descartado: transiciones «plus» en la búsqueda general
 
 - Prueba: la misma transición «plus» de la búsqueda simétrica

@@ -198,6 +198,20 @@ Bforthen/
   - **Transiciones «plus» en la búsqueda general** (subir un producto para salir de la meseta,
     como en la búsqueda simétrica): probadas y descartadas. Mismos resultados en 2×4·4×5,
     3×4·4×5, 3×5·5×5 y 4×4·4×5 con 3 configuraciones, a 60 s y a 600 s.
+  - **Hopcroft y Kerr para 2×n·n×n** (análisis, 2026-12-08): el 40 de 2×5·5×5 sale de una
+    construcción de 1971 con (3n² + n)/2 productos: 2 por cada índice y 3 por cada pareja de
+    índices. Cada índice tiene un «tipo» (dos rectas del plano) y una pareja se resuelve por
+    separado solo si sus tipos comparten exactamente una recta. Con coeficientes enteros solo hay
+    3 rectas que sirvan, así que la versión por parejas sueltas llega hasta n = 3 (2×3·3×3 = 15,
+    que Bforthen ya tenía); para n = 5 hace falta 1/(t_k − t_j) o cancelaciones entre parejas
+    distintas, que es lo que hace el algoritmo publicado. 2×5·5×5 se queda en 41 con algoritmos
+    propios; no se importa el del catálogo.
+
+  **Siguiente terreno**: términos nuevos de sucesiones poco exploradas. Primer objetivo,
+  OEIS A198683: cuántos valores distintos da i^i^…^i con n letras i según dónde se pongan los
+  paréntesis. Se conocen 12 términos (a(12) = 2926, confirmado en noviembre de 2026); a(13) no se
+  conoce. Un prototipo con f64 reproduce a(1..10) y falla desde n = 11, así que hace falta
+  precisión arbitraria con cotas de error demostradas (ver `docs/ROADMAP.md`).
   - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
     `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el
     catálogo público antes de anunciarlo, porque la tabla de mejores conocidos puede quedarse
