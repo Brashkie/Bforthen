@@ -1046,11 +1046,19 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     let (a, fa) = bforthen::torres::calcular(nmax, p);
     let t1 = t0.elapsed().as_secs_f64();
     let (b, _) = bforthen::torres::calcular(nmax, 2 * p);
-    println!("   n   a(n)   candidatos   monstruos   OEIS    estado");
+    println!(
+        "   n   a(n)   candidatos   iguales: demostradas  sin demostrar  casi-iguales   monstruos   OEIS    estado"
+    );
     let mut ok = true;
     for (x, y) in a.iter().zip(&b) {
         let known = A198683.get(x.n - 1).copied();
         let same = x.valor == y.valor;
+        if x.contradicciones > 0 {
+            println!(
+                "  ERROR: {} formas iguales con bolas separadas en n = {}",
+                x.contradicciones, x.n
+            );
+        }
         ok &= same;
         let estado = match (same, x.supuestos.is_empty(), known) {
             (false, _, _) => "INESTABLE (cambia con la precisión)".to_string(),
@@ -1060,10 +1068,13 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             (true, false, _) => format!("CONJETURA ({} supuestos)", x.supuestos.len()),
         };
         println!(
-            "{:>4} {:>6} {:>12} {:>11}   {:>5}   {estado}",
+            "{:>4} {:>6} {:>12} {:>21} {:>14} {:>13} {:>11}   {:>5}   {estado}",
             x.n,
             x.valor,
             x.candidatos,
+            x.iguales_demostradas,
+            x.iguales_numericas,
+            x.separadas_con_mas_bits,
             x.monstruos,
             known.map_or("?".to_string(), |k| k.to_string())
         );

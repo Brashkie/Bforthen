@@ -128,3 +128,42 @@ fn a198683_reproduce_los_terminos_publicados() {
     // n = 12: exactamente un valor astronómico (módulo e^(±e^(10³⁴))), demostrado distinto
     assert_eq!(t[11].monstruos, 1);
 }
+
+#[test]
+fn formas_exactas_reglas_basicas() {
+    use bforthen::formas::{Form, Formas};
+    let mut f = Formas::new();
+    let one = f.intern(Form::constant((1, 0)));
+    // E(i^i) = X(1)·1 = i (constante: X(1) = i, no queda término X)
+    let e_ii = f.times_x(one, &Form::constant((1, 0))).unwrap();
+    assert_eq!(e_ii, Form::constant((0, 1)));
+    // (i^i)^i: X(1)·i = −1;  i^((i^i)^i): X(−1)·1 = −i;  ((i^i)^i)^i: X(1)·(−1) = −i  → iguales
+    let e_iii = f.times_x(one, &e_ii).unwrap();
+    assert_eq!(e_iii, Form::constant((-1, 0)));
+    let m1 = f.intern(e_iii.clone());
+    let a = f.times_x(m1, &Form::constant((1, 0))).unwrap();
+    let b = f.times_x(one, &e_iii).unwrap();
+    let (ka, kb) = (f.intern(a), f.intern(b));
+    assert_eq!(f.value_key(ka), f.value_key(kb));
+    // E y E + 4 dan el mismo valor; E + 2 no
+    let k0 = f.value_key(ka);
+    let shifted = f.minus_4k(&f.get(ka).clone(), -1).unwrap();
+    let ks = f.intern(shifted);
+    assert_eq!(f.value_key(ks), k0);
+}
+
+#[test]
+fn a198683_igualdades_demostradas_y_a13() {
+    let (t, fallo) = bforthen::torres::calcular(13, 256);
+    assert!(fallo.is_none());
+    for x in &t {
+        // toda fusión de valores tiene demostración exacta (misma forma salvo múltiplo de 4)
+        assert_eq!(x.iguales_numericas, 0, "n = {}", x.n);
+        assert_eq!(x.contradicciones, 0, "n = {}", x.n);
+    }
+    // n = 13: 5 casi-iguales (como 1 − 10^−1299) que 256 bits no separan y la forma sí
+    assert_eq!(t[12].separadas_con_mas_bits, 5);
+    assert_eq!(t[12].valor, 7541);
+    // un solo supuesto: el valor opaco, de fase indecidible
+    assert_eq!(t[12].supuestos.len(), 1);
+}

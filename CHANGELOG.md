@@ -4,6 +4,29 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: igualdades demostradas en A198683; corregido a(13) = 7537 → 7541
+
+- Rust: `formas.rs`. Cada exponente E se guarda también como forma exacta c₀ + Σ cⱼ·X(Fⱼ)
+  (X(F) = exp(iπ/2·F), coeficientes enteros gaussianos, formas internadas). Reglas exactas:
+  X(a + F) = iᵃ·X(F) para a entero (y X(0) = 1), X(F)·X(G) = X(F + G) y
+  E(z^w) = X(E_w)·(E_z − 4k), con k decidido por las bolas. Dos valores con la misma forma salvo un
+  múltiplo de 4 son iguales: **demostrado**.
+- Resultado: todas las fusiones hasta n = 13 quedan demostradas (5683 en n = 13). Ninguna se queda
+  en «iguales según las bolas».
+- **Corrección**: 5 pares de n = 13 que 256 y 512 bits daban por iguales son casi-igualdades, por
+  ejemplo X(i·X(i·X(−i·X(−i)))) ≈ 1 − 10⁻¹²⁹⁹. Reevaluados desde la forma exacta con precisión
+  creciente (1024 … 16384 bits), las bolas se separan. a(13) pasa de 7537 a **7541**. Lección:
+  repetir con el doble de bits no basta para dar dos valores por iguales; ahora solo se fusiona
+  con forma exacta, y lo que las bolas no separan se reevalúa con más bits.
+- También se demuestran con formas el «c = i exacto» del valor opaco (antes era un supuesto) y que
+  el valor «casi 1» difiere del normal que a 256 bits parecía 1. Queda **un solo supuesto**: el
+  valor opaco M^i, de fase indecidible, distinto de los 7032 valores de su franja de módulo (si
+  coincidiera con uno, a(13) = 7540).
+- CLI: `torres` muestra igualdades demostradas, sin demostrar y casi-iguales separadas.
+- Pruebas: reglas de las formas, y a(13) = 7541 con 0 igualdades sin demostrar, 5 casi-iguales y
+  1 supuesto. 127 pruebas, clippy limpio. Tiempo: 10,6 s hasta n = 13 (antes 10,8 s).
+- Lenguajes: todo en Rust. Zig, C, Fortran, ASM y SPARK sin cambios.
+
 ### Añadido: aritmética de bolas y OEIS A198683 hasta a(13)
 
 - Rust: `bola.rs`, reales y complejos de precisión arbitraria con cota de error demostrada, sobre
@@ -22,7 +45,7 @@ Cada versión lista lo añadido, cambiado y corregido.
   |---|---|---|---|
   | OEIS | 1152 | 2926 | desconocido |
   | Prototipo con f64 | 1151 | 2914 | — |
-  | Bforthen | 1152 | 2926 (sin supuestos) | **7537** (1 supuesto) |
+  | Bforthen | 1152 | 2926 (sin supuestos) | 7537 (corregido después a 7541, ver arriba) |
 
   a(1..10) coinciden también. El supuesto de a(13): el valor M^i (M, el astronómico de n = 12)
   tiene la fase indecidible (depende de ~10³⁵ cifras); se supone distinto de los 7028 valores de su

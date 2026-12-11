@@ -218,17 +218,23 @@ Bforthen/
   |---|---|---|---|---|
   | OEIS | 1 … 462 | 1152 | 2926 | desconocido |
   | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — |
-  | **Bforthen** (256 y 512 bits) | iguales | 1152 | 2926 | **7537** (CONJETURA) |
+  | **Bforthen** | iguales | 1152 | 2926 | **7541** (CONJETURA) |
 
+  - **Igualdades demostradas** (`formas.rs`): cada exponente se escribe de forma exacta como
+    c₀ + Σ cⱼ·X(Fⱼ), con X(F) = exp(iπ/2·F) y coeficientes enteros gaussianos. Dos valores son
+    iguales si sus formas difieren en un múltiplo de 4. Así se demuestran **todas** las fusiones
+    hasta n = 13 (5683 en n = 13, ninguna solo numérica).
+  - **Casi-igualdades**: en n = 13 hay 5 pares que ni 256 ni 512 bits separan, por ejemplo
+    X(i·X(i·X(−i·X(−i)))) ≈ 1 − 10⁻¹²⁹⁹. Al reevaluarlos desde la forma exacta con más bits (hasta
+    16384) resultan distintos. Por eso el 7537 que dio la primera versión estaba mal: repetir con el
+    doble de bits **no basta** para dar dos valores por iguales.
   - a(12) = 2926 sin supuestos: el único valor astronómico (módulo e^(±e^(10³⁴))) se demuestra
     distinto de todos los demás.
-  - **a(13) = 7537** con un supuesto declarado: un valor (el astronómico de n = 12 elevado a i)
-    tiene el módulo acotado pero una fase que depende de un número de ~10³⁵ cifras, imposible de
+  - **a(13) = 7541** con un solo supuesto: un valor (el astronómico de n = 12 elevado a i) tiene
+    el módulo acotado pero una fase que depende de un número de ~10³⁵ cifras, imposible de
     calcular. Las bolas lo separan de los valores fuera de su franja de módulo, y se supone
-    distinto de los 7028 que quedan dentro. Si coincidiera con alguno, sería 7536.
-  - Las igualdades se dan por buenas cuando las bolas coinciden con 256 y con 512 bits (el
-    resultado es el mismo con las dos precisiones). Falta demostrarlas de forma exacta.
-  - Tiempo: 10,8 s hasta n = 13 con 256 bits.
+    distinto de los 7032 que quedan dentro. Si coincidiera con alguno, sería 7540.
+  - Tiempo: 10,6 s hasta n = 13 con 256 bits.
   - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
     `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el
     catálogo público antes de anunciarlo, porque la tabla de mejores conocidos puede quedarse

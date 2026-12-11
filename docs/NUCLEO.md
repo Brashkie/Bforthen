@@ -74,6 +74,7 @@ core/
 │   ├── selftest_enum.rs validación cruzada del enumerador
 │   ├── bigint.rs       enteros y racionales de precisión arbitraria (propios)
 │   ├── bola.rs         aritmética de bolas: reales y complejos con cota de error (exp, ln, sen, cos, atan2, π)
+│   ├── formas.rs       formas exactas de los exponentes de i^i^…^i: igualdades demostradas
 │   ├── exact.rs        evaluador exacto sin límite de 128 bits
 │   ├── prove.rs        demostración por el método C-finito y verificación exacta
 │   ├── mine.rs         minería de identidades con embudo de filtros

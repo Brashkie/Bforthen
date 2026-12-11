@@ -140,11 +140,9 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
   i^i^…^i según los paréntesis; se conocen 12 términos, a(12) = 2926 confirmado en 2026-11;
   a(13) desconocido). Hecho (2026-12-09): `bola.rs` (bolas reales y complejas propias) y
   `torres.rs` (exponentes E con valor = exp(iπ/2·E), valores astronómicos por el logaritmo de E):
-  a(1..12) coinciden con OEIS y **a(13) = 7537** (CONJETURA, 1 supuesto: el valor M^i, de fase
-  indecidible, distinto de 7028 valores de su franja de módulo). Pendiente:
-  - **Demostrar las igualdades** de forma exacta (hoy: bolas que coinciden con 256 y 512 bits).
-    Idea: forma canónica de E como combinación con coeficientes en ℤ[i] de exp(iπ/2·F) con F
-    canónicos; dos valores son iguales si las formas difieren en un múltiplo de 4.
+  a(1..12) coinciden con OEIS y **a(13) = 7541** (CONJETURA, 1 supuesto: el valor M^i, de fase
+  indecidible, distinto de 7032 valores de su franja de módulo). Igualdades demostradas por formas
+  exactas (`formas.rs`, 2026-12-11), con reevaluación a más bits de las casi-igualdades. Pendiente:
   - Contrastar a(13) con otra vía (otro orden de cálculo, o Fortran real(16) para los valores
     normales) y, si se sostiene, proponerlo a OEIS como término condicionado.
   - a(14): hace falta tratar valores de nivel 3 (hoy el método se detiene ahí).

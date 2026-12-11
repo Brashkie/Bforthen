@@ -16,6 +16,7 @@ use std::cmp::Ordering;
 
 use crate::bigint::Int;
 use crate::bola::{Complex, Rad, Real};
+use crate::formas::{Form, Formas};
 
 /// Un valor de la torre.
 #[derive(Clone, Debug)]
@@ -26,7 +27,7 @@ pub enum Val {
     Ast(Complex),
     /// Base astronómica elevada a un exponente c·Λ con c imaginario puro: módulo acotado por
     /// e^(±π|c|) y fase desconocida.
-    Opaco { base: usize, c: Complex },
+    Opaco { base: usize, w: usize, c: Complex },
     /// Exponente doblemente pequeño: el valor es 1 + algo de tamaño e^(−e^κ), con κ en la bola.
     CasiUno { kappa: Real, z: usize, w: usize },
     /// Exponente doblemente grande con fase desconocida.
@@ -56,6 +57,15 @@ pub struct Termino {
     pub monstruos: usize,
     /// Comparaciones que no se pudieron decidir (cada una cuenta como distinta).
     pub supuestos: Vec<String>,
+    /// Candidatos repetidos con igualdad DEMOSTRADA (misma forma exacta salvo múltiplo de 4).
+    pub iguales_demostradas: usize,
+    /// Candidatos repetidos solo según las bolas (formas distintas): igualdad sin demostrar.
+    pub iguales_numericas: usize,
+    /// Formas iguales con bolas separadas: sería un error del programa (debe ser 0).
+    pub contradicciones: usize,
+    /// Pares que las bolas de p bits no separaban y que, reevaluados desde la forma exacta con más
+    /// bits, resultaron distintos (casi-igualdades).
+    pub separadas_con_mas_bits: usize,
 }
 
 fn half_pi(p: u64) -> Real {
@@ -63,13 +73,13 @@ fn half_pi(p: u64) -> Real {
 }
 
 /// Λ = E − 4k con Re Λ ∈ (−2, 2]. `None` si la bola toca el borde ±2.
-fn wrap(e: &Complex, p: u64) -> Option<Complex> {
+fn wrap(e: &Complex, p: u64) -> Option<(Complex, Int)> {
     let k = e.re.mul_pow2(-2).round_mid_to_int();
     let l = e.re.sub(&Real::from_int(k.mul(&Int::from_i128(4))), p);
     let two = Real::from_i64(2);
     let hi = l.sub(&two, p).sign()?;
     let lo = l.add(&two, p).sign()?;
-    (hi == Ordering::Less && lo == Ordering::Greater).then(|| Complex::new(l, e.im.clone()))
+    (hi == Ordering::Less && lo == Ordering::Greater).then(|| (Complex::new(l, e.im.clone()), k))
 }
 
 /// Un logaritmo cualquiera (no necesariamente principal): ln z, o ln(−z) + iπ en el corte.
@@ -113,7 +123,7 @@ fn im_log(l: &Complex, p: u64) -> Option<(Ordering, Real)> {
 fn power(vals: &[Val], z: usize, w: usize, p: u64) -> Result<Val, String> {
     match (&vals[z], &vals[w]) {
         (Val::Fin(ez), Val::Fin(ew)) => {
-            let lz = wrap(ez, p).ok_or("Λ en el borde ±2 (corte de rama)")?;
+            let (lz, _) = wrap(ez, p).ok_or("Λ en el borde ±2 (corte de rama)")?;
             let arg = ipi2(ew, p);
             match arg.exp(p + 32) {
                 Some(x) => Ok(Val::Fin(x.mul(&lz, p))),
@@ -129,7 +139,7 @@ fn power(vals: &[Val], z: usize, w: usize, p: u64) -> Result<Val, String> {
                 .exp(p + 32)
                 .ok_or("base y exponente astronómicos")?;
             if c.re.contains_zero() {
-                return Ok(Val::Opaco { base: z, c });
+                return Ok(Val::Opaco { base: z, w, c });
             }
             let (sg, lim) = im_log(l, p + 32).ok_or("fase de una base astronómica indecidible")?;
             if lim.sub(&Real::from_i64(64), p).sign() != Some(Ordering::Greater) {
@@ -152,7 +162,7 @@ fn power(vals: &[Val], z: usize, w: usize, p: u64) -> Result<Val, String> {
             let la_re = lw.re.add(&half_pi(p + 32).ln(p + 32).ok_or("ln(π/2)")?, p);
             let la_im = lw.im.add(&half_pi(p + 32), p);
             let (_, cs) = la_im.sin_cos(p + 32).ok_or("fase indecidible")?;
-            let lz = wrap(ez, p).ok_or("Λ en el borde ±2")?;
+            let (lz, _) = wrap(ez, p).ok_or("Λ en el borde ±2")?;
             if lz.re.contains_zero() && lz.im.contains_zero() {
                 return Ok(Val::Fin(Complex::zero())); // 1^w = 1
             }
@@ -213,7 +223,14 @@ fn compare(vals: &[Val], a: usize, b: usize, p: u64) -> Cmp {
                 _ => Cmp::Supuesto,
             }
         }
-        (Opaco { base: b1, c: c1 }, Opaco { base: b2, c: c2 }) => {
+        (
+            Opaco {
+                base: b1, c: c1, ..
+            },
+            Opaco {
+                base: b2, c: c2, ..
+            },
+        ) => {
             if b1 == b2 && cmp_c(c1, c2, p) {
                 Cmp::Igual
             } else {
@@ -286,10 +303,35 @@ fn kind(v: &Val) -> &'static str {
     }
 }
 
+/// Forma exacta de E(z^w) = X(E_w)·(E_z − 4k), si la base es normal y ambas formas se conocen.
+fn form_of(
+    formas: &mut Formas,
+    vals: &[Val],
+    fid: &[Option<u32>],
+    z: usize,
+    w: usize,
+    p: u64,
+) -> Option<u32> {
+    let (Val::Fin(ez), Some(fz), Some(fw)) = (&vals[z], fid[z], fid[w]) else {
+        return None;
+    };
+    let (_, k) = wrap(ez, p)?;
+    let lam = formas.minus_4k(&formas.get(fz).clone(), k.to_i128()?)?;
+    let f = formas.times_x(fw, &lam)?;
+    Some(formas.intern(f))
+}
+
 /// Calcula a(1..=nmax) con `p` bits. Devuelve los términos calculados; si un nivel se sale del
 /// método, para ahí con el motivo.
 pub fn calcular(nmax: usize, p: u64) -> (Vec<Termino>, Option<String>) {
+    calcular_hasta(nmax, p, 16384)
+}
+
+/// Como [`calcular`], con `pmax` bits como máximo al reevaluar casi-igualdades desde las formas.
+pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<String>) {
+    let mut formas = Formas::new();
     let mut vals: Vec<Val> = vec![Val::Fin(Complex::from_i64(1, 0))];
+    let mut fid: Vec<Option<u32>> = vec![Some(formas.intern(Form::constant((1, 0))))];
     let mut sets: Vec<Vec<usize>> = vec![vec![], vec![0]];
     let mut out = vec![Termino {
         n: 1,
@@ -297,6 +339,10 @@ pub fn calcular(nmax: usize, p: u64) -> (Vec<Termino>, Option<String>) {
         candidatos: 1,
         monstruos: 0,
         supuestos: vec![],
+        iguales_demostradas: 0,
+        iguales_numericas: 0,
+        contradicciones: 0,
+        separadas_con_mas_bits: 0,
     }];
     for n in 2..=nmax {
         let mut cand: Vec<usize> = vec![];
@@ -305,7 +351,9 @@ pub fn calcular(nmax: usize, p: u64) -> (Vec<Termino>, Option<String>) {
                 for &w in &sets[n - k] {
                     match power(&vals, z, w, p) {
                         Ok(v) => {
+                            let f = form_of(&mut formas, &vals, &fid, z, w, p);
                             vals.push(v);
+                            fid.push(f);
                             cand.push(vals.len() - 1);
                         }
                         Err(e) => return (out, Some(format!("n = {n}: {e}"))),
@@ -314,6 +362,9 @@ pub fn calcular(nmax: usize, p: u64) -> (Vec<Termino>, Option<String>) {
             }
         }
         let total = cand.len();
+        let mut keys: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
+        let key_of = |formas: &mut Formas, i: usize| fid[i].map(|f| formas.value_key(f));
+        let (mut demostradas, mut numericas, mut contradicciones, mut separadas) = (0, 0, 0, 0);
         // normales: ordenados por Im E y comparados con los cercanos
         let (mut fin, rest): (Vec<usize>, Vec<usize>) = cand
             .into_iter()
@@ -326,21 +377,53 @@ pub fn calcular(nmax: usize, p: u64) -> (Vec<Termino>, Option<String>) {
         let mut uniq: Vec<usize> = vec![];
         let mut start = 0;
         for c in fin {
+            let key = key_of(&mut formas, c);
+            // 1) misma forma exacta: igualdad demostrada (y las bolas deben estar de acuerdo)
+            if let Some(&u) = key.and_then(|k| keys.get(&k)) {
+                demostradas += 1;
+                if cmp_fin(vals_fin(&vals, c), vals_fin(&vals, u), p) == Cmp::Distinto {
+                    contradicciones += 1;
+                }
+                continue;
+            }
+            // 2) bolas
             let ci = im(c);
             while start < uniq.len() && im(uniq[start]) < ci - 1e-9 * (1.0 + ci.abs()) {
                 start += 1;
             }
-            if !uniq[start..]
-                .iter()
-                .any(|&u| cmp_fin(vals_fin(&vals, c), vals_fin(&vals, u), p) == Cmp::Igual)
-            {
-                uniq.push(c);
+            let mut igual = false;
+            for &u in &uniq[start..] {
+                if cmp_fin(vals_fin(&vals, c), vals_fin(&vals, u), p) != Cmp::Igual {
+                    continue;
+                }
+                // formas distintas: puede ser una casi-igualdad (p. ej. 1 − 10^−1299)
+                if let (Some(fc), Some(fu)) = (fid[c], fid[u])
+                    && escalate(&formas, fc, fu, pmax) == Cmp::Distinto
+                {
+                    separadas += 1;
+                    continue;
+                }
+                igual = true;
+                break;
             }
+            if igual {
+                numericas += 1;
+                continue;
+            }
+            if let Some(k) = key {
+                keys.insert(k, c);
+            }
+            uniq.push(c);
         }
         // monstruos: contra todo lo anterior
         let mut supuestos = vec![];
         let mut monstruos = 0;
         for c in rest {
+            let key = key_of(&mut formas, c);
+            if key.is_some_and(|k| keys.contains_key(&k)) {
+                demostradas += 1;
+                continue;
+            }
             let mut dup = false;
             let mut sup = 0usize;
             for &u in &uniq {
@@ -349,24 +432,49 @@ pub fn calcular(nmax: usize, p: u64) -> (Vec<Termino>, Option<String>) {
                         dup = true;
                         break;
                     }
-                    Cmp::Supuesto => sup += 1,
+                    Cmp::Supuesto => {
+                        // casi 1 (desviación e^(−e^κ), κ > 20) frente a un normal que parece 1:
+                        // si la forma del normal demuestra que no es 1, su desviación es mucho mayor
+                        let resuelto = match (&vals[c], &vals[u], fid[u]) {
+                            (Val::CasiUno { kappa, .. }, Val::Fin(_), Some(fu)) => {
+                                kappa.sub(&Real::from_i64(20), p).sign() == Some(Ordering::Greater)
+                                    && escalate_not_one(&formas, fu, pmax)
+                            }
+                            _ => false,
+                        };
+                        if !resuelto {
+                            sup += 1;
+                        }
+                    }
                     Cmp::Distinto => {}
                 }
             }
-            if !dup {
-                if let Val::Opaco { .. } = vals[c] {
+            if dup {
+                numericas += 1;
+                continue;
+            }
+            if let Val::Opaco { w, .. } = vals[c] {
+                // c = X(E_w) = ±i exactamente si E_w es un entero impar (forma constante)
+                let exacto = fid[w].is_some_and(|f| {
+                    let g = formas.get(f);
+                    g.t.is_empty() && g.c0.1 == 0 && g.c0.0 % 2 != 0
+                });
+                if !exacto {
                     supuestos
                         .push("valor opaco: c imaginario puro (Re c = 0 a esta precisión)".into());
                 }
-                if sup > 0 {
-                    supuestos.push(format!(
-                        "valor {} nuevo: {sup} comparaciones sin decidir, contadas como distintas",
-                        kind(&vals[c])
-                    ));
-                }
-                monstruos += 1;
-                uniq.push(c);
             }
+            if sup > 0 {
+                supuestos.push(format!(
+                    "valor {} nuevo: {sup} comparaciones sin decidir, contadas como distintas",
+                    kind(&vals[c])
+                ));
+            }
+            if let Some(k) = key {
+                keys.insert(k, c);
+            }
+            monstruos += 1;
+            uniq.push(c);
         }
         out.push(Termino {
             n,
@@ -374,6 +482,10 @@ pub fn calcular(nmax: usize, p: u64) -> (Vec<Termino>, Option<String>) {
             candidatos: total,
             monstruos,
             supuestos,
+            iguales_demostradas: demostradas,
+            iguales_numericas: numericas,
+            contradicciones,
+            separadas_con_mas_bits: separadas,
         });
         sets.push(uniq);
     }
@@ -385,4 +497,70 @@ fn vals_fin(vals: &[Val], i: usize) -> &Complex {
         Val::Fin(e) => e,
         _ => unreachable!("solo se llama con valores normales"),
     }
+}
+
+/// Valor numérico (bola) del exponente de una forma, con `p` bits; memoriza por forma.
+fn eval_form(
+    formas: &Formas,
+    id: u32,
+    p: u64,
+    memo: &mut std::collections::HashMap<u32, Option<Complex>>,
+) -> Option<Complex> {
+    if let Some(v) = memo.get(&id) {
+        return v.clone();
+    }
+    let f = formas.get(id).clone();
+    let g = |c: crate::formas::G| {
+        Complex::new(
+            Real::from_int(Int::from_i128(c.0)),
+            Real::from_int(Int::from_i128(c.1)),
+        )
+    };
+    let mut acc = Some(g(f.c0));
+    for &(h, c) in &f.t {
+        let r = (|| {
+            let e = eval_form(formas, h, p, memo)?;
+            let x = ipi2(&e, p).exp(p + 32)?;
+            Some(acc.as_ref()?.add(&g(c).mul(&x, p), p))
+        })();
+        acc = r;
+        if acc.is_none() {
+            break;
+        }
+    }
+    memo.insert(id, acc.clone());
+    acc
+}
+
+/// Dos valores normales que las bolas no separan pero con formas distintas: se reevalúan desde
+/// las formas con precisión creciente. `Distinto` si alguna precisión los separa.
+fn escalate(formas: &Formas, a: u32, b: u32, pmax: u64) -> Cmp {
+    let mut p = 1024;
+    while p <= pmax {
+        let mut memo = std::collections::HashMap::new();
+        if let (Some(x), Some(y)) = (
+            eval_form(formas, a, p, &mut memo),
+            eval_form(formas, b, p, &mut memo),
+        ) && cmp_fin(&x, &y, p) == Cmp::Distinto
+        {
+            return Cmp::Distinto;
+        }
+        p *= 2;
+    }
+    Cmp::Igual
+}
+
+/// ¿E ≢ 0 (mod 4)? reevaluando la forma con precisión creciente (`true` = demostrado ≠ 1).
+fn escalate_not_one(formas: &Formas, a: u32, pmax: u64) -> bool {
+    let mut p = 1024;
+    while p <= pmax {
+        let mut memo = std::collections::HashMap::new();
+        if let Some(x) = eval_form(formas, a, p, &mut memo)
+            && cmp_fin(&x, &Complex::zero(), p) == Cmp::Distinto
+        {
+            return true;
+        }
+        p *= 2;
+    }
+    false
 }
