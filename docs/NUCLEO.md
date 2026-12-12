@@ -39,6 +39,7 @@ target/release/bforthen restringir 4 5 5 120                    → 4×5·5×5 d
 target/release/bforthen restringir 3 4 5 60 7 2                → empieza desde la 2.ª restricción (récords y variantes, de menos a más productos)
 target/release/bforthen variantes 5 5 5 8 100000              → 8 algoritmos distintos de 93 productos (paseo aleatorio de flips), a discoveries/variantes.log
 target/release/bforthen torres 13 256                          → OEIS A198683 hasta a(13), con 256 y 512 bits
+target/release/bforthen potencias 3 18                          → A003018 (y bases 2 a 9): valores de a^a^…^a, formas exactas
 target/release/bforthen ordenacion 8                            → redes de ordenación óptimas n ≤ 8 (0.8)
 target/release/bforthen evolucionar todas 150                    → búsqueda evolutiva para las sucesiones sin fórmula (0.9)
 target/release/bforthen evolucionar motzkin 60                  → Σ C(n,2k)(2k)!/(k!(k+1)!), tamaño 19 (0.9)
@@ -76,6 +77,7 @@ core/
 │   ├── bola.rs         aritmética de bolas: reales y complejos con cota de error (exp, ln, sen, cos, atan2, π)
 │   ├── formas.rs       formas exactas de los exponentes de i^i^…^i: igualdades demostradas
 │   ├── exact.rs        evaluador exacto sin límite de 128 bits
+│   ├── potencias.rs    valores distintos de a^a^…^a: formas canónicas exactas en base a (A003018 y familia)
 │   ├── prove.rs        demostración por el método C-finito y verificación exacta
 │   ├── mine.rs         minería de identidades con embudo de filtros
 │   ├── ck.rs           enlace con la biblioteca C de algoritmos (prefijo ck_)

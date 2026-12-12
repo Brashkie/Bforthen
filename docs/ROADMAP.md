@@ -148,7 +148,9 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
     `docs/OEIS-A198683.md`).
   - Fortran real(16) como tercera vía para los valores normales con |E| moderado.
   - a(14): hace falta tratar valores de nivel 3 (hoy el método se detiene ahí).
-  - Otras sucesiones de la misma familia con pocos términos: A003018/A003019 (3 y 4 en lugar de i).
+  - ~~Otras sucesiones de la misma familia: A003018/A003019~~: hecho (2026-12-12, `potencias.rs`).
+    Las ocho sucesiones de bases 2 a 9 se reproducen exactas, pero ningún término nuevo está al
+    alcance: el más barato pide 62 GB. Descartado como terreno: el límite es la memoria.
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
 - **Matrices grandes**: los minutos por forma no bastan para 2×4·4×4 en adelante. Hace falta el paseo

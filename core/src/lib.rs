@@ -74,6 +74,7 @@ pub mod medir;
 pub mod mine;
 pub mod modp;
 pub mod parse;
+pub mod potencias;
 pub mod prove;
 pub mod rational;
 pub mod registro;

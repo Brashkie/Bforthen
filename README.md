@@ -242,6 +242,17 @@ Bforthen/
     separar. El contraste encontró además que en n = 13 hay exponentes de 10⁶⁰, que no cabían en
     i128: las formas usan ahora los enteros grandes propios.
   - Tiempo: 10,6 s hasta n = 13 con 256 bits.
+
+  **Familia a^a^…^a** (2026-12-12, `bforthen potencias 3 18`): la misma pregunta con base entera
+  en lugar de i. Con base real positiva vale (xʸ)ᶻ = x^(yz), así que la igualdad se decide **sin
+  números**: cada valor tiene una forma canónica en base a (los acarreos son a·a^S = a^(S+1)), y la
+  igualdad de formas es una demostración. Reproduce **todos** los términos conocidos de las ocho
+  sucesiones de OEIS de la familia (A002845, A003018, A003019, A145545, A145546, A145547, A145548,
+  A145549; bases 2 a 9), sin una sola discrepancia: n ≤ 16 en las ocho en menos de 1 s, y base 3
+  hasta a(21) = 23 327 249 en 72 s. **No da ningún término nuevo**: el primer desconocido más
+  barato (base 3, a(24)) son 4,4·10⁸ clases, unos 62 GB (medido: 157–182 bytes por forma); los
+  demás van de 95 GB a 3,5 TB. Aquí el límite es la memoria, no la precisión, así que no es el
+  terreno de Bforthen.
   - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
     `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el
     catálogo público antes de anunciarlo, porque la tabla de mejores conocidos puede quedarse

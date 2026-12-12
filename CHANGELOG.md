@@ -4,6 +4,33 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: a^a^…^a con formas exactas (8 sucesiones de OEIS reproducidas); sin término nuevo
+
+- Rust: `potencias.rs` y `bforthen potencias <base> [n]`. Para base real positiva vale (xʸ)ᶻ = x^(yz),
+  así que no hay cortes de rama y la igualdad se decide **sin aritmética numérica**: si v = a^E y
+  E = a^S, entonces S(a) = 0 y S(z^w) = S(z) + a^(S(w)). Cada S es una suma de potencias a^(Sⱼ), es
+  decir un número en base a cuyas posiciones son a su vez S. La forma canónica se obtiene llevando
+  los acarreos (a copias de a^S dan una de a^(S+1)); dos valores son iguales si y solo si las formas
+  coinciden, y eso es una demostración. Las formas se internan: comparar es comparar enteros.
+- Comprobado contra OEIS, sin una sola discrepancia: A002845 (a = 2), A003018 (3), A003019 (4),
+  A145545 (5), A145546 (6), A145547 (7), A145548 (8) y A145549 (9). Todos los términos hasta
+  n = 16 de las 8 sucesiones en menos de 1 s; base 3 comprobada hasta a(21) = 23 327 249 en 72 s.
+- **Sin término nuevo, por memoria** (medido: 157–182 bytes por forma; 607 MB en n = 19, 3,6 GB en
+  n = 21, factor 2,66 por nivel):
+
+  | Sucesión | Conocidos | Primer desconocido | Clases | Memoria |
+  |---|---|---|---|---|
+  | A003018 (a = 3) | a(23) | a(24) | 4,4·10⁸ | ~62 GB |
+  | A145545 (a = 5) | a(23) | a(24) | 6,8·10⁸ | ~95 GB |
+  | A145547 (a = 7) | a(24) | a(25) | 2,0·10⁹ | ~275 GB |
+  | A002845 (a = 2) | a(31) | a(32) | 2,5·10¹⁰ | ~3,5 TB |
+
+  Aquí el límite es la memoria, no la precisión ni el tiempo: no es el terreno de Bforthen. Lo que
+  queda es una comprobación independiente y rápida de 8 sucesiones, con demostración.
+- Pruebas: las 8 bases contra los términos de OEIS, y el acarreo de base 2 (a(3) = 1, frente a 2 en
+  base 5). 129 pruebas, clippy limpio.
+- Lenguajes: todo en Rust. Zig, C, Fortran, ASM y SPARK sin cambios.
+
 ### Añadido: contraste independiente de A198683 (a(13) = 7541 se sostiene)
 
 - Rust: `torres::contrastar` y `bforthen torres <n> <bits> contrastar`. Otro camino de cálculo:

@@ -179,3 +179,29 @@ fn a198683_contraste_independiente_hasta_11() {
         assert_eq!(x.sin_separar, 0, "n = {}", x.n);
     }
 }
+
+#[test]
+fn potencias_reproduce_las_sucesiones_publicadas() {
+    // A002845, A003018, A003019, A145545…A145549 (bases 2 a 9): formas exactas
+    for (a, nmax) in [
+        (2u8, 16usize),
+        (3, 16),
+        (4, 15),
+        (5, 15),
+        (6, 14),
+        (7, 14),
+        (8, 14),
+        (9, 14),
+    ] {
+        let (t, fallo) = bforthen::potencias::calcular(a, nmax, 30_000_000);
+        assert!(fallo.is_none(), "base {a}");
+        let known = bforthen::potencias::conocidos(a);
+        for x in &t {
+            assert_eq!(x.valor as u64, known[x.n - 1], "base {a}, n = {}", x.n);
+        }
+    }
+    // la igualdad 2^S + 2^S = 2^(S+1) (acarreo) es la que fusiona valores en base 2
+    let (t2, _) = bforthen::potencias::calcular(2, 4, 1000);
+    let (t5, _) = bforthen::potencias::calcular(5, 4, 1000);
+    assert_eq!((t2[2].valor, t5[2].valor), (1, 2));
+}

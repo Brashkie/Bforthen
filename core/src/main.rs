@@ -34,6 +34,7 @@ const USO: &str = "uso:
   bforthen restringir <n m p> [s] [sem] [compuesto|k] parte de un récord mayor restringido (Kauers–Wood)
   bforthen variantes <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
   bforthen torres [n] [bits] [contrastar]        OEIS A198683: valores distintos de i^i^…^i (bolas de precisión arbitraria)
+  bforthen potencias <base> [n]                  A002845, A003018, A003019, A145545…: valores de a^a^…^a (formas exactas)
   bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
   bforthen evolucionar [nombres|todas] [s] [sem] búsqueda evolutiva de fórmulas grandes (fase 0.9)
   bforthen autonomo <h total> [h sesión] [s] [sem] ejecución autónoma acumulable por sesiones (1.0)
@@ -1037,6 +1038,52 @@ fn cmd_simetrica(args: &[String]) -> Result<bool, String> {
 /// Términos de OEIS A198683 ya publicados (a(12) confirmado en 2026-11).
 const A198683: [usize; 12] = [1, 1, 2, 3, 7, 15, 34, 77, 187, 462, 1152, 2926];
 
+fn cmd_potencias(args: &[String]) -> Result<bool, String> {
+    let a = arg_u64(args, 0, 3)?.clamp(2, 9) as u8;
+    let nmax = arg_u64(args, 1, 18)?.clamp(1, 40) as usize;
+    let oeis = match a {
+        2 => "A002845",
+        3 => "A003018",
+        4 => "A003019",
+        5 => "A145545",
+        6 => "A145546",
+        7 => "A145547",
+        8 => "A145548",
+        _ => "A145549",
+    };
+    println!("Bforthen · {oeis} · valores distintos de {a}^{a}^…^{a} con todos los paréntesis");
+    println!(
+        "formas canónicas exactas en base {a} (sin aritmética numérica): cada igualdad es una demostración\n"
+    );
+    let t0 = std::time::Instant::now();
+    let (t, fallo) = bforthen::potencias::calcular(a, nmax, 30_000_000);
+    let known = bforthen::potencias::conocidos(a);
+    println!("   n          a(n)     candidatos        formas            OEIS   estado");
+    let mut ok = true;
+    for x in &t {
+        let w = known.get(x.n - 1).copied();
+        let estado = match w {
+            Some(v) if v == x.valor as u64 => "coincide",
+            Some(_) => "DIFIERE",
+            None => "NUEVO",
+        };
+        ok &= estado != "DIFIERE";
+        println!(
+            "{:>4} {:>13} {:>14} {:>13} {:>15}   {estado}",
+            x.n,
+            x.valor,
+            x.candidatos,
+            x.formas,
+            w.map_or("?".to_string(), |v| v.to_string())
+        );
+    }
+    if let Some(f) = fallo {
+        println!("\nparada: {f}");
+    }
+    println!("\n{:.2} s", t0.elapsed().as_secs_f64());
+    Ok(ok)
+}
+
 fn cmd_torres(args: &[String]) -> Result<bool, String> {
     let nmax = arg_u64(args, 0, 12)?.clamp(1, 16) as usize;
     let p = arg_u64(args, 1, 256)?.clamp(64, 8192);
@@ -1682,6 +1729,7 @@ fn main() -> ExitCode {
         Some("restringir") => cmd_restringir(rest),
         Some("variantes") => cmd_variantes(rest),
         Some("torres") => cmd_torres(rest),
+        Some("potencias") => cmd_potencias(rest),
         Some("ordenacion") => cmd_ordenacion(rest),
         Some("evolucionar") => cmd_evolucionar(rest),
         Some("autonomo") => cmd_autonomo(rest),
