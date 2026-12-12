@@ -4,6 +4,23 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: contraste independiente de A198683 (a(13) = 7541 se sostiene)
+
+- Rust: `torres::contrastar` y `bforthen torres <n> <bits> contrastar`. Otro camino de cálculo:
+  primero agrupa todos los candidatos por clave exacta (forma salvo múltiplo de 4, sin mirar las
+  bolas); después evalúa cada clase desde su forma con 1024 bits (no con las bolas
+  incrementales); por último exige que toda pareja de clases vecinas quede separada, subiendo
+  hasta 16384 bits.
+- Resultado: los mismos valores en n = 2..13. En n = 13 hay 7536 claves de valores normales y 5
+  astronómicos, en total **7541**; 406 pares vecinos se separan subiendo bits y ninguno queda sin
+  separar. 91,6 s.
+- Corregido gracias al contraste: en n = 13 hay exponentes de hasta 10⁶⁰, que desbordaban i128,
+  y esos valores se quedaban sin forma exacta. Las formas usan ahora los enteros grandes propios
+  (`Int`); el resultado principal no cambia (7541), pero ahora todo valor normal tiene forma.
+- `bola.rs`: `to_f64` devolvía NaN para 0·2¹¹⁰⁰; las ordenaciones usan `total_cmp`.
+- Pruebas: contraste hasta n = 11. 128 pruebas, clippy limpio.
+- Lenguajes: todo en Rust. Zig, C, Fortran, ASM y SPARK sin cambios.
+
 ### Añadido: igualdades demostradas en A198683; corregido a(13) = 7537 → 7541
 
 - Rust: `formas.rs`. Cada exponente E se guarda también como forma exacta c₀ + Σ cⱼ·X(Fⱼ)

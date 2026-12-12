@@ -33,7 +33,7 @@ const USO: &str = "uso:
   bforthen simetrica <n> [s] [objetivo] [sem]    lo mismo para n×n con simetría cíclica Z₃ (Moosbauer–Poole)
   bforthen restringir <n m p> [s] [sem] [compuesto|k] parte de un récord mayor restringido (Kauers–Wood)
   bforthen variantes <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
-  bforthen torres [n] [bits]                     OEIS A198683: valores distintos de i^i^…^i (bolas de precisión arbitraria)
+  bforthen torres [n] [bits] [contrastar]        OEIS A198683: valores distintos de i^i^…^i (bolas de precisión arbitraria)
   bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
   bforthen evolucionar [nombres|todas] [s] [sem] búsqueda evolutiva de fórmulas grandes (fase 0.9)
   bforthen autonomo <h total> [h sesión] [s] [sem] ejecución autónoma acumulable por sesiones (1.0)
@@ -1092,6 +1092,33 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         t1,
         t0.elapsed().as_secs_f64()
     );
+    if args.get(2).map(String::as_str) == Some("contrastar") {
+        let t2 = std::time::Instant::now();
+        let (c, fc) = bforthen::torres::contrastar(nmax, p, 16384);
+        println!(
+            "\ncontraste independiente (clases por clave exacta, evaluadas desde la forma con 1024 bits):"
+        );
+        println!(
+            "   n   a(n)   claves   vecinas separadas con más bits   sin separar   ¿igual que arriba?"
+        );
+        for (x, y) in c.iter().zip(a.iter().skip(1)) {
+            let iguales = x.valor == y.valor && x.sin_separar == 0;
+            ok &= iguales;
+            println!(
+                "{:>4} {:>6} {:>8} {:>32} {:>13}   {}",
+                x.n,
+                x.valor,
+                x.claves,
+                x.separadas_con_mas_bits,
+                x.sin_separar,
+                if iguales { "sí" } else { "NO" }
+            );
+        }
+        if let Some(f) = fc {
+            println!("parada del contraste: {f}");
+        }
+        println!("contraste: {:.2} s", t2.elapsed().as_secs_f64());
+    }
     Ok(ok)
 }
 

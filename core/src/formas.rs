@@ -19,20 +19,32 @@
 
 use std::collections::HashMap;
 
-/// Entero gaussiano a + bi.
-pub type G = (i128, i128);
+use crate::bigint::Int;
 
-fn gadd(a: G, b: G) -> Option<G> {
-    Some((a.0.checked_add(b.0)?, a.1.checked_add(b.1)?))
+/// Entero gaussiano a + bi (enteros grandes: en n = 13 hay exponentes de 10⁶⁰).
+pub type G = (Int, Int);
+
+fn gadd(a: &G, b: &G) -> G {
+    (a.0.add(&b.0), a.1.add(&b.1))
+}
+
+fn gzero(a: &G) -> bool {
+    a.0.is_zero() && a.1.is_zero()
+}
+
+/// a mod 4 en {0, 1, 2, 3}.
+pub fn mod4(a: &Int) -> u64 {
+    let r = a.mag().rem_u64(4);
+    if a.is_neg() && r != 0 { 4 - r } else { r }
 }
 
 /// a·iᵏ
-fn gmul_ipow(a: G, k: i128) -> G {
-    match k.rem_euclid(4) {
-        0 => a,
-        1 => (-a.1, a.0),
-        2 => (-a.0, -a.1),
-        _ => (a.1, -a.0),
+fn gmul_ipow(a: &G, k: &Int) -> G {
+    match mod4(k) {
+        0 => a.clone(),
+        1 => (a.1.neg(), a.0.clone()),
+        2 => (a.0.neg(), a.1.neg()),
+        _ => (a.1.clone(), a.0.neg()),
     }
 }
 
@@ -44,8 +56,11 @@ pub struct Form {
 }
 
 impl Form {
-    pub fn constant(c: G) -> Form {
-        Form { c0: c, t: vec![] }
+    pub fn constant(c: (i128, i128)) -> Form {
+        Form {
+            c0: (Int::from_i128(c.0), Int::from_i128(c.1)),
+            t: vec![],
+        }
     }
 }
 
@@ -83,108 +98,106 @@ impl Formas {
     }
 
     /// a + b (sin internar).
-    pub fn add(&self, a: &Form, b: &Form) -> Option<Form> {
-        let c0 = gadd(a.c0, b.c0)?;
+    pub fn add(&self, a: &Form, b: &Form) -> Form {
+        let c0 = gadd(&a.c0, &b.c0);
         let mut t: Vec<(u32, G)> = Vec::with_capacity(a.t.len() + b.t.len());
         let (mut i, mut j) = (0, 0);
         while i < a.t.len() || j < b.t.len() {
             let take_a = j >= b.t.len() || (i < a.t.len() && a.t[i].0 < b.t[j].0);
             let take_b = i >= a.t.len() || (j < b.t.len() && b.t[j].0 < a.t[i].0);
             if take_a {
-                t.push(a.t[i]);
+                t.push(a.t[i].clone());
                 i += 1;
             } else if take_b {
-                t.push(b.t[j]);
+                t.push(b.t[j].clone());
                 j += 1;
             } else {
-                let c = gadd(a.t[i].1, b.t[j].1)?;
-                if c != (0, 0) {
+                let c = gadd(&a.t[i].1, &b.t[j].1);
+                if !gzero(&c) {
                     t.push((a.t[i].0, c));
                 }
                 i += 1;
                 j += 1;
             }
         }
-        Some(Form { c0, t })
+        Form { c0, t }
     }
 
     /// c·X(H): saca la constante real de H (X(a + H') = iᵃ·X(H')) y devuelve (número de H', c·iᵃ).
-    fn x_term(&mut self, c: G, h: Form) -> (u32, G) {
-        let a = h.c0.0;
+    fn x_term(&mut self, c: &G, h: Form) -> (u32, G) {
+        let k = gmul_ipow(c, &h.c0.0);
         let hn = Form {
-            c0: (0, h.c0.1),
+            c0: (Int::zero(), h.c0.1),
             t: h.t,
         };
-        (self.intern(hn), gmul_ipow(c, a))
+        (self.intern(hn), k)
     }
 
     /// X(F_w)·λ, con λ = c₀ + Σ cⱼ·X(Fⱼ): c₀·X(F_w) + Σ cⱼ·X(F_w + Fⱼ).
-    pub fn times_x(&mut self, fw: u32, lam: &Form) -> Option<Form> {
+    pub fn times_x(&mut self, fw: u32, lam: &Form) -> Form {
         let w = self.get(fw).clone();
         let mut acc: Vec<(u32, G)> = vec![];
-        let mut c0: G = (0, 0);
-        let mut push = |s: &mut Formas, c: G, h: Form| -> Option<()> {
-            // X(0) = 1: el término es una constante
-            if h.t.is_empty() && h.c0.1 == 0 {
-                c0 = gadd(c0, gmul_ipow(c, h.c0.0))?;
+        let mut c0: G = (Int::zero(), Int::zero());
+        let mut push = |s: &mut Formas, c: &G, h: Form| {
+            // X(entero) = i^entero: el término es una constante
+            if h.t.is_empty() && h.c0.1.is_zero() {
+                c0 = gadd(&c0, &gmul_ipow(c, &h.c0.0));
             } else {
                 acc.push(s.x_term(c, h));
             }
-            Some(())
         };
-        if lam.c0 != (0, 0) {
-            push(self, lam.c0, w.clone())?;
+        if !gzero(&lam.c0) {
+            push(self, &lam.c0, w.clone());
         }
-        for &(f, c) in &lam.t {
-            let h = self.add(&w, &self.get(f).clone())?;
-            push(self, c, h)?;
+        for (f, c) in &lam.t {
+            let h = self.add(&w, &self.get(*f).clone());
+            push(self, c, h);
         }
         acc.sort_by_key(|x| x.0);
         let mut t: Vec<(u32, G)> = vec![];
         for (id, c) in acc {
             match t.last_mut() {
-                Some(last) if last.0 == id => last.1 = gadd(last.1, c)?,
+                Some(last) if last.0 == id => last.1 = gadd(&last.1, &c),
                 _ => t.push((id, c)),
             }
         }
-        t.retain(|x| x.1 != (0, 0));
-        Some(Form { c0, t })
+        t.retain(|x| !gzero(&x.1));
+        Form { c0, t }
     }
 
     /// E − 4k.
-    pub fn minus_4k(&self, e: &Form, k: i128) -> Option<Form> {
+    pub fn minus_4k(&self, e: &Form, k: &Int) -> Form {
         let mut f = e.clone();
-        f.c0.0 = f.c0.0.checked_sub(k.checked_mul(4)?)?;
-        Some(f)
+        f.c0.0 = f.c0.0.sub(&k.mul(&Int::from_i128(4)));
+        f
     }
 
     /// Clave de igualdad de valores: la forma con la parte real de la constante reducida mod 4.
     /// Dos valores con la misma clave son iguales (demostrado).
     pub fn value_key(&mut self, e: u32) -> u32 {
         let mut f = self.get(e).clone();
-        f.c0.0 = f.c0.0.rem_euclid(4);
+        f.c0.0 = Int::from_i128(mod4(&f.c0.0) as i128);
         self.intern(f)
     }
-}
 
-impl Formas {
     /// Texto legible de una forma (X(F) = exp(iπ/2·F)).
     pub fn show(&self, id: u32) -> String {
-        let g = |c: G| -> String {
-            match c {
-                (a, 0) => a.to_string(),
-                (0, b) => format!("{b}i"),
-                (a, b) => format!("({a}{b:+}i)"),
+        let g = |c: &G| -> String {
+            match (c.0.is_zero(), c.1.is_zero()) {
+                (_, true) => c.0.to_string(),
+                (true, false) => format!("{}i", c.1),
+                _ => format!("({} + {}i)", c.0, c.1),
             }
         };
         let f = self.get(id);
         let mut parts: Vec<String> = vec![];
-        if f.c0 != (0, 0) || f.t.is_empty() {
-            parts.push(g(f.c0));
+        if !gzero(&f.c0) || f.t.is_empty() {
+            parts.push(g(&f.c0));
         }
-        for &(h, c) in &f.t {
-            let x = format!("X({})", self.show(h));
-            parts.push(if c == (1, 0) {
+        let one = (Int::from_i128(1), Int::zero());
+        for (h, c) in &f.t {
+            let x = format!("X({})", self.show(*h));
+            parts.push(if *c == one {
                 x
             } else {
                 format!("{}·{x}", g(c))

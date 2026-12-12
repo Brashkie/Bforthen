@@ -74,6 +74,7 @@ Detalle, mediciones y lo que se probó y se descartó en [docs/LENGUAJES.md](doc
 | [docs/VERIFICACION.md](docs/VERIFICACION.md) | Qué significa "demostrado" y "conjetura" en Bforthen |
 | [docs/INVESTIGACION.md](docs/INVESTIGACION.md) | Líneas de investigación, métodos y trabajos de referencia |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Fases 0.1 → 1.1 |
+| [docs/OEIS-A198683.md](docs/OEIS-A198683.md) | Borrador de la propuesta a OEIS de a(13) = 7541 (condicionado a un supuesto) |
 
 ## Estructura del proyecto
 
@@ -234,6 +235,12 @@ Bforthen/
     el módulo acotado pero una fase que depende de un número de ~10³⁵ cifras, imposible de
     calcular. Las bolas lo separan de los valores fuera de su franja de módulo, y se supone
     distinto de los 7032 que quedan dentro. Si coincidiera con alguno, sería 7540.
+  - **Contraste independiente** (`bforthen torres 13 256 contrastar`): agrupa primero por forma
+    exacta (7536 claves de valores normales + 5 astronómicos) y evalúa cada clase desde su forma
+    con 1024 bits, en lugar de con las bolas incrementales. Da también **7541** en n = 13 (y los
+    mismos valores en n = 2..12); 406 pares vecinos se separan subiendo bits y ninguno queda sin
+    separar. El contraste encontró además que en n = 13 hay exponentes de 10⁶⁰, que no cabían en
+    i128: las formas usan ahora los enteros grandes propios.
   - Tiempo: 10,6 s hasta n = 13 con 256 bits.
   - **Posibles récords**: si un algoritmo demostrado baja del mejor conocido, se anota en
     `discoveries/posibles-records.log` como **posible** récord. Hay que contrastarlo con el

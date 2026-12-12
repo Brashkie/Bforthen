@@ -663,6 +663,9 @@ impl Real {
         let b = self.m.mag().bits();
         let s = b.saturating_sub(60);
         let v = self.m.mag().shr(s).to_u128().unwrap_or(0) as f64;
+        if v == 0.0 {
+            return 0.0;
+        }
         let e = self.e + s as i64;
         let v = v * 2f64.powi(e.clamp(-1100, 1100) as i32);
         if self.m.is_neg() { -v } else { v }

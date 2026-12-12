@@ -316,8 +316,8 @@ fn form_of(
         return None;
     };
     let (_, k) = wrap(ez, p)?;
-    let lam = formas.minus_4k(&formas.get(fz).clone(), k.to_i128()?)?;
-    let f = formas.times_x(fw, &lam)?;
+    let lam = formas.minus_4k(&formas.get(fz).clone(), &k);
+    let f = formas.times_x(fw, &lam);
     Some(formas.intern(f))
 }
 
@@ -373,7 +373,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             Val::Fin(e) => e.im.to_f64(),
             _ => 0.0,
         };
-        fin.sort_by(|&a, &b| im(a).partial_cmp(&im(b)).unwrap_or(Ordering::Equal));
+        fin.sort_by(|&a, &b| im(a).total_cmp(&im(b)));
         let mut uniq: Vec<usize> = vec![];
         let mut start = 0;
         for c in fin {
@@ -457,7 +457,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 // c = X(E_w) = ±i exactamente si E_w es un entero impar (forma constante)
                 let exacto = fid[w].is_some_and(|f| {
                     let g = formas.get(f);
-                    g.t.is_empty() && g.c0.1 == 0 && g.c0.0 % 2 != 0
+                    g.t.is_empty() && g.c0.1.is_zero() && g.c0.0.is_odd()
                 });
                 if !exacto {
                     supuestos
@@ -510,16 +510,13 @@ fn eval_form(
         return v.clone();
     }
     let f = formas.get(id).clone();
-    let g = |c: crate::formas::G| {
-        Complex::new(
-            Real::from_int(Int::from_i128(c.0)),
-            Real::from_int(Int::from_i128(c.1)),
-        )
+    let g = |c: &crate::formas::G| {
+        Complex::new(Real::from_int(c.0.clone()), Real::from_int(c.1.clone()))
     };
-    let mut acc = Some(g(f.c0));
-    for &(h, c) in &f.t {
+    let mut acc = Some(g(&f.c0));
+    for (h, c) in &f.t {
         let r = (|| {
-            let e = eval_form(formas, h, p, memo)?;
+            let e = eval_form(formas, *h, p, memo)?;
             let x = ipi2(&e, p).exp(p + 32)?;
             Some(acc.as_ref()?.add(&g(c).mul(&x, p), p))
         })();
@@ -563,4 +560,121 @@ fn escalate_not_one(formas: &Formas, a: u32, pmax: u64) -> bool {
         p *= 2;
     }
     false
+}
+
+/// Resultado del contraste independiente de un término.
+#[derive(Clone, Debug)]
+pub struct Contraste {
+    pub n: usize,
+    /// Clases distintas: claves exactas de valores normales más monstruos distintos.
+    pub valor: usize,
+    /// Claves exactas distintas entre los valores normales.
+    pub claves: usize,
+    /// Pares de clases vecinas que las bolas de 1024 bits no separaban y la reevaluación sí.
+    pub separadas_con_mas_bits: usize,
+    /// Pares de clases con claves distintas que ni 16384 bits separan (deben ser 0).
+    pub sin_separar: usize,
+}
+
+/// Contraste de [`calcular`] por otro camino: agrupa por clave exacta primero (sin mirar las
+/// bolas), evalúa cada clase desde su forma con 1024 bits (no con las bolas incrementales) y
+/// comprueba que las clases vecinas estén separadas, subiendo bits si hace falta.
+pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<String>) {
+    let mut formas = Formas::new();
+    let mut vals: Vec<Val> = vec![Val::Fin(Complex::from_i64(1, 0))];
+    let mut fid: Vec<Option<u32>> = vec![Some(formas.intern(Form::constant((1, 0))))];
+    let mut sets: Vec<Vec<usize>> = vec![vec![], vec![0]];
+    let mut out = vec![];
+    let pe = 1024;
+    let mut memo = std::collections::HashMap::new();
+    for n in 2..=nmax {
+        let mut cand: Vec<usize> = vec![];
+        for k in 1..n {
+            for &z in &sets[k] {
+                for &w in &sets[n - k] {
+                    match power(&vals, z, w, p) {
+                        Ok(v) => {
+                            let f = form_of(&mut formas, &vals, &fid, z, w, p);
+                            vals.push(v);
+                            fid.push(f);
+                            cand.push(vals.len() - 1);
+                        }
+                        Err(e) => return (out, Some(format!("n = {n}: {e}"))),
+                    }
+                }
+            }
+        }
+        // 1) clases por clave exacta (los normales siempre tienen forma)
+        let mut by_key: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
+        let mut monst: Vec<usize> = vec![];
+        for &c in &cand {
+            match (&vals[c], fid[c]) {
+                (Val::Fin(_), Some(f)) => {
+                    let k = formas.value_key(f);
+                    by_key.entry(k).or_insert(c);
+                }
+                (Val::Fin(_), None) => {
+                    return (out, Some(format!("n = {n}: valor normal sin forma exacta")));
+                }
+                _ => monst.push(c),
+            }
+        }
+        // 2) cada clase evaluada desde su forma, ordenada por Im E
+        let mut reps: Vec<(u32, usize, Complex)> = vec![];
+        for (&k, &c) in &by_key {
+            match eval_form(&formas, k, pe, &mut memo) {
+                Some(e) => reps.push((k, c, e)),
+                None => {
+                    return (
+                        out,
+                        Some(format!("n = {n}: forma no evaluable a {pe} bits")),
+                    );
+                }
+            }
+        }
+        reps.sort_by(|a, b| a.2.im.to_f64().total_cmp(&b.2.im.to_f64()));
+        // 3) vecinas: toda pareja dentro de la ventana debe separarse
+        let (mut separadas, mut sin_separar) = (0, 0);
+        for i in 0..reps.len() {
+            let xi = reps[i].2.im.to_f64();
+            for j in i + 1..reps.len() {
+                let xj = reps[j].2.im.to_f64();
+                if xj - xi > 1e-9 * (1.0 + xi.abs()) {
+                    break;
+                }
+                if cmp_fin(&reps[i].2, &reps[j].2, pe) == Cmp::Distinto {
+                    continue;
+                }
+                if escalate(&formas, reps[i].0, reps[j].0, pmax) == Cmp::Distinto {
+                    separadas += 1;
+                } else {
+                    sin_separar += 1;
+                }
+            }
+        }
+        // 4) monstruos: por clave si la tienen; si no, comparados entre sí
+        let mut mreps: Vec<usize> = vec![];
+        let mut mkeys: std::collections::HashSet<u32> = std::collections::HashSet::new();
+        for &c in &monst {
+            if let Some(k) = fid[c].map(|f| formas.value_key(f)) {
+                if by_key.contains_key(&k) || !mkeys.insert(k) {
+                    continue;
+                }
+            } else if mreps.iter().any(|&u| compare(&vals, c, u, p) == Cmp::Igual) {
+                continue;
+            }
+            mreps.push(c);
+        }
+        let mut uniq: Vec<usize> = reps.iter().map(|r| r.1).collect();
+        uniq.extend(&mreps);
+        out.push(Contraste {
+            n,
+            valor: uniq.len(),
+            claves: reps.len(),
+            separadas_con_mas_bits: separadas,
+            sin_separar,
+        });
+        sets.push(uniq);
+    }
+    (out, None)
 }
