@@ -4,6 +4,83 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: A198683 hasta a(15) = 51512, con horquilla demostrada [51351, 51512]
+
+- Rust (`torres.rs`):
+  - **Partición E₀ + δ** (`split`, `casi_cmp`) para las casi-igualdades que ni 16384 bits
+    separan.
+    - Los términos c·X(F) con |X(F₀)| < 2^(−16384) son la perturbación δ = exp(L), con L
+      calculado a 1024 bits.
+    - X(F₀ + δ) = X(F₀)·(1 + iπ/2·δ + O(δ²)) la propaga hacia fuera. Si hay varias, se queda la
+      dominante por más de e^64 y el resto va al radio de L.
+    - Con la misma forma exacta de E₀, los valores difieren justo en δ₁ − δ₂, y son distintos si
+      los L se separan (en módulo o en fase).
+    - Separa 8 pares de n = 15 con δ ≈ 10^(−150000).
+  - **Valor libre**: un candidato que cae fuera del método ya no detiene el cálculo. Se guarda
+    sin afirmar nada (solo cómo se construyó), toda comparación con él es indecidible y cuenta
+    como indeciso, así que la horquilla sigue siendo rigurosa. Se anota el motivo.
+  - `band_abs` devuelve `Option`: una franja de opaco demasiado ancha provocaba un pánico; ahora da
+    un valor libre.
+  - **Caché compartida** de evaluaciones de formas por precisión (por hilo; se vacía al empezar
+    cada cálculo), en `escalate`, `decide_k` y el contraste.
+    - Medido en `torres 14 256 contrastar`: 262 s → 108 s (2,4×), con 84–85 MB de memoria pico y
+      resultados idénticos.
+    - n = 15 a 256 bits: 368 s → 84 s.
+- CLI: `torres` agrupa los tipos de monstruo con su recuento, lista los motivos de los libres y
+  limita los supuestos a 12 líneas por nivel.
+- Resultado:
+
+  | n | a(n) | Horquilla demostrada | Clases normales | Monstruos | Igualdades sin demostrar |
+  |---|---|---|---|---|---|
+  | 15 | **51512** | **51351 – 51512** | 51351 | 161 | 0 |
+
+  - 90 254 candidatos.
+  - 38 742 igualdades demostradas por forma exacta.
+  - 443 casi-iguales separadas.
+  - Monstruos: 74 astronómicos, 43 opacos, 10 «casi 1», 5 «casi normal», 9 dobles y 20 libres.
+  - Contraste independiente: también 51512 (56 056 vecinas separadas, 0 sin separar, 0 sin
+    evaluar; 23 min, 371 MB).
+- Pruebas:
+  - Nueva `a198683_a15_con_horquilla_rigurosa`, marcada `#[ignore]` (1 min en release).
+  - 130 pruebas en verde y clippy sin avisos.
+
+### Añadido: A198683 hasta a(14) = 19621, con horquilla demostrada [19588, 19621]
+
+- Rust (`torres.rs`): categorías de valores generalizadas para el nivel 3.
+  - **Opaco** con franja [lo, hi] para Im E (antes, solo simétrica). Se propaga por cualquier
+    potencia con un valor normal: opaco^w, z^opaco, y base astronómica elevada a ±i.
+  - **«Casi E₀»**: E = E₀ + δ con E₀ conocido (bola y forma exacta) y δ = c·δ_base ≠ 0
+    doblemente pequeño. Se propaga en (casi)^w y z^(casi); se compara por E₀, por c (misma base)
+    o por κ (bases distintas).
+  - Base «normal» con |E| > 2¹¹⁰⁰: Re E mod 4 no se puede calcular. El resultado es un opaco con la
+    franja desplazada, Im E ∈ Re(c)·Im E_z ± 2|Im c|.
+  - Cortes de rama exactos (`decide_k`): si las bolas no deciden k, se usa la forma (constante:
+    k exacto, y Re Λ = 2 vale porque arg = π) o se reevalúa con más bits, solo si cabe en 16384.
+  - **Horquilla**: cada monstruo con comparaciones indecidibles puede coincidir, como mucho, con una
+    clase. `Termino::indecisos` da la cota inferior demostrada, a(n) ≥ valor − indecisos.
+  - Rigor: dos astronómicos solo se dan por iguales con bolas estrechas (con la fase desconocida,
+    que se solapen no prueba nada).
+  - Velocidad: caché de ln|Im E| por valor astronómico, y salida inmediata cuando la incertidumbre
+    de la fase ya es ≥ π. n = 14 pasó de no terminar en 30 min a 29 s.
+- Rust (`bola.rs`): `sin_cos` devuelve `None` si la incertidumbre es ≥ π o el argumento pasa de 2²⁰
+  bits; `round_mid_to_int` devuelve `Option` (`None` para centros de más de 2²⁴ bits, y 0 directo si
+  |x| < ½). Antes, reducciones de argumentos astronómicos pedían de 192 GB a 7,8 TB de memoria.
+- Resultado:
+
+  | n | a(n) | Horquilla demostrada | Clases normales | Monstruos | Igualdades sin demostrar |
+  |---|---|---|---|---|---|
+  | 13 | 7541 | 7540 – 7541 | 7536 | 5 | 0 |
+  | 14 | **19621** | **19588 – 19621** | 19588 | 33 | 0 |
+
+  En n = 14: 34 398 candidatos, 14 777 igualdades demostradas por forma exacta y 18 casi-iguales
+  separadas con más bits. Los monstruos son 19 astronómicos, 8 opacos, 3 dobles, 2 «casi 1» y
+  1 «casi normal». El contraste independiente también da 19621 (514 vecinas separadas, 0 sin
+  separar, 0 sin evaluar).
+- CLI: `torres` muestra la horquilla y los tipos de monstruo; el contraste, las clases sin evaluar.
+- Pruebas: a(14) = 19621 con horquilla [19588, 19621] y 0 igualdades sin demostrar. 130 pruebas,
+  clippy limpio. Tiempo: 29 s hasta n = 14 (256 bits) y 230 s el contraste.
+- Lenguajes: todo en Rust. Zig, C, Fortran, ASM y SPARK sin cambios.
+
 ### Añadido: a^a^…^a con formas exactas (8 sucesiones de OEIS reproducidas); sin término nuevo
 
 - Rust: `potencias.rs` y `bforthen potencias <base> [n]`. Para base real positiva vale (xʸ)ᶻ = x^(yz),

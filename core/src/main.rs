@@ -1112,7 +1112,7 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             (true, true, Some(k)) if k == x.valor => "coincide".to_string(),
             (true, true, Some(_)) => "DIFIERE de OEIS".to_string(),
             (true, true, None) => "NUEVO (iguales a la precisión usada)".to_string(),
-            (true, false, _) => format!("CONJETURA ({} supuestos)", x.supuestos.len()),
+            (true, false, _) => format!("CONJETURA: entre {} y {}", x.valor - x.indecisos, x.valor),
         };
         println!(
             "{:>4} {:>6} {:>12} {:>21} {:>14} {:>13} {:>11}   {:>5}   {estado}",
@@ -1127,8 +1127,24 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         );
     }
     for x in &a {
-        for s in &x.supuestos {
+        if !x.tipos.is_empty() {
+            let mut cuenta: std::collections::BTreeMap<&str, usize> = Default::default();
+            for t in &x.tipos {
+                *cuenta.entry(t).or_default() += 1;
+            }
+            let lista: Vec<String> = cuenta.iter().map(|(t, k)| format!("{k} {t}")).collect();
+            println!("  monstruos nuevos en n = {}: {}", x.n, lista.join(", "));
+        }
+    }
+    for x in &a {
+        // los motivos de los libres primero (resumen), luego como mucho 12 líneas por nivel
+        let (libres, resto): (Vec<&String>, Vec<&String>) =
+            x.supuestos.iter().partition(|s| s.contains("candidatos libres"));
+        for s in libres.iter().chain(resto.iter().take(12)) {
             println!("  supuesto en n = {}: {s}", x.n);
+        }
+        if resto.len() > 12 {
+            println!("  supuesto en n = {}: … y {} monstruos indecisos más", x.n, resto.len() - 12);
         }
     }
     if let Some(f) = fa {
@@ -1146,18 +1162,19 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             "\ncontraste independiente (clases por clave exacta, evaluadas desde la forma con 1024 bits):"
         );
         println!(
-            "   n   a(n)   claves   vecinas separadas con más bits   sin separar   ¿igual que arriba?"
+            "   n   a(n)   claves   vecinas separadas con más bits   sin separar   sin evaluar   ¿igual que arriba?"
         );
         for (x, y) in c.iter().zip(a.iter().skip(1)) {
             let iguales = x.valor == y.valor && x.sin_separar == 0;
             ok &= iguales;
             println!(
-                "{:>4} {:>6} {:>8} {:>32} {:>13}   {}",
+                "{:>4} {:>6} {:>8} {:>32} {:>13} {:>13}   {}",
                 x.n,
                 x.valor,
                 x.claves,
                 x.separadas_con_mas_bits,
                 x.sin_separar,
+                x.sin_evaluar,
                 if iguales { "sí" } else { "NO" }
             );
         }

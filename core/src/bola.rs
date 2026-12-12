@@ -418,19 +418,26 @@ impl Real {
         Some(mid.widen(self.r.div_low(low)).round(p))
     }
 
-    /// Entero más cercano al centro (para reducir argumentos). `None` si el centro es enorme.
-    pub fn round_mid_to_int(&self) -> Int {
+    /// Entero más cercano al centro (para reducir argumentos). `None` si el centro es enorme (más
+    /// de 2^24 bits: desplazar la mantisa pediría una memoria desorbitada).
+    pub fn round_mid_to_int(&self) -> Option<Int> {
         if self.e >= 0 {
-            return ishl(&self.m, self.e as u64);
+            if self.e > 1 << 24 {
+                return None;
+            }
+            return Some(ishl(&self.m, self.e as u64));
         }
         let s = (-self.e) as u64;
+        if s > self.m.mag().bits() + 1 {
+            return Some(Int::zero()); // |x| < 1/2
+        }
         let half = Int::from_nat(Nat::one().shl(s - 1));
         let shifted = if self.m.is_neg() {
             self.m.sub(&half)
         } else {
             self.m.add(&half)
         };
-        ishr(&shifted, s)
+        Some(ishr(&shifted, s))
     }
 
     /// Cota de lo que se pierde al truncar una serie: `|term|` por arriba.
@@ -522,7 +529,7 @@ impl Real {
         let ln2 = Real::ln2(wp);
         let n = c
             .div(&ln2, 64.max(top.max(0) as u64 + 8))?
-            .round_mid_to_int();
+            .round_mid_to_int()?;
         let nn = n.to_i128()? as i64;
         let t = c.sub(&ln2.mul(&Real::from_int(n), wp), wp); // |t| ≲ 0.35
         let u = t.mul_pow2(-s);
@@ -553,10 +560,15 @@ impl Real {
     pub fn sin_cos(&self, p: u64) -> Option<(Real, Real)> {
         let c = self.mid();
         let top = c.top().unwrap_or(-10).max(0) as u64;
+        // con incertidumbre ≥ π la fase es desconocida; y un argumento de más de 2^20 bits pediría
+        // reducir módulo 2π con otros tantos bits (memoria desorbitada): en ambos casos, `None`
+        if self.r.top() >= 2 || top > 1 << 20 {
+            return None;
+        }
         let s: i64 = 10;
         let wp = p + top + s as u64 + 40;
         let two_pi = Real::pi(wp).mul_pow2(1);
-        let k = c.div(&two_pi, top + 16)?.round_mid_to_int();
+        let k = c.div(&two_pi, top + 16)?.round_mid_to_int()?;
         let t = c.sub(&two_pi.mul(&Real::from_int(k), wp), wp); // |t| ≲ π
         let u = t.mul_pow2(-s);
         let u2 = u.mul(&u, wp);

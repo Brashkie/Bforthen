@@ -74,7 +74,7 @@ Detalle, mediciones y lo que se probó y se descartó en [docs/LENGUAJES.md](doc
 | [docs/VERIFICACION.md](docs/VERIFICACION.md) | Qué significa "demostrado" y "conjetura" en Bforthen |
 | [docs/INVESTIGACION.md](docs/INVESTIGACION.md) | Líneas de investigación, métodos y trabajos de referencia |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Fases 0.1 → 1.1 |
-| [docs/OEIS-A198683.md](docs/OEIS-A198683.md) | Borrador de la propuesta a OEIS de a(13) = 7541 (condicionado a un supuesto) |
+| [docs/OEIS-A198683.md](docs/OEIS-A198683.md) | Borrador de la propuesta a OEIS de a(13), a(14) y a(15), con sus horquillas demostradas |
 
 ## Estructura del proyecto
 
@@ -215,11 +215,12 @@ Bforthen/
   cota de error demostrada) y guarda cada valor por su exponente E (valor = exp(iπ/2·E)), de modo
   que los números con módulo e^(10³⁴) no desbordan:
 
-  | n | 1–10 | 11 | 12 | **13** |
-  |---|---|---|---|---|
-  | OEIS | 1 … 462 | 1152 | 2926 | desconocido |
-  | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — |
-  | **Bforthen** | iguales | 1152 | 2926 | **7541** (CONJETURA) |
+  | n | 1–10 | 11 | 12 | **13** | **14** | **15** |
+  |---|---|---|---|---|---|---|
+  | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido |
+  | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — |
+  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19621** | **51512** |
+  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19588 – 19621 | 51351 – 51512 |
 
   - **Igualdades demostradas** (`formas.rs`): cada exponente se escribe de forma exacta como
     c₀ + Σ cⱼ·X(Fⱼ), con X(F) = exp(iπ/2·F) y coeficientes enteros gaussianos. Dos valores son
@@ -241,7 +242,38 @@ Bforthen/
     mismos valores en n = 2..12); 406 pares vecinos se separan subiendo bits y ninguno queda sin
     separar. El contraste encontró además que en n = 13 hay exponentes de 10⁶⁰, que no cabían en
     i128: las formas usan ahora los enteros grandes propios.
-  - Tiempo: 10,6 s hasta n = 13 con 256 bits.
+  - **a(14) = 19621** (2026-12-12, `bforthen torres 14`): 19588 clases de valores normales, todas
+    las fusiones demostradas por forma exacta, más 33 monstruos (19 astronómicos, 8 opacos,
+    3 dobles, 2 «casi 1» y 1 «casi normal»: valores a distancia 10^(−10^(10^34)) de uno conocido).
+    Todos tienen alguna comparación indecidible, porque su fase depende de números de miles de
+    cifras o más. Cada uno puede coincidir, como mucho, con una clase, así que la **horquilla
+    19588 ≤ a(14) ≤ 19621 está demostrada**; 19621 si no hay coincidencias accidentales. El
+    contraste independiente da también 19621 (514 vecinas separadas subiendo bits, ninguna sin
+    separar).
+  - Para llegar a n = 14 hubo que tratar bases «normales» con |E| > 2¹¹⁰⁰ (Re E mod 4 incalculable:
+    el resultado es un opaco con la franja desplazada), los cortes de rama exactos (Re Λ = 2, con
+    la forma) y blindar `bola.rs` contra reducciones de argumentos astronómicos, que pedían
+    cientos de GB.
+  - **a(15) = 51512** (2026-12-12, `bforthen torres 15`): 51351 clases de valores normales, todas
+    las fusiones demostradas por forma exacta, más 161 monstruos (74 astronómicos, 43 opacos,
+    10 «casi 1», 5 «casi normal», 9 dobles y 20 **libres**). Horquilla demostrada **51351 ≤ a(15)
+    ≤ 51512**. El contraste independiente da también 51512 (56056 vecinas separadas, ninguna sin
+    separar). Dos novedades:
+    - **Casi-igualdades de 10^(−150000)**: 8 pares que ni 16384 bits separan, por ejemplo
+      i·X(X(X(X(−i − X(X(i)))))) = i − (π/2)·δ con δ ≈ e^(−349000). Separarlos a lo bruto pediría
+      unos 500 000 bits. En su lugar, cada forma se **parte en E₀ + δ**: los términos X(F) con
+      |X(F)| < 2^(−16384) son la perturbación δ = exp(L), con L calculable con 1024 bits, y
+      X(F₀ + δ) = X(F₀)·(1 + iπ/2·δ + …) la propaga hacia fuera. Si E₀ tiene la misma forma
+      exacta, los valores difieren justo en δ₁ − δ₂, y basta con que los L se separen. Los 8 quedan
+      demostrados distintos.
+    - **Valores libres**: 20 candidatos caen fuera del método (por ejemplo, i elevado a un
+      astronómico de fase desconocida, que puede ser doblemente pequeño, doblemente grande o
+      cualquier cosa). No se afirma nada de ellos: cuentan como indecisos y la horquilla sigue
+      siendo rigurosa.
+  - Tiempo con 256 bits: 10,6 s hasta n = 13, 15 s hasta n = 14 y 84 s hasta n = 15. El contraste
+    tarda 78 s en n = 14 y 23 minutos en n = 15. La caché compartida de evaluaciones de formas por
+    precisión lo hizo 2,4 veces más rápido en n = 14 (262 s → 108 s con contraste, misma memoria)
+    y llevó el cálculo de n = 15 de 368 s a 84 s.
 
   **Familia a^a^…^a** (2026-12-12, `bforthen potencias 3 18`): la misma pregunta con base entera
   en lugar de i. Con base real positiva vale (xʸ)ᶻ = x^(yz), así que la igualdad se decide **sin

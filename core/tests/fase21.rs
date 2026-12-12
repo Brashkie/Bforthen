@@ -205,3 +205,34 @@ fn potencias_reproduce_las_sucesiones_publicadas() {
     let (t5, _) = bforthen::potencias::calcular(5, 4, 1000);
     assert_eq!((t2[2].valor, t5[2].valor), (1, 2));
 }
+
+#[test]
+fn a198683_a14_con_horquilla_rigurosa() {
+    let (t, fallo) = bforthen::torres::calcular(14, 256);
+    assert!(fallo.is_none(), "{fallo:?}");
+    let x = &t[13];
+    // toda fusión demostrada por forma exacta; ninguna solo numérica
+    assert_eq!(x.iguales_numericas, 0);
+    assert_eq!(x.contradicciones, 0);
+    // a(14) = 19621 si ningún monstruo coincide por accidente; horquilla demostrada [19588, 19621]
+    assert_eq!(x.valor, 19621);
+    assert_eq!(x.valor - x.indecisos, 19588);
+    // a(13): [7540, 7541]
+    assert_eq!((t[12].valor, t[12].indecisos), (7541, 1));
+}
+
+/// Alrededor de 1 minuto en release: `cargo test --release -- --ignored a198683_a15`.
+#[test]
+#[ignore]
+fn a198683_a15_con_horquilla_rigurosa() {
+    let (t, fallo) = bforthen::torres::calcular(15, 256);
+    assert!(fallo.is_none(), "{fallo:?}");
+    let x = &t[14];
+    // las casi-igualdades de tamaño 10^(−150000) se separan partiendo la forma en E₀ + δ
+    assert_eq!(x.iguales_numericas, 0);
+    assert_eq!(x.contradicciones, 0);
+    assert_eq!(x.valor, 51512);
+    assert_eq!(x.valor - x.indecisos, 51351);
+    // 20 candidatos libres (fuera del método): nada se afirma de ellos
+    assert_eq!(x.tipos.iter().filter(|&&k| k == "libre").count(), 20);
+}

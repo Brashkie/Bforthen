@@ -147,7 +147,13 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
     la forma: 7541. Siguiente: proponerlo a OEIS como término condicionado (borrador en
     `docs/OEIS-A198683.md`).
   - Fortran real(16) como tercera vía para los valores normales con |E| moderado.
-  - a(14): hace falta tratar valores de nivel 3 (hoy el método se detiene ahí).
+  - ~~a(14)~~: hecho (2026-12-12): **19621**, horquilla demostrada [19588, 19621], contraste igual.
+  - ~~a(15)~~: hecho (2026-12-12): **51512**, horquilla demostrada [51351, 51512], contraste
+    igual. Hizo falta la partición E₀ + δ (casi-igualdades de 10^(−150000)) y los valores libres.
+    Siguiente:
+    - a(16): unos 240 000 candidatos. Los libres de n = 15 se propagarán, así que hay que
+      reducirlos antes, empezando por los 6 de «fase indecidible» y los 6 de «nivel 3».
+    - O estrechar las horquillas: casi todos los monstruos son de fase desconocida.
   - ~~Otras sucesiones de la misma familia: A003018/A003019~~: hecho (2026-12-12, `potencias.rs`).
     Las ocho sucesiones de bases 2 a 9 se reproducen exactas, pero ningún término nuevo está al
     alcance: el más barato pide 62 GB. Descartado como terreno: el límite es la memoria.
