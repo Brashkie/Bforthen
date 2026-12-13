@@ -21,6 +21,15 @@
 !      que afirma: los r productos multiplican una matriz n×m por una m×p. Coeficientes
 !      término a término: u (n·m, A por filas), v (m·p, B), w (n·p, C); la primera
 !      ecuación que no se cumple se da con índices desde 0.
+!   TI <n>
+!        →  OK <a(1)> ... <a(n)> <separación mínima> <dudosos>   |   FAIL <motivo>
+!      OEIS A198683 (valores distintos de i^i^…^i) calculado aquí, sin código de Rust: cada
+!      valor como exp(iπ/2·E) con E en complex(16); E(z^w) = exp(iπ/2·E_w)·(E_z − 4k), k con
+!      Re(E_z − 4k) en (−2, 2]; dos valores son iguales si E₁ − E₂ es múltiplo de 4 (con una
+!      tolerancia relativa de 1e-24). La separación mínima es la menor distancia relativa entre
+!      clases distintas: debe quedar muy por encima de la tolerancia. Dudosos: pares que la
+!      tolerancia no separa pero con |E| tan grande (> 1e18) que no se sabe Re E módulo 4; no se
+!      fusionan, así que con dudosos > 0 el recuento es solo una cota superior. n ≤ 12.
 program cfverify
     implicit none
     integer, parameter :: qp = selected_real_kind(33, 4931)
@@ -42,6 +51,8 @@ program cfverify
             call cf_request(line)
         else if (tag == 'BR' .or. tag == 'BQ') then
             call brent_request(line, tag == 'BQ')
+        else if (tag == 'TI') then
+            call tower_request(line)
         else
             write (*, '(A)') 'FAIL peticion no valida'
         end if
@@ -65,6 +76,105 @@ contains
         end do
         if (is_iostat_eor(ios)) ios = 0
     end subroutine
+
+    ! A198683 hasta n con exponentes complex(16) (ver el protocolo TI arriba).
+    subroutine tower_request(text)
+        character(len=*), intent(in) :: text
+        integer, parameter :: cap = 8000, ncand = 12000
+        real(qp), parameter :: tol = 1.0e-24_qp
+        complex(qp), allocatable :: s(:, :), cand(:)
+        logical, allocatable :: raro(:)
+        integer :: ns(12)
+        integer :: nmax, n, j, ia, ib, ic, m, ios, dudosos
+        integer(i8) :: k
+        real(qp) :: halfpi, gap, d, sc
+        complex(qp) :: ez, ew, x
+        logical :: dup
+        read (text, *, iostat=ios) tag, nmax
+        if (ios /= 0 .or. nmax < 1 .or. nmax > 12) then
+            write (*, '(A)') 'FAIL peticion no valida'
+            return
+        end if
+        halfpi = 2*atan(1.0_qp)
+        allocate (s(cap, nmax), cand(ncand), raro(ncand))
+        s(1, 1) = (1.0_qp, 0.0_qp)
+        ns = 0
+        ns(1) = 1
+        gap = huge(1.0_qp)
+        dudosos = 0
+        do n = 2, nmax
+            m = 0
+            do j = 1, n - 1
+                do ia = 1, ns(j)
+                    do ib = 1, ns(n - j)
+                        ez = s(ia, j)
+                        ew = s(ib, n - j)
+                        k = ceiling((real(ez, qp) - 2)/4, i8)
+                        ! exp(iπ/2·E_w)·(E_z − 4k)
+                        x = exp(cmplx(-aimag(ew), real(ew, qp), qp)*halfpi)
+                        m = m + 1
+                        if (m > ncand) then
+                            write (*, '(A)') 'FAIL demasiados candidatos'
+                            return
+                        end if
+                        cand(m) = x*(ez - cmplx(4*real(k, qp), 0.0_qp, qp))
+                        ! fuera del rango de real(16) (por abajo o por arriba): no comparable
+                        raro(m) = abs(x) < tiny(1.0_qp) .or. .not. (abs(x) <= huge(1.0_qp))
+                    end do
+                end do
+            end do
+            do ic = 1, m
+                dup = .false.
+                ! fuera de rango (el astronómico de n = 12, o un exp que se va a 0): clase
+                ! propia, sin comparar, y cuenta como dudoso
+                if (raro(ic) .or. .not. (abs(real(cand(ic), qp)) <= huge(1.0_qp) .and. &
+                                         abs(aimag(cand(ic))) <= huge(1.0_qp))) then
+                    dudosos = dudosos + 1
+                    ns(n) = ns(n) + 1
+                    s(ns(n), n) = cand(ic)
+                    cycle
+                end if
+                do ia = 1, ns(n)
+                    sc = max(1.0_qp, abs(cand(ic)), abs(s(ia, n)))
+                    d = dist4(cand(ic), s(ia, n))/sc
+                    if (d <= tol) then
+                        if (sc*tol > 1.0e-6_qp) then
+                            ! |E| tan grande que la tolerancia ya no distingue Re E módulo 4:
+                            ! no se fusiona y se cuenta como dudoso
+                            dudosos = dudosos + 1
+                            cycle
+                        end if
+                        dup = .true.
+                        exit
+                    end if
+                    gap = min(gap, d)
+                end do
+                if (.not. dup) then
+                    if (ns(n) >= cap) then
+                        write (*, '(A)') 'FAIL demasiadas clases'
+                        return
+                    end if
+                    ns(n) = ns(n) + 1
+                    s(ns(n), n) = cand(ic)
+                end if
+            end do
+        end do
+        write (*, '(A)', advance='no') 'OK'
+        do n = 1, nmax
+            write (*, '(1X,I0)', advance='no') ns(n)
+        end do
+        write (*, '(1X,ES12.4,1X,I0)') gap, dudosos
+    end subroutine
+
+    ! |E₁ − E₂| con la parte real reducida módulo 4 (distancia entre valores).
+    real(qp) function dist4(e1, e2)
+        complex(qp), intent(in) :: e1, e2
+        real(qp) :: dr, di
+        dr = real(e1, qp) - real(e2, qp)
+        dr = dr - 4*anint(dr/4)
+        di = aimag(e1) - aimag(e2)
+        dist4 = sqrt(dr*dr + di*di)
+    end function
 
     subroutine cf_request(text)
         character(len=*), intent(in) :: text

@@ -150,9 +150,12 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
   - ~~a(14)~~: hecho (2026-12-12): **19621**, horquilla demostrada [19588, 19621], contraste igual.
   - ~~a(15)~~: hecho (2026-12-12): **51512**, horquilla demostrada [51351, 51512], contraste
     igual. Hizo falta la partición E₀ + δ (casi-igualdades de 10^(−150000)) y los valores libres.
+  - ~~a(16)~~: hecho (2026-12-13): **136581**, horquilla demostrada [135842, 136581], 187 s.
     Siguiente:
-    - a(16): unos 240 000 candidatos. Los libres de n = 15 se propagarán, así que hay que
-      reducirlos antes, empezando por los 6 de «fase indecidible» y los 6 de «nivel 3».
+    - Contraste de n = 16: no terminó en 3 horas. Hay que medir qué pares escalan hasta 16384
+      bits y aplicarles antes la partición E₀ + δ.
+    - Reducir los 146 libres de n = 16 antes de a(17), empezando por los 64 de «nivel 3» y los
+      35 de «fase indecidible».
     - O estrechar las horquillas: casi todos los monstruos son de fase desconocida.
   - ~~Otras sucesiones de la misma familia: A003018/A003019~~: hecho (2026-12-12, `potencias.rs`).
     Las ocho sucesiones de bases 2 a 9 se reproducen exactas, pero ningún término nuevo está al

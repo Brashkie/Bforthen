@@ -4,6 +4,53 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: A198683 a(16) = 136581, enteros grandes en Zig, tercera vía Fortran y regla «nunca fusionar sin demostración»
+
+- **a(16) = 136581**, horquilla demostrada **[135842, 136581]** (`torres 16 256`, 187 s con
+  256 bits, 386 MB; igual con 512 bits):
+  - 238 619 candidatos, 102 038 igualdades demostradas y 4221 casi-igualdades separadas.
+  - 737 monstruos: 282 astronómicos, 213 opacos, 146 libres, 38 dobles, 32 «casi 1» y
+    26 «casi normal».
+  - 2 normales sin separar, contados como distintos (regla de rigor de abajo).
+  - Libres por motivo: 64 de nivel 3, 35 de fase indecidible, 14 con cota demasiado grande,
+    11 con franja de opaco demasiado ancha, 11 con perturbación insuficiente, 6 con fase de
+    base astronómica indecidible y 5 con parte imaginaria demasiado pequeña.
+  - El contraste independiente **no terminó en 3 horas** (lo paré con 1,8 GB). a(16) no tiene
+    segunda vía todavía.
+
+- **Zig** (`kernels/zig/bignum.zig`, nuevo):
+  - `zk_nat_mul`: limbs u64 con productos u128, y Karatsuba desde 24 limbs u64; los operandos
+    desequilibrados van por bloques.
+  - `zk_nat_divrem`: algoritmo D de Knuth. Sustituye a la división larga bit a bit de Rust, que
+    se borró (una sola copia).
+  - Rust (`bigint.rs`) llama al kernel desde 8 limbs u32 (umbral medido) y reutiliza la memoria
+    de trabajo con un búfer por hilo. Reservarla en cada llamada costaba ~300 ns y anulaba la
+    ganancia en números pequeños.
+  - Medido:
+    - `medir`, producto de 16384 bits: 57 µs frente a 226 µs del escolar de Rust (4,0×), misma
+      huella.
+    - `torres 14 256 contrastar`, A/B intercalado: 110 s → 55 s (2,0×), misma memoria (85 MB) y
+      mismos resultados.
+    - Pruebas de A198683 (fase21): 15,6 s → 8,5 s; la de a(15) (ignorada por defecto),
+      63 s → 40 s.
+  - Las huellas de todos los kernels anteriores de `medir` no cambian. Las filas nuevas usan su
+    propio generador para no alterar las entradas de las demás.
+- **Fortran** (`cfverify.f90`, petición `TI <n>`): tercera vía de A198683 en `complex(16)`, sin
+  bolas ni formas.
+  - Coincide con OEIS hasta n = 11, con 0 dudosos y separación mínima de 1,6·10⁻¹⁶.
+  - En n = 12 da 2922: hay pares que coinciden en más de 24 cifras (y 2 incluso en más de 31),
+    que real(16) no puede separar. Probablemente explica la vieja duda 2919/2926 de OEIS.
+  - Rust: `fortran::torres`, la línea «tercera vía» de `bforthen torres` y una prueba.
+- **Rigor** (`torres.rs`):
+  - Un valor normal que nada separa de otro (formas distintas, sin escalada ni partición
+    E₀ + δ que valgan) ya no se fusiona: cuenta como distinto e indeciso.
+  - Lo mismo para un `Igual` solo numérico entre monstruos, en el cálculo y en el contraste.
+  - Apareció en n = 16: normales con |E| > 10³⁰⁸ y radio mayor que el periodo 4 se habían
+    fusionado sin demostración (3 en la primera pasada; con la regla quedan 2 sin separar). En n ≤ 15 no cambia nada, porque no había ninguno.
+  - La columna «sin demostrar» de `torres` pasa a llamarse «sin separar».
+- Pruebas: `tests/fase22.rs` (producto Zig contra escolar, división de Knuth, tercera vía
+  Fortran), con mutaciones comprobadas en los dos kernels.
+
 ### Añadido: A198683 hasta a(15) = 51512, con horquilla demostrada [51351, 51512]
 
 - Rust (`torres.rs`):

@@ -83,7 +83,8 @@ pub struct Termino {
     pub supuestos: Vec<String>,
     /// Candidatos repetidos con igualdad DEMOSTRADA (misma forma exacta salvo múltiplo de 4).
     pub iguales_demostradas: usize,
-    /// Candidatos repetidos solo según las bolas (formas distintas): igualdad sin demostrar.
+    /// Valores normales que nada separa de una clase anterior pero sin igualdad demostrada
+    /// (formas distintas): NO se fusionan; cuentan como distintos e indecisos.
     pub iguales_numericas: usize,
     /// Formas iguales con bolas separadas: sería un error del programa (debe ser 0).
     pub contradicciones: usize,
@@ -736,8 +737,10 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 break;
             }
             if igual {
+                // nada lo separa ni lo iguala (formas distintas): se cuenta como distinto e
+                // indeciso, nunca se fusiona sin demostración (p. ej. |E| > 10^308 con radio
+                // mayor que el periodo 4)
                 numericas += 1;
-                continue;
             }
             if let Some(k) = key {
                 keys.insert(k, c);
@@ -748,14 +751,20 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         let mut supuestos = vec![];
         let mut monstruos = 0;
         let mut tipos = vec![];
-        let mut indecisos = 0;
+        // cada normal sin separar puede coincidir, como mucho, con una clase
+        let mut indecisos = numericas;
+        if numericas > 0 {
+            supuestos.push(format!(
+                "{numericas} valores normales que nada separa de otro (formas distintas, sin \
+                 igualdad demostrada): contados como distintos"
+            ));
+        }
         for c in rest {
             let key = key_of(&mut formas, c);
             if key.is_some_and(|k| keys.contains_key(&k)) {
                 demostradas += 1;
                 continue;
             }
-            let mut dup = false;
             let mut sup = 0usize;
             for &u in &uniq {
                 let r = {
@@ -770,17 +779,10 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                     compare(&mut cx, c, u)
                 };
                 match r {
-                    Cmp::Igual => {
-                        dup = true;
-                        break;
-                    }
-                    Cmp::Supuesto => sup += 1,
+                    // igualdad solo numérica: no se fusiona, cuenta como indecidible
+                    Cmp::Igual | Cmp::Supuesto => sup += 1,
                     Cmp::Distinto => {}
                 }
-            }
-            if dup {
-                numericas += 1;
-                continue;
             }
             if sup > 0 {
                 indecisos += 1;
@@ -1157,25 +1159,13 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
                 }
             }
         }
-        // 4) monstruos: por clave si la tienen; si no, comparados entre sí
+        // 4) monstruos: se fusionan solo por clave exacta (nunca por igualdad numérica)
         let mut mreps: Vec<usize> = vec![];
         let mut mkeys: std::collections::HashSet<u32> = std::collections::HashSet::new();
         for &c in &monst {
-            if let Some(k) = fid[c].map(|f| formas.value_key(f)) {
-                if by_key.contains_key(&k) || !mkeys.insert(k) {
-                    continue;
-                }
-            } else if mreps.iter().any(|&u| {
-                let mut cx = Ctx {
-                    vals: &vals,
-                    fid: &fid,
-                    formas: &mut formas,
-                    p,
-                    pmax,
-                    imlog: &mut imlog,
-                };
-                compare(&mut cx, c, u) == Cmp::Igual
-            }) {
+            if let Some(k) = fid[c].map(|f| formas.value_key(f))
+                && (by_key.contains_key(&k) || !mkeys.insert(k))
+            {
                 continue;
             }
             mreps.push(c);

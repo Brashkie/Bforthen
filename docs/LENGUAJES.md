@@ -100,6 +100,24 @@ se escribe en el proyecto.
   Euclides cuando un operando cabe en 64 bits. Rust lo contrasta con `eval.rs` (independiente)
   en `tests/fase15.rs`.
 
+- Enteros grandes `zk_nat_mul` / `zk_nat_divrem` (`kernels/zig/bignum.zig`, 2026-12-12). Son
+  la base de `bola.rs`, que calcula exp, sin/cos y ln con 1024–16384 bits en A198683.
+  - **Producto:** los limbs u32 de `Nat` se empaquetan en u64. Por debajo de 24 limbs u64 se
+    multiplica por el método escolar con productos u128, y por encima con Karatsuba; los
+    operandos desequilibrados van por bloques.
+  - **División:** algoritmo D de Knuth con dígitos u32 y aritmética de 64 bits. Sustituye a la
+    división larga bit a bit de Rust, que se borró (una sola copia).
+  - Rust reserva la memoria de trabajo y la reutiliza entre llamadas con un búfer por hilo.
+    Reservarla en cada llamada costaba ~300 ns y hacía perder al kernel por debajo de 16 limbs.
+  - Umbral `MUL_ZIG` = 8 limbs u32, medido: empata en 8, y en 16 / 32 / 64 limbs gana 1,6× /
+    2,3× / 2,5×. A 16384 bits, 4,0× (`medir`: 57 µs frente a 226 µs, misma huella).
+  - Fin a fin, en `torres 14 256 contrastar` (A/B intercalado): 110 s → 55 s, misma memoria y
+    mismos resultados.
+  - Pruebas (`tests/fase22.rs`): el producto se compara con el escolar de Rust (17 × 17 tamaños,
+    limbs extremos, (2^k − 1)² hasta k = 50000). La división se comprueba con q·d + r = u,
+    r < d (3000 casos y los bordes de la corrección de q̂). Mutaciones comprobadas: sin la resta
+    de z₂ en Karatsuba o sin la corrección de q̂, la prueba falla.
+
 #### Lo que se midió y se descartó (`bforthen medir`, mejor de 5 pasadas, misma huella)
 | Cambio | Aptitud por fórmula | Decisión |
 |---|---|---|
@@ -150,6 +168,17 @@ algoritmo.
   en Fortran; la línea del registro lo dice (`[ecuaciones de Brent …; Fortran: todas]`).
   El lado Rust (lanzar procesos y repartir peticiones) está en `core/src/fortran.rs`, compartido
   con las fracciones continuas.
+- **OEIS A198683** (2026-12-12): con la petición `TI <n>`, calcula a(1..n) con exponentes
+  `complex(16)`, sin bolas ni formas exactas. Agrupa con una tolerancia relativa de 10⁻²⁴ y
+  responde con la separación mínima entre clases y los candidatos dudosos (fuera del rango de
+  real(16), o con |E| demasiado grande para decidir Re E mód 4).
+  - **Coincide con OEIS hasta n = 11**, con 0 dudosos y separación mínima de 1,6·10⁻¹⁶: menos que
+    la precisión de f64, y por eso el prototipo en f64 daba 1151.
+  - En n = 12 da 2922, no 2926: hay pares de valores que coinciden en más de 24 cifras (3 con
+    10⁻²⁸ y 2 incluso con 10⁻³¹, ya en el ruido de real(16)). Las bolas de 256 bits los separan.
+    Es probablemente el motivo de que a(12) se discutiera durante años entre 2919 y 2926.
+  - `bforthen torres` lo muestra como «tercera vía», y `tests/fase22.rs` exige la coincidencia
+    hasta n = 11.
 - Al ser otro lenguaje, otro compilador y otro proceso, un error en el núcleo Rust/Zig no puede "confirmarse a sí mismo".
 
 ### Ada/SPARK: prueba formal

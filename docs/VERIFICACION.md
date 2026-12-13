@@ -104,7 +104,15 @@ salida:   OK <cifras> <valor>   |   FAIL <motivo>
 
 entrada:  BR <n> <m> <p> <r> <coeficientes: por término, u (n·m), v (m·p), w (n·p)>
 salida:   OK   |   FAIL <motivo>   |   FAIL <a> <b> <c> <valor>
+
+entrada:  TI <n>
+salida:   OK <a(1)> … <a(n)> <separación mínima> <dudosos>   |   FAIL <motivo>
 ```
+
+`TI` calcula OEIS A198683 (valores distintos de i^i^…^i) en `complex(16)`, sin bolas ni formas
+exactas, con una tolerancia relativa de 10⁻²⁴. Es concluyente si hay 0 dudosos y la separación
+mínima queda muy por encima de la tolerancia, cosa que se cumple hasta n = 11. En n = 12 hay
+pares que coinciden en más de 24 cifras y real(16) ya no basta.
 
 `BR` afirma que los r productos multiplican una matriz n×m por una m×p (ecuaciones de Brent);
 si no, da la primera ecuación incumplida (índices desde 0) y el valor que da el algoritmo.

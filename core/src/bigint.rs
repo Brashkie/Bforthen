@@ -5,13 +5,44 @@
 //! - [`Int`]: entero con signo.
 //! - [`BigQ`]: racional reducido con denominador positivo.
 //!
-//! Prioridad: corrección y simplicidad. La división es larga bit a bit y el MCD es binario
-//! (solo desplazamientos y restas); de sobra para verificar identidades.
+//! El producto de números grandes y la división con divisor de más de un limb van al kernel Zig
+//! (`kernels/zig/bignum.zig`: limbs u64 con Karatsuba, y algoritmo D de Knuth). El MCD es binario
+//! (solo desplazamientos y restas).
 
 use std::cmp::Ordering;
 use std::fmt;
 
 use crate::rational::{Error, Q};
+
+unsafe extern "C" {
+    fn zk_nat_mul_scratch(na: usize, nb: usize) -> usize;
+    fn zk_nat_mul(
+        a: *const u32,
+        na: usize,
+        b: *const u32,
+        nb: usize,
+        r: *mut u32,
+        w: *mut u64,
+        nw: usize,
+    );
+    fn zk_nat_divrem(
+        u: *const u32,
+        m: usize,
+        v: *const u32,
+        n: usize,
+        q: *mut u32,
+        r: *mut u32,
+        w: *mut u32,
+    );
+}
+
+/// Limbs u32 (del operando más corto) desde los que el producto va al kernel Zig.
+const MUL_ZIG: usize = 8;
+
+thread_local! {
+    /// Memoria de trabajo del producto, reutilizada entre llamadas (sin reservar cada vez).
+    static MUL_SCRATCH: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
 
 // ---- naturales -------------------------------------------------------------------------
 
@@ -95,10 +126,6 @@ impl Nat {
                 .fold(0u128, |acc, &w| (acc << 32) | w as u128),
         )
     }
-    fn bit(&self, i: u64) -> bool {
-        let w = (i / 32) as usize;
-        w < self.0.len() && (self.0[w] >> (i % 32)) & 1 == 1
-    }
 
     pub fn cmp_nat(&self, o: &Nat) -> Ordering {
         self.0
@@ -135,6 +162,40 @@ impl Nat {
     }
 
     pub fn mul(&self, o: &Nat) -> Nat {
+        if self.is_zero() || o.is_zero() {
+            return Nat::zero();
+        }
+        let (na, nb) = (self.0.len(), o.0.len());
+        if na.min(nb) >= MUL_ZIG {
+            // kernel Zig: limbs u64 con productos u128 y Karatsuba
+            let mut r = vec![0u32; na + nb];
+            MUL_SCRATCH.with(|w| {
+                let mut w = w.borrow_mut();
+                // SAFETY: tamaños según el contrato de zk_nat_mul; los búferes no se solapan
+                // (el kernel escribe toda la memoria de trabajo antes de leerla)
+                unsafe {
+                    let nw = zk_nat_mul_scratch(na, nb);
+                    if w.len() < nw {
+                        w.resize(nw, 0);
+                    }
+                    zk_nat_mul(
+                        self.0.as_ptr(),
+                        na,
+                        o.0.as_ptr(),
+                        nb,
+                        r.as_mut_ptr(),
+                        w.as_mut_ptr(),
+                        nw,
+                    );
+                }
+            });
+            return Nat(r).trim();
+        }
+        self.mul_school(o)
+    }
+
+    /// Producto escolar en Rust (operandos pequeños, y referencia para las pruebas del kernel).
+    pub fn mul_school(&self, o: &Nat) -> Nat {
         if self.is_zero() || o.is_zero() {
             return Nat::zero();
         }
@@ -209,7 +270,7 @@ impl Nat {
         (Nat(q).trim(), rem as u32)
     }
 
-    /// División larga bit a bit: (cociente, resto).
+    /// (cociente, resto). Divisor de un limb: en Rust; si no, algoritmo D de Knuth en Zig.
     pub fn divrem(&self, d: &Nat) -> (Nat, Nat) {
         assert!(!d.is_zero(), "división entre cero");
         if self.cmp_nat(d) == Ordering::Less {
@@ -219,18 +280,21 @@ impl Nat {
             let (q, r) = self.divrem_small(d.0[0]);
             return (q, Nat::from_u128(r as u128));
         }
-        let n = self.bits();
-        let mut q = vec![0u32; self.0.len()];
-        let mut r: Vec<u32> = Vec::with_capacity(d.0.len() + 1);
-        for i in (0..n).rev() {
-            shl1_in_place(&mut r, self.bit(i));
-            if cmp_slices(&r, &d.0) != Ordering::Less {
-                sub_in_place(&mut r, &d.0);
-                while r.last() == Some(&0) {
-                    r.pop();
-                }
-                q[(i / 32) as usize] |= 1 << (i % 32);
-            }
+        let (m, n) = (self.0.len(), d.0.len());
+        let mut q = vec![0u32; m - n + 1];
+        let mut r = vec![0u32; n];
+        let mut w = vec![0u32; m + n + 1];
+        // SAFETY: m ≥ n ≥ 2, limb alto de d ≠ 0 (Nat recortado); tamaños según el contrato
+        unsafe {
+            zk_nat_divrem(
+                self.0.as_ptr(),
+                m,
+                d.0.as_ptr(),
+                n,
+                q.as_mut_ptr(),
+                r.as_mut_ptr(),
+                w.as_mut_ptr(),
+            );
         }
         (Nat(q).trim(), Nat(r).trim())
     }
@@ -331,18 +395,6 @@ fn sub_in_place(a: &mut [u32], b: &[u32]) {
         }
     }
     debug_assert_eq!(borrow, 0);
-}
-
-fn shl1_in_place(a: &mut Vec<u32>, low: bool) {
-    let mut carry = low as u32;
-    for x in a.iter_mut() {
-        let nc = *x >> 31;
-        *x = (*x << 1) | carry;
-        carry = nc;
-    }
-    if carry > 0 {
-        a.push(carry);
-    }
 }
 
 fn shr_in_place(a: &mut Vec<u32>, k: u64) {

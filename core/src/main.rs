@@ -1094,7 +1094,7 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     let t1 = t0.elapsed().as_secs_f64();
     let (b, _) = bforthen::torres::calcular(nmax, 2 * p);
     println!(
-        "   n   a(n)   candidatos   iguales: demostradas  sin demostrar  casi-iguales   monstruos   OEIS    estado"
+        "   n   a(n)   candidatos   iguales: demostradas    sin separar  casi-iguales   monstruos   OEIS    estado"
     );
     let mut ok = true;
     for (x, y) in a.iter().zip(&b) {
@@ -1149,6 +1149,21 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     }
     if let Some(f) = fa {
         println!("\nparada: {f}");
+    }
+    // tercera vía, en otro lenguaje y otra aritmética: Fortran complex(16), hasta n = 11
+    let nf = nmax.min(11);
+    match bforthen::fortran::torres(nf) {
+        Some((t, gap, dud)) => {
+            let iguales = t.iter().zip(&a).all(|(f, x)| *f == x.valor);
+            ok &= iguales && dud == 0;
+            println!(
+                "\ntercera vía (Fortran complex(16), sin bolas ni formas): a(1..{nf}) = {}; {}; \
+                 separación mínima {gap:.1e}, dudosos {dud}",
+                t.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", "),
+                if iguales { "coincide" } else { "NO COINCIDE" }
+            );
+        }
+        None => println!("\ntercera vía (Fortran): no disponible (falta gfortran)"),
     }
     println!(
         "\n{:.2} s con {p} bits; {:.2} s en total",

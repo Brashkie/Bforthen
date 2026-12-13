@@ -3,8 +3,9 @@
 //! en otro lenguaje, que comprueba lo que el núcleo da por bueno. Así un error en Rust o en
 //! Zig no puede «confirmarse a sí mismo».
 //!
-//! Hoy verifica fracciones continuas (real(16), ver [`crate::cf`]) y algoritmos de
-//! multiplicación de matrices (ecuaciones de Brent, ver [`crate::tensor::fortran_check`]).
+//! Hoy verifica fracciones continuas (real(16), ver [`crate::cf`]), algoritmos de
+//! multiplicación de matrices (ecuaciones de Brent, ver [`crate::tensor::fortran_check`]) y
+//! los términos de OEIS A198683 hasta n = 11 ([`torres`]).
 //! Es opcional: si `build.rs` no encontró `gfortran`, todo funciona y estas consultas
 //! responden `None`.
 
@@ -17,6 +18,24 @@ use crate::mine::parallel;
 pub fn path() -> Option<&'static str> {
     let p = env!("BFORTHEN_CFVERIFY");
     (!p.is_empty() && std::path::Path::new(p).exists()).then_some(p)
+}
+
+/// Tercera vía para OEIS A198683, en Fortran `complex(16)` (petición `TI`): a(1..=n), la menor
+/// separación relativa entre clases distintas y los candidatos dudosos (fuera del rango de
+/// real(16) o con |E| demasiado grande para decidir Re E mód 4). `None` sin gfortran. Con
+/// 113 bits es concluyente hasta n = 11: en n = 12 hay pares que coinciden en más de 24 cifras.
+pub fn torres(n: usize) -> Option<(Vec<usize>, f64, usize)> {
+    let r = query(&[format!("TI {n}")], 1).pop()??;
+    let mut it = r.split_whitespace();
+    if it.next()? != "OK" {
+        return None;
+    }
+    let v: Vec<&str> = it.collect();
+    if v.len() != n + 2 {
+        return None;
+    }
+    let terms = v[..n].iter().map(|x| x.parse().ok()).collect::<Option<Vec<usize>>>()?;
+    Some((terms, v[n].parse().ok()?, v[n + 1].parse().ok()?))
 }
 
 /// Envía las peticiones (una por línea) repartidas entre `procs` procesos y devuelve la

@@ -347,3 +347,8 @@ comptime {
 comptime {
     _ = @import("gpeval.zig");
 }
+
+// Enteros grandes (producto con Karatsuba, división de Knuth): `zk_nat_mul`, `zk_nat_divrem`.
+comptime {
+    _ = @import("bignum.zig");
+}

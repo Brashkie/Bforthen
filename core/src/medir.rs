@@ -94,6 +94,49 @@ pub fn run(scale: u64) -> Vec<Row> {
         print,
     });
 
+    // enteros grandes de 16384 bits (los de bola.rs en las casi-igualdades de A198683)
+    {
+        use crate::bigint::Nat;
+        // generador propio: no altera las entradas (ni las huellas) de las filas siguientes
+        let mut brng = Rng::new(0x16384);
+        let mut big = |limbs: usize| {
+            (0..limbs).fold(Nat::zero(), |acc, _| {
+                acc.shl(32)
+                    .add(&Nat::from_u128(brng.next_u64() as u32 as u128 | 1))
+            })
+        };
+        let nums: Vec<(Nat, Nat)> = (0..8).map(|_| (big(512), big(512))).collect();
+        let fp = |x: &Nat| x.rem_u64(crate::modp::P);
+        let (ns, print) = time(&nums, ms, |(a, b)| fp(&a.mul(b)));
+        rows.push(Row {
+            kernel: "producto 16384 bits (zk_nat_mul)",
+            lang: "Zig",
+            ns,
+            unit: "producto",
+            print,
+        });
+        let (ns, print) = time(&nums, ms, |(a, b)| fp(&a.mul_school(b)));
+        rows.push(Row {
+            kernel: "producto 16384 bits (escolar, referencia)",
+            lang: "Rust",
+            ns,
+            unit: "producto",
+            print,
+        });
+        let divs: Vec<(Nat, Nat)> = (0..8).map(|_| (big(1024), big(512))).collect();
+        let (ns, print) = time(&divs, ms, |(u, d)| {
+            let (q, r) = u.divrem(d);
+            fp(&q) ^ fp(&r).rotate_left(17)
+        });
+        rows.push(Row {
+            kernel: "división 32768/16384 bits (zk_nat_divrem)",
+            lang: "Zig",
+            ns,
+            unit: "división",
+            print,
+        });
+    }
+
     // aptitud de la búsqueda evolutiva: árboles fijos contra Catalan (catalan_dp)
     if let Some(seq) = crate::ck::find("catalan_dp") {
         let terms = crate::ck::terms(seq.id, crate::gp::NP).unwrap_or_default();

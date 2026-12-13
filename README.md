@@ -55,9 +55,9 @@ Todo lo demás (enteros grandes, hashing, generadores aleatorios, analizadores�
 |---|---|
 | **Rust** | Núcleo: AST, enumeración paralela, deduplicación, demostradores, orquestación |
 | **ASM x86-64** | Multiplicación módulo 2⁶¹ − 1 (huellas) y MCD binario (`kernels/asm/`) |
-| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación |
+| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación, producto (Karatsuba) y división (Knuth) de enteros grandes |
 | **C** | Biblioteca de 39 algoritmos clásicos con enteros grandes propios (generadores de sucesiones) |
-| **Fortran** | Verificador independiente: fracciones continuas en `real(16)` y algoritmos de matrices (ecuaciones de Brent) |
+| **Fortran** | Verificador independiente: fracciones continuas en `real(16)`, algoritmos de matrices (ecuaciones de Brent) y tercera vía de OEIS A198683 en `complex(16)` |
 | **Ada/SPARK** | Referencia demostrada formalmente de la aritmética del ASM y de los factores del kernel de matrices |
 
 Cada pieza va en el lenguaje que mejor la resuelve, sin copias del mismo código en dos
@@ -83,10 +83,10 @@ Bforthen/
 ├── core/            Rust + ASM: núcleo del motor
 ├── kernels/
 │   ├── asm/         ASM x86-64: kernels en ensamblador propio (bf_x86_64.S)
-│   ├── zig/         Zig: matrices (flips.zig), evaluador evolutivo (gpeval.zig), f128 (zk.zig)
+│   ├── zig/         Zig: matrices (flips.zig), evaluador evolutivo (gpeval.zig), f128 (zk.zig), enteros grandes (bignum.zig)
 │   └── c/           C: biblioteca de algoritmos clásicos
 ├── verify/
-│   ├── fortran/     Fortran: verificador independiente (real(16) y ecuaciones de Brent)
+│   ├── fortran/     Fortran: verificador independiente (real(16), ecuaciones de Brent, A198683)
 │   └── spark/       Ada/SPARK: referencias con prueba formal
 ├── discoveries/     Hallazgos del motor (registros que solo crecen y catalogo.md)
 ├── docs/            Documentación técnica
@@ -215,12 +215,12 @@ Bforthen/
   cota de error demostrada) y guarda cada valor por su exponente E (valor = exp(iπ/2·E)), de modo
   que los números con módulo e^(10³⁴) no desbordan:
 
-  | n | 1–10 | 11 | 12 | **13** | **14** | **15** |
-  |---|---|---|---|---|---|---|
-  | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido |
-  | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — |
-  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19621** | **51512** |
-  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19588 – 19621 | 51351 – 51512 |
+  | n | 1–10 | 11 | 12 | **13** | **14** | **15** | **16** |
+  |---|---|---|---|---|---|---|---|
+  | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido |
+  | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — |
+  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19621** | **51512** | **136581** |
+  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19588 – 19621 | 51351 – 51512 | 135842 – 136581 |
 
   - **Igualdades demostradas** (`formas.rs`): cada exponente se escribe de forma exacta como
     c₀ + Σ cⱼ·X(Fⱼ), con X(F) = exp(iπ/2·F) y coeficientes enteros gaussianos. Dos valores son
@@ -270,10 +270,23 @@ Bforthen/
       astronómico de fase desconocida, que puede ser doblemente pequeño, doblemente grande o
       cualquier cosa). No se afirma nada de ellos: cuentan como indecisos y la horquilla sigue
       siendo rigurosa.
-  - Tiempo con 256 bits: 10,6 s hasta n = 13, 15 s hasta n = 14 y 84 s hasta n = 15. El contraste
-    tarda 78 s en n = 14 y 23 minutos en n = 15. La caché compartida de evaluaciones de formas por
-    precisión lo hizo 2,4 veces más rápido en n = 14 (262 s → 108 s con contraste, misma memoria)
-    y llevó el cálculo de n = 15 de 368 s a 84 s.
+  - **a(16) = 136581** (2026-12-13, `bforthen torres 16`): 238 619 candidatos, 102 038 igualdades
+    demostradas por forma exacta, 4221 casi-igualdades separadas y 737 monstruos (282
+    astronómicos, 213 opacos, 146 libres, 38 dobles, 32 «casi 1» y 26 «casi normal»). Además,
+    2 valores normales con |E| > 10³⁰⁸ que nada separa de otro: ya **no se fusionan sin
+    demostración**, se cuentan como distintos e indecisos. Horquilla demostrada **135842 ≤ a(16)
+    ≤ 136581**, igual con 256 y con 512 bits. El contraste independiente no terminó en 3 horas:
+    a(16) queda sin segunda vía por ahora.
+  - **Tercera vía en Fortran** (`complex(16)`, sin bolas ni formas): coincide con OEIS hasta
+    n = 11 con 0 dudosos. En n = 12 hay pares que coinciden en más de 31 cifras, así que real(16)
+    ya no basta.
+  - Tiempo con 256 bits: 10,6 s hasta n = 13, 8 s hasta n = 14, 84 s hasta n = 15 y 187 s hasta
+    n = 16 (386 MB de pico; el contraste llegó a 1,8 GB antes de pararlo). El contraste tarda
+    36 s en n = 14 y 23 minutos en n = 15. Dos optimizaciones medidas:
+    - La caché compartida de evaluaciones de formas lo hizo 2,4 veces más rápido en n = 14 (262 s
+      → 108 s con contraste).
+    - El producto y la división de enteros grandes en **Zig** (Karatsuba y Knuth) lo hicieron
+      2,0 veces más rápido otra vez (110 s → 55 s), con la misma memoria y los mismos resultados.
 
   **Familia a^a^…^a** (2026-12-12, `bforthen potencias 3 18`): la misma pregunta con base entera
   en lugar de i. Con base real positiva vale (xʸ)ᶻ = x^(yz), así que la igualdad se decide **sin
