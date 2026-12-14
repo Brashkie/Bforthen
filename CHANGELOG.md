@@ -4,6 +4,31 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Cambiado: π y ln 2 por *binary splitting*
+
+- `bola.rs`, `atan_inv`: atan(1/m) y atanh(1/m) se suman de forma exacta como T/(B·Q).
+  - Hojas (qⱼ, 2j + 1, 1), con q₀ = m y qⱼ = ∓m²; las mitades se combinan con el producto de
+    Karatsuba de Zig.
+  - Cota del resto: 2/m^(2N+1).
+  - Sustituye a la serie con divisiones entre m², que era cuadrática; sigue habiendo una sola
+    copia.
+- Medido (A/B, mismo radio):
+
+  | Precisión | π antes | π ahora | ln 2 antes | ln 2 ahora |
+  |---|---|---|---|---|
+  | 131 072 bits | 5,1 s | **0,23 s** | 5,7 s | 0,38 s |
+  | 262 144 bits | 19,6 s | **0,84 s** | 22,4 s | 1,4 s |
+  | 524 288 bits | — | 3,2 s | — | 5,6 s |
+
+- `torres 16 256 contrastar`: 1038 s → 942 s (pasada de 256 bits: 628 s → 505 s), mismos
+  resultados.
+- `torres 15 256 contrastar`: sin cambio medible (153–157 s frente a 153–154 s, A/B
+  intercalado). A esas precisiones π apenas pesa.
+- La prueba de bolas mata tres mutantes del *splitting*: unión sin Q_d, la mitad de términos y
+  el signo de qⱼ cambiado.
+- Lo que queda de la evaluación a 524 288 bits (~345 s) son los ~1800 productos completos de
+  cada exp y sen/cos.
+
 ### Añadido: a(16) con horquilla [135843, 136581] y bolas rápidas a gran precisión
 
 - **Escalada dirigida** (`torres.rs`, `escalate_far`):

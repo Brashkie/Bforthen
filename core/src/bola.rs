@@ -496,36 +496,40 @@ impl Real {
         }
     }
 
-    /// atan(1/m) (o atanh(1/m) si `hyp`) para un entero m ≥ 3: las potencias x^(2j+1) se obtienen
-    /// dividiendo entre m² (un limb), coste lineal por término en lugar de un producto completo.
-    /// A 2^19 bits es lo que separa segundos de horas.
+    /// atan(1/m) (o atanh(1/m) si `hyp`) para un entero m ≥ 3, por *binary splitting*.
+    ///
+    /// Los N primeros términos Σ ±1/((2j+1)·m^(2j+1)) se suman de forma exacta como un único
+    /// cociente de enteros T/(B·Q), combinando mitades con productos grandes (Karatsuba en Zig):
+    /// O(M(n)·log n) en lugar de N divisiones de n bits (cuadrático). Con q₀ = m y qⱼ = ∓m²
+    /// (el signo de atan va en q), bⱼ = 2j + 1:
+    /// hoja j → (Q, B, T) = (qⱼ, bⱼ, 1); unión → Q = Qᵢ·Q_d, B = Bᵢ·B_d, T = B_d·Q_d·Tᵢ + Bᵢ·T_d.
+    /// Resto tras N términos: ≤ 1/m^(2N+1) (atan, alterna) o ≤ 2/m^(2N+1) (atanh, x ≤ 1/3).
     fn atan_inv(m: i64, p: u64, hyp: bool) -> Real {
-        let wp = p + 16;
-        let m2 = Real::from_i64(m * m);
-        let mut pw = Real::from_i64(1)
-            .div(&Real::from_i64(m), wp)
-            .expect("m ≠ 0");
-        let mut sum = Real::zero();
-        let target = pw.top().unwrap_or(0) - wp as i64;
-        let mut j: i64 = 0;
-        loop {
-            let term = pw
-                .div(&Real::from_i64(2 * j + 1), wp)
-                .expect("divisor no nulo");
-            if term.mag_upper().top() < target {
-                // atan: serie alterna decreciente, resto ≤ término; atanh con x ≤ 1/3: resto ≤
-                // término·9/8 < 2·término
-                let t = Real::tail(&term);
-                return sum.widen(t.add(t)).round(p);
+        fn split(a: u64, b: u64, m: i64, q: i64) -> (Int, Int, Int) {
+            if b - a == 1 {
+                let qj = if a == 0 { m } else { q };
+                return (
+                    Int::from_i128(qj as i128),
+                    Int::from_i128(2 * a as i128 + 1),
+                    Int::from_i128(1),
+                );
             }
-            sum = if hyp || j % 2 == 0 {
-                sum.add(&term, wp)
-            } else {
-                sum.sub(&term, wp)
-            };
-            pw = pw.div(&m2, wp).expect("m² ≠ 0");
-            j += 1;
+            let mid = (a + b) / 2;
+            let (ql, bl, tl) = split(a, mid, m, q);
+            let (qr, br, tr) = split(mid, b, m, q);
+            let t = br.mul(&qr).mul(&tl).add(&bl.mul(&tr));
+            (ql.mul(&qr), bl.mul(&br), t)
         }
+        let wp = p + 16;
+        // ⌊log₂ m⌋ ≥ 1; con (2N + 1)·⌊log₂ m⌋ ≥ wp + 2, el resto es ≤ 2^−(wp+1)
+        let lg = 63 - (m as u64).leading_zeros() as u64;
+        let n = (wp + 2).div_ceil(2 * lg) + 1;
+        let q = if hyp { m * m } else { -(m * m) };
+        let (qq, bb, t) = split(0, n, m, q);
+        let s = Real::from_int(t)
+            .div(&Real::from_int(bb.mul(&qq)), wp)
+            .expect("B·Q ≠ 0");
+        s.widen(Rad::pow2(-(wp as i64))).round(p)
     }
 
     /// π (Machin: 16·atan(1/5) − 4·atan(1/239)).

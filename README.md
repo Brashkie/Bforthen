@@ -286,9 +286,9 @@ Bforthen/
   - **Tercera vía en Fortran** (`complex(16)`, sin bolas ni formas): coincide con OEIS hasta
     n = 11 con 0 dudosos. En n = 12 hay pares que coinciden en más de 31 cifras, así que real(16)
     ya no basta.
-  - Tiempo con 256 bits: 10,6 s hasta n = 13, 8 s hasta n = 14, 27 s hasta n = 15 y 10,5 minutos
-    hasta n = 16 (8 de ellos en la evaluación a 524 288 bits; 391 MB de pico). `torres 16 256
-    contrastar` completo: 17 minutos. Cuatro optimizaciones medidas:
+  - Tiempo con 256 bits: 10,6 s hasta n = 13, 8 s hasta n = 14, 27 s hasta n = 15 y 8,4 minutos
+    hasta n = 16 (unos 6 de ellos en la evaluación a 524 288 bits; 391 MB de pico). `torres 16
+    256 contrastar` completo: 15,7 minutos. Cuatro optimizaciones medidas:
     - La caché compartida de evaluaciones de formas lo hizo 2,4 veces más rápido en n = 14 (262 s
       → 108 s con contraste).
     - El producto y la división de enteros grandes en **Zig** (Karatsuba y Knuth) lo hicieron
@@ -299,14 +299,15 @@ Bforthen/
       (6,0×)** con los mismos resultados, y el de n = 16, que no terminaba en 3 horas, tarda 4
       minutos.
     - **Bolas a gran precisión** (`bola.rs`):
-      - π y ln 2 se calculan dividiendo entre m² en lugar de multiplicar: coste lineal por
-        término.
+      - π y ln 2 por ***binary splitting***: la serie se suma de forma exacta como un único
+        cociente de enteros, combinando mitades con el producto de Karatsuba de Zig. π a
+        131 072 bits pasa de 5,1 s a **0,23 s (22×)**; a 524 288 bits, 3,2 s.
       - `exp` y `sen/cos` usan una reducción s ≈ √wp por encima de 4096 bits (Brent).
       - La división ya no duplica el dividendo.
       - Las constantes se guardan con margen proporcional.
 
-      Resultado: π a 131 072 bits pasa de 8,0 s a 4,3 s; a 524 288 bits, de horas a minutos.
-      `torres 15 256 contrastar` baja de 178 s a **139 s (1,29×)** con los mismos resultados.
+      Resultado: `torres 15 256 contrastar` baja de 178 s a **139 s (1,29×)** con los mismos
+      resultados, y `torres 16 256 contrastar` de 1038 s a 942 s.
 
   **Familia a^a^…^a** (2026-12-12, `bforthen potencias 3 18`): la misma pregunta con base entera
   en lugar de i. Con base real positiva vale (xʸ)ᶻ = x^(yz), así que la igualdad se decide **sin

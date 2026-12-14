@@ -155,8 +155,9 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
     - ~~Separar los 2 normales con |E| > 10³⁰⁸~~: uno separado a 524 288 bits (2026-12-14),
       cota inferior 135843. El otro (|E| ≈ 2^(4·10⁸)) pediría multiplicación por FFT y 400
       millones de bits.
-    - π y ln 2 por *binary splitting*: siguen siendo cuadráticos y la evaluación a 524 288 bits
-      tarda 8 minutos.
+    - ~~π y ln 2 por *binary splitting*~~: hecho (2026-12-14), 22× a 131 072 bits.
+    - Lo que cuesta ahora a 524 288 bits son los productos de exp y sen/cos (Karatsuba).
+      Siguiente: producto por NTT (tres primos) en Zig, para operandos de más de ~100 000 bits.
     - Reducir los 146 libres de n = 16 antes de a(17), empezando por los 64 de «nivel 3» y los
       35 de «fase indecidible».
     - O estrechar las horquillas: casi todos los monstruos son de fase desconocida.
