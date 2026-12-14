@@ -99,3 +99,42 @@ fn division_knuth_cumple_la_identidad() {
     let (_, rem) = Nat::one().shl(30000).divrem(&p);
     assert_eq!(rem, Nat::one().shl(30000 % 607));
 }
+
+/// Bolas a gran precisión: π y ln 2 por la serie con divisiones entre m², y exp/sen/cos con la
+/// reducción adaptativa (s ≈ √wp por encima de 4096 bits) deben contener los valores de baja
+/// precisión (ruta de siempre) y quedar estrechas.
+#[test]
+fn bolas_a_gran_precision_contienen_las_de_siempre() {
+    use bforthen::bola::Real;
+    let lo = 1024;
+    let hi = 20000;
+    let overlap = |a: &Real, b: &Real| a.sub(b, hi).contains_zero();
+    let (pl, ph) = (Real::pi(lo), Real::pi(hi));
+    assert!(overlap(&pl, &ph));
+    assert!(ph.rad().top() < -(hi as i64) + 8);
+    assert!(overlap(&Real::ln2(lo), &Real::ln2(hi)));
+    // contra caminos independientes: π = 4·atan(1) (serie genérica) y ln 2 = ln(3/2) + ln(4/3)
+    // (ln con exponente binario 0, sin usar la constante ln 2)
+    let one = Real::from_i64(1);
+    assert!(overlap(&ph, &one.atan(hi).unwrap().mul_pow2(2)));
+    let q = |a: i64, b: i64| Real::from_i64(a).div(&Real::from_i64(b), hi).unwrap();
+    let l2 = q(3, 2).ln(hi).unwrap().add(&q(4, 3).ln(hi).unwrap(), hi);
+    assert!(overlap(&Real::ln2(hi), &l2));
+    // argumento grande, como en A198683 (e^349750 ≈ 2^504588)
+    for x in [Real::from_i64(3), Real::from_i64(349_750)] {
+        let (el, eh) = (x.exp(lo).unwrap(), x.exp(hi).unwrap());
+        assert!(overlap(&el, &eh));
+        let (sl, cl) = x.sin_cos(lo).unwrap();
+        let (sh, ch) = x.sin_cos(hi).unwrap();
+        assert!(overlap(&sl, &sh) && overlap(&cl, &ch));
+        // sen² + cos² = 1 y radio estrecho
+        let one = sh.mul(&sh, hi).add(&ch.mul(&ch, hi), hi).sub(&Real::from_i64(1), hi);
+        assert!(one.contains_zero());
+        assert!(sh.rad().top() < -(hi as i64) + 64);
+    }
+    // división: cociente con la precisión pedida y q·d dentro de la bola del dividendo
+    let a = Real::from_i64(1).div(&Real::from_i64(3), hi).unwrap();
+    let q = a.div(&ph, hi).unwrap();
+    assert!(overlap(&q.mul(&ph, hi), &a));
+    assert!(q.rad().top() < -(hi as i64) + 8);
+}

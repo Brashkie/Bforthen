@@ -220,7 +220,7 @@ Bforthen/
   | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido |
   | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — |
   | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19621** | **51512** | **136581** |
-  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19588 – 19621 | 51351 – 51512 | 135842 – 136581 |
+  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19588 – 19621 | 51351 – 51512 | 135843 – 136581 |
 
   - **Igualdades demostradas** (`formas.rs`): cada exponente se escribe de forma exacta como
     c₀ + Σ cⱼ·X(Fⱼ), con X(F) = exp(iπ/2·F) y coeficientes enteros gaussianos. Dos valores son
@@ -273,17 +273,22 @@ Bforthen/
   - **a(16) = 136581** (2026-12-13, `bforthen torres 16`): 238 619 candidatos, 102 038 igualdades
     demostradas por forma exacta, 4221 casi-igualdades separadas y 737 monstruos (282
     astronómicos, 213 opacos, 146 libres, 38 dobles, 32 «casi 1» y 26 «casi normal»). Además,
-    2 valores normales con |E| > 10³⁰⁸ que nada separa de otro: ya **no se fusionan sin
-    demostración**, se cuentan como distintos e indecisos. Horquilla demostrada **135842 ≤ a(16)
-    ≤ 136581**, igual con 256 y con 512 bits. El contraste independiente da también **136581**
-    (135 844 claves = las 135 842 clases más los 2 indecisos; 3253 vecinas separadas subiendo
-    bits; los únicos 2 pares sin separar son esos mismos 2).
+    2 valores normales con |E| > 10³⁰⁸ que ni 16384 bits separan de otro. **Nunca se fusiona
+    sin demostración**, y en los dos pares la diferencia resulta ser un número real (formas
+    conjugadas), así que todo depende de Re(E₁ − E₂) mod 4:
+    - Con |E| ≈ 2^504 581, una evaluación dirigida a 2^19 = 524 288 bits los **separa** (2026-12-14).
+    - Con |E| ≈ 2^402 000 000 harían falta 400 millones de bits: queda indeciso y cuenta como
+      distinto.
+
+    Horquilla demostrada **135843 ≤ a(16) ≤ 136581**, igual con 256 y con 512 bits. El contraste
+    independiente da también **136581** (135 844 claves = las 135 843 clases más el indeciso;
+    3254 vecinas separadas subiendo bits; el único par sin separar es ese mismo).
   - **Tercera vía en Fortran** (`complex(16)`, sin bolas ni formas): coincide con OEIS hasta
     n = 11 con 0 dudosos. En n = 12 hay pares que coinciden en más de 31 cifras, así que real(16)
     ya no basta.
-  - Tiempo con 256 bits: 10,6 s hasta n = 13, 8 s hasta n = 14, 84 s hasta n = 15 y 187 s hasta
-    n = 16 (386 MB de pico). El contraste tarda 101 s en n = 15 y 4 minutos en n = 16 (566 MB).
-    Tres optimizaciones medidas:
+  - Tiempo con 256 bits: 10,6 s hasta n = 13, 8 s hasta n = 14, 27 s hasta n = 15 y 10,5 minutos
+    hasta n = 16 (8 de ellos en la evaluación a 524 288 bits; 391 MB de pico). `torres 16 256
+    contrastar` completo: 17 minutos. Cuatro optimizaciones medidas:
     - La caché compartida de evaluaciones de formas lo hizo 2,4 veces más rápido en n = 14 (262 s
       → 108 s con contraste).
     - El producto y la división de enteros grandes en **Zig** (Karatsuba y Knuth) lo hicieron
@@ -293,6 +298,15 @@ Bforthen/
       escaladas en n = 15. Ahora van aparte. El contraste de n = 15 bajó de 608 s a **101 s
       (6,0×)** con los mismos resultados, y el de n = 16, que no terminaba en 3 horas, tarda 4
       minutos.
+    - **Bolas a gran precisión** (`bola.rs`):
+      - π y ln 2 se calculan dividiendo entre m² en lugar de multiplicar: coste lineal por
+        término.
+      - `exp` y `sen/cos` usan una reducción s ≈ √wp por encima de 4096 bits (Brent).
+      - La división ya no duplica el dividendo.
+      - Las constantes se guardan con margen proporcional.
+
+      Resultado: π a 131 072 bits pasa de 8,0 s a 4,3 s; a 524 288 bits, de horas a minutos.
+      `torres 15 256 contrastar` baja de 178 s a **139 s (1,29×)** con los mismos resultados.
 
   **Familia a^a^…^a** (2026-12-12, `bforthen potencias 3 18`): la misma pregunta con base entera
   en lugar de i. Con base real positiva vale (xʸ)ᶻ = x^(yz), así que la igualdad se decide **sin

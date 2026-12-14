@@ -4,6 +4,39 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: a(16) con horquilla [135843, 136581] y bolas rápidas a gran precisión
+
+- **Escalada dirigida** (`torres.rs`, `escalate_far`):
+  - Se aplica a dos normales gigantes que ni 16384 bits ni la partición E₀ + δ separan.
+  - Evalúa ambas formas una sola vez con log₂|E| + 256 bits, redondeado a potencia de 2, hasta
+    2^20.
+  - El veredicto se guarda por par de formas escritas, así la pasada con 2p bits y el contraste
+    lo reutilizan.
+- **a(16):** de los 2 normales sin separar, el de |E| ≈ 2^504 581 queda **demostrado distinto**
+  a 524 288 bits (468 s). El otro, con |E| ≈ 2^402 000 000, sigue indeciso.
+  - En los dos, las formas son conjugadas y E₁ − E₂ es real.
+  - Horquilla **135843 ≤ a(16) ≤ 136581**.
+  - Contraste igual: 1 par sin separar, el mismo indeciso.
+  - `torres 16 256 contrastar`: 17 minutos.
+- **Bolas** (`bola.rs`):
+  - π (Machin) y ln 2 (atanh 1/3) con `atan_inv`: cada potencia se obtiene dividiendo entre m²,
+    que ocupa un limb. Antes era un producto completo: más de 100 000 productos de 524 288 bits.
+  - `exp` y `sin_cos` con reducción s ≈ √wp por encima de 4096 bits (Brent). Por debajo, el s de
+    siempre.
+  - `Real::div` desplaza el dividendo solo lo necesario para p + 2 bits de cociente.
+  - Las constantes en caché se guardan con un margen de p/16: las peticiones crecientes ya no
+    las recalculan.
+  - Medido:
+    - π a 131 072 bits: 8,0 s → 4,3 s.
+    - `exp` a 131 072 bits: 6 s → 1 s.
+    - `torres 15 256 contrastar`, A/B intercalado: 178 s → **139 s (1,29×)**, mismos resultados.
+    - Prueba de a(15): 40 s → 27 s.
+  - Huellas de `medir` sin cambios.
+- Prueba nueva `bolas_a_gran_precision_contienen_las_de_siempre` (fase22):
+  - Compara π con 4·atan(1) y ln 2 con ln(3/2) + ln(4/3), por caminos independientes.
+  - Comprueba exp y sen/cos con argumento 349 750, y la división.
+  - Mata tres mutantes: signos de la serie, atanh/atan cambiados y división corta.
+
 ### Añadido: A198683 a(16) = 136581, enteros grandes en Zig, tercera vía Fortran y regla «nunca fusionar sin demostración»
 
 - **a(16) = 136581**, horquilla demostrada **[135842, 136581]** (`torres 16 256`, 187 s con

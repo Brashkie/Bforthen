@@ -150,10 +150,13 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
   - ~~a(14)~~: hecho (2026-12-12): **19621**, horquilla demostrada [19588, 19621], contraste igual.
   - ~~a(15)~~: hecho (2026-12-12): **51512**, horquilla demostrada [51351, 51512], contraste
     igual. Hizo falta la partición E₀ + δ (casi-igualdades de 10^(−150000)) y los valores libres.
-  - ~~a(16)~~: hecho (2026-12-13): **136581**, horquilla demostrada [135842, 136581], 187 s;
+  - ~~a(16)~~: hecho (2026-12-13): **136581**, horquilla demostrada [135843, 136581] (2026-12-14);
     contraste igual en 4 minutos (antes no terminaba: la ventana de vecinas con ±∞). Siguiente:
-    - Separar los 2 normales con |E| > 10³⁰⁸ que quedan indecisos (subirían la cota inferior
-      a 135844).
+    - ~~Separar los 2 normales con |E| > 10³⁰⁸~~: uno separado a 524 288 bits (2026-12-14),
+      cota inferior 135843. El otro (|E| ≈ 2^(4·10⁸)) pediría multiplicación por FFT y 400
+      millones de bits.
+    - π y ln 2 por *binary splitting*: siguen siendo cuadráticos y la evaluación a 524 288 bits
+      tarda 8 minutos.
     - Reducir los 146 libres de n = 16 antes de a(17), empezando por los 64 de «nivel 3» y los
       35 de «fase indecidible».
     - O estrechar las horquillas: casi todos los monstruos son de fase desconocida.

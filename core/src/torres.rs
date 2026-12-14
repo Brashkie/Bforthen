@@ -728,7 +728,8 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 // formas distintas: puede ser una casi-igualdad (p. ej. 1 − 10^−1299)
                 if let (Some(fc), Some(fu)) = (fid[c], fid[u])
                     && (escalate(&formas, fc, fu, pmax) == Cmp::Distinto
-                        || casi_cmp(&mut formas, fc, fu, pmax) == Cmp::Distinto)
+                        || casi_cmp(&mut formas, fc, fu, pmax) == Cmp::Distinto
+                        || escalate_far(&formas, fc, fu) == Cmp::Distinto)
                 {
                     separadas += 1;
                     continue;
@@ -886,6 +887,54 @@ fn escalate(formas: &Formas, a: u32, b: u32, pmax: u64) -> Cmp {
         p *= 2;
     }
     Cmp::Igual
+}
+
+/// Último recurso para dos normales gigantes (|E| ≈ 2^t, con t de cientos de miles) que ni
+/// `pmax` bits ni la partición separan: decidir Re(E₁ − E₂) mod 4 pide unos t + 256 bits. Se
+/// evalúan las dos formas una vez con esa precisión si cabe en `PFAR` bits.
+const PFAR: u64 = 1 << 20;
+
+thread_local! {
+    /// Veredictos de [`escalate_far`] por par de formas escritas (los números de forma cambian
+    /// de una ejecución a otra; el texto no). Cada uno cuesta minutos y `torres` repite el cálculo
+    /// con p y 2p: el segundo lo reutiliza.
+    static FAR: std::cell::RefCell<std::collections::HashMap<(String, String), Cmp>> =
+        Default::default();
+}
+
+fn escalate_far(formas: &Formas, a: u32, b: u32) -> Cmp {
+    let (sa, sb) = (formas.show(a), formas.show(b));
+    let key = if sa <= sb { (sa, sb) } else { (sb, sa) };
+    if let Some(r) = FAR.with(|c| c.borrow().get(&key).copied()) {
+        return r;
+    }
+    let r = escalate_far_raw(formas, a, b);
+    FAR.with(|c| c.borrow_mut().insert(key, r));
+    r
+}
+
+fn escalate_far_raw(formas: &Formas, a: u32, b: u32) -> Cmp {
+    let top = |id| {
+        eval_cached(formas, id, 1024).map(|e: Complex| {
+            let t = |r: &Real| r.top().unwrap_or(0).max(r.rad().top());
+            t(&e.re).max(t(&e.im))
+        })
+    };
+    let (Some(ta), Some(tb)) = (top(a), top(b)) else {
+        return Cmp::Igual;
+    };
+    let need = (ta.max(tb).max(0) as u64 + 256).next_power_of_two();
+    if need > PFAR {
+        return Cmp::Igual;
+    }
+    let p = need.max(2048);
+    match (
+        eval_form(formas, a, p, &mut Default::default()),
+        eval_form(formas, b, p, &mut Default::default()),
+    ) {
+        (Some(x), Some(y)) => cmp_fin(&x, &y, p),
+        _ => Cmp::Igual,
+    }
 }
 
 /// Una forma partida en E = E₀ + δ: E₀ sin los términos diminutos (forma exacta y bola) y, si
@@ -1174,6 +1223,7 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
             }
             if escalate(&formas, reps[i].0, reps[j].0, pmax) == Cmp::Distinto
                 || casi_cmp(&mut formas, reps[i].0, reps[j].0, pmax) == Cmp::Distinto
+                || escalate_far(&formas, reps[i].0, reps[j].0) == Cmp::Distinto
             {
                 separadas += 1;
             } else {

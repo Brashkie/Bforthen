@@ -380,7 +380,9 @@ impl Real {
     /// `self / o`; `None` si la bola de `o` contiene el 0.
     pub fn div(&self, o: &Real, p: u64) -> Option<Real> {
         let low = o.mag_lower()?;
-        let k = p + o.m.mag().bits() + 2;
+        // desplazamiento justo para que el cociente tenga p + 2 bits: si el dividendo ya los
+        // tiene, no hace falta duplicarlo (en las series con divisor pequeño, la mitad de trabajo)
+        let k = (p + o.m.mag().bits() + 2).saturating_sub(self.m.mag().bits());
         let (q, _) = self.m.mag().shl(k).divrem(o.m.mag());
         let e = self.e - k as i64 - o.e;
         let neg = self.m.is_neg() != o.m.is_neg();
@@ -494,24 +496,61 @@ impl Real {
         }
     }
 
+    /// atan(1/m) (o atanh(1/m) si `hyp`) para un entero m ≥ 3: las potencias x^(2j+1) se obtienen
+    /// dividiendo entre m² (un limb), coste lineal por término en lugar de un producto completo.
+    /// A 2^19 bits es lo que separa segundos de horas.
+    fn atan_inv(m: i64, p: u64, hyp: bool) -> Real {
+        let wp = p + 16;
+        let m2 = Real::from_i64(m * m);
+        let mut pw = Real::from_i64(1)
+            .div(&Real::from_i64(m), wp)
+            .expect("m ≠ 0");
+        let mut sum = Real::zero();
+        let target = pw.top().unwrap_or(0) - wp as i64;
+        let mut j: i64 = 0;
+        loop {
+            let term = pw
+                .div(&Real::from_i64(2 * j + 1), wp)
+                .expect("divisor no nulo");
+            if term.mag_upper().top() < target {
+                // atan: serie alterna decreciente, resto ≤ término; atanh con x ≤ 1/3: resto ≤
+                // término·9/8 < 2·término
+                let t = Real::tail(&term);
+                return sum.widen(t.add(t)).round(p);
+            }
+            sum = if hyp || j % 2 == 0 {
+                sum.add(&term, wp)
+            } else {
+                sum.sub(&term, wp)
+            };
+            pw = pw.div(&m2, wp).expect("m² ≠ 0");
+            j += 1;
+        }
+    }
+
     /// π (Machin: 16·atan(1/5) − 4·atan(1/239)).
     pub fn pi(p: u64) -> Real {
         cached(&PI_CACHE, p, |wp| {
-            let a = Real::atan_series(&Real::from_i64(1).div(&Real::from_i64(5), wp).unwrap(), wp);
-            let b = Real::atan_series(
-                &Real::from_i64(1).div(&Real::from_i64(239), wp).unwrap(),
-                wp,
-            );
+            let a = Real::atan_inv(5, wp, false);
+            let b = Real::atan_inv(239, wp, false);
             a.mul_pow2(4).sub(&b.mul_pow2(2), wp)
         })
     }
 
     /// ln 2 = 2·atanh(1/3).
     pub fn ln2(p: u64) -> Real {
-        cached(&LN2_CACHE, p, |wp| {
-            Real::atanh_series(&Real::from_i64(1).div(&Real::from_i64(3), wp).unwrap(), wp)
-                .mul_pow2(1)
-        })
+        cached(&LN2_CACHE, p, |wp| Real::atan_inv(3, wp, true).mul_pow2(1))
+    }
+
+    /// Reducción para las series de exp y sen/cos: el argumento se divide entre 2^s. A precisión
+    /// normal s fijo (12 o 10, los valores de siempre); a partir de 4096 bits, s ≈ √wp (Brent):
+    /// ~√wp términos y ~√wp cuadrados en lugar de ~wp/s términos.
+    fn reduction(base: i64, p: u64) -> i64 {
+        if p <= 4096 {
+            base
+        } else {
+            base.max((p as f64).sqrt() as i64 / 2)
+        }
     }
 
     /// exp(x). `None` si |x| ≥ 2^60 (el resultado no cabe con exponente de 64 bits) o r ≥ 1.
@@ -524,7 +563,8 @@ impl Real {
             return None;
         }
         let c = self.mid();
-        let s: i64 = 12;
+        // cada cuadrado dobla el error relativo: s bits de más
+        let s = Real::reduction(12, p + top.max(0) as u64);
         let wp = p + s as u64 + 40 + top.max(0) as u64;
         let ln2 = Real::ln2(wp);
         let n = c
@@ -565,8 +605,11 @@ impl Real {
         if self.r.top() >= 2 || top > 1 << 20 {
             return None;
         }
-        let s: i64 = 10;
-        let wp = p + top + s as u64 + 40;
+        // el ángulo doble puede multiplicar el error hasta por 4: 2s bits de más (con el s fijo de
+        // siempre, s + 40 ya bastaba y se deja igual)
+        let s = Real::reduction(10, p + top);
+        let extra = if s > 10 { s as u64 } else { 0 };
+        let wp = p + top + s as u64 + 40 + extra;
         let two_pi = Real::pi(wp).mul_pow2(1);
         let k = c.div(&two_pi, top + 16)?.round_mid_to_int()?;
         let t = c.sub(&two_pi.mul(&Real::from_int(k), wp), wp); // |t| ≲ π
@@ -712,7 +755,9 @@ fn cached(
         {
             return v.clone().round(p);
         }
-        let wp = p + 32;
+        // margen proporcional: las peticiones llegan con precisiones ligeramente crecientes
+        // (p + s + 40 + top) y con un margen fijo cada una recalculaba la constante entera
+        let wp = p + 32 + p / 16;
         let v = f(wp);
         *c.borrow_mut() = Some((wp, v.clone()));
         v.round(p)
