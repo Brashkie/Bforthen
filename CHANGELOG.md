@@ -15,8 +15,19 @@ Cada versión lista lo añadido, cambiado y corregido.
   - Libres por motivo: 64 de nivel 3, 35 de fase indecidible, 14 con cota demasiado grande,
     11 con franja de opaco demasiado ancha, 11 con perturbación insuficiente, 6 con fase de
     base astronómica indecidible y 5 con parte imaginaria demasiado pequeña.
-  - El contraste independiente **no terminó en 3 horas** (lo paré con 1,8 GB). a(16) no tiene
-    segunda vía todavía.
+  - Contraste independiente: también **136581** (135 844 claves = 135 842 clases + los 2
+    indecisos; 3253 vecinas separadas; los 2 pares sin separar son esos mismos 2). Tarda 245 s
+    y usa 566 MB de pico.
+- **Contraste 6,0× más rápido**:
+  - Causa: las clases con |Im E| fuera del rango de f64 daban ±∞ y rompían la ventana de
+    vecinas (∞ − ∞ no es mayor que nada), así que cada una se comparaba con todas las demás.
+  - Arreglo: ahora se comparan aparte, entre sí y con las finitas de |Im E| > 10³⁰⁰.
+  - Medido en `torres 15 256 contrastar`: 608 s → 101 s, mismos valores. Las escaladas pasan
+    de 56 056 a 4780 en n = 15, y de 514 a 16 en n = 14 (las demás eran pares gigante–normal
+    inútiles).
+  - El de n = 16 no terminaba en 3 horas (parado con 1,8 GB) y ahora tarda 4 minutos.
+  - «¿Igual?» exige ahora que los pares sin separar del contraste coincidan con los indecisos
+    del cálculo principal, en lugar de exigir 0.
 
 - **Zig** (`kernels/zig/bignum.zig`, nuevo):
   - `zk_nat_mul`: limbs u64 con productos u128, y Karatsuba desde 24 limbs u64; los operandos

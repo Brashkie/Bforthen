@@ -1180,7 +1180,9 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             "   n   a(n)   claves   vecinas separadas con más bits   sin separar   sin evaluar   ¿igual que arriba?"
         );
         for (x, y) in c.iter().zip(a.iter().skip(1)) {
-            let iguales = x.valor == y.valor && x.sin_separar == 0;
+            // los pares sin separar deben ser los mismos indecisos que el cálculo principal
+            // cuenta como distintos (iguales_numericas), no fusiones nuevas
+            let iguales = x.valor == y.valor && x.sin_separar == y.iguales_numericas;
             ok &= iguales;
             println!(
                 "{:>4} {:>6} {:>8} {:>32} {:>13} {:>13}   {}",

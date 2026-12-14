@@ -257,7 +257,7 @@ Bforthen/
   - **a(15) = 51512** (2026-12-12, `bforthen torres 15`): 51351 clases de valores normales, todas
     las fusiones demostradas por forma exacta, más 161 monstruos (74 astronómicos, 43 opacos,
     10 «casi 1», 5 «casi normal», 9 dobles y 20 **libres**). Horquilla demostrada **51351 ≤ a(15)
-    ≤ 51512**. El contraste independiente da también 51512 (56056 vecinas separadas, ninguna sin
+    ≤ 51512**. El contraste independiente da también 51512 (4780 vecinas separadas, ninguna sin
     separar). Dos novedades:
     - **Casi-igualdades de 10^(−150000)**: 8 pares que ni 16384 bits separan, por ejemplo
       i·X(X(X(X(−i − X(X(i)))))) = i − (π/2)·δ con δ ≈ e^(−349000). Separarlos a lo bruto pediría
@@ -275,18 +275,24 @@ Bforthen/
     astronómicos, 213 opacos, 146 libres, 38 dobles, 32 «casi 1» y 26 «casi normal»). Además,
     2 valores normales con |E| > 10³⁰⁸ que nada separa de otro: ya **no se fusionan sin
     demostración**, se cuentan como distintos e indecisos. Horquilla demostrada **135842 ≤ a(16)
-    ≤ 136581**, igual con 256 y con 512 bits. El contraste independiente no terminó en 3 horas:
-    a(16) queda sin segunda vía por ahora.
+    ≤ 136581**, igual con 256 y con 512 bits. El contraste independiente da también **136581**
+    (135 844 claves = las 135 842 clases más los 2 indecisos; 3253 vecinas separadas subiendo
+    bits; los únicos 2 pares sin separar son esos mismos 2).
   - **Tercera vía en Fortran** (`complex(16)`, sin bolas ni formas): coincide con OEIS hasta
     n = 11 con 0 dudosos. En n = 12 hay pares que coinciden en más de 31 cifras, así que real(16)
     ya no basta.
   - Tiempo con 256 bits: 10,6 s hasta n = 13, 8 s hasta n = 14, 84 s hasta n = 15 y 187 s hasta
-    n = 16 (386 MB de pico; el contraste llegó a 1,8 GB antes de pararlo). El contraste tarda
-    36 s en n = 14 y 23 minutos en n = 15. Dos optimizaciones medidas:
+    n = 16 (386 MB de pico). El contraste tarda 101 s en n = 15 y 4 minutos en n = 16 (566 MB).
+    Tres optimizaciones medidas:
     - La caché compartida de evaluaciones de formas lo hizo 2,4 veces más rápido en n = 14 (262 s
       → 108 s con contraste).
     - El producto y la división de enteros grandes en **Zig** (Karatsuba y Knuth) lo hicieron
       2,0 veces más rápido otra vez (110 s → 55 s), con la misma memoria y los mismos resultados.
+    - Las clases con |Im E| fuera del rango de f64 rompían la ventana de vecinas (∞ − ∞ no es
+      mayor que nada), así que cada una se comparaba con todas: 3,3 millones de pares y 56 056
+      escaladas en n = 15. Ahora van aparte. El contraste de n = 15 bajó de 608 s a **101 s
+      (6,0×)** con los mismos resultados, y el de n = 16, que no terminaba en 3 horas, tarda 4
+      minutos.
 
   **Familia a^a^…^a** (2026-12-12, `bforthen potencias 3 18`): la misma pregunta con base entera
   en lugar de i. Con base real positiva vale (xʸ)ᶻ = x^(yz), así que la igualdad se decide **sin

@@ -1064,7 +1064,8 @@ pub struct Contraste {
     pub claves: usize,
     /// Pares de clases vecinas que las bolas de 1024 bits no separaban y la reevaluación sí.
     pub separadas_con_mas_bits: usize,
-    /// Pares de clases con claves distintas que ni 16384 bits separan (deben ser 0).
+    /// Pares de clases con claves distintas que ni 16384 bits ni la partición E₀ + δ separan:
+    /// cuentan como distintos, y deben coincidir con los indecisos del cálculo principal.
     pub sin_separar: usize,
     /// Clases cuya forma no se pudo evaluar a 1024 bits (fase astronómica): se usó la bola del
     /// cálculo principal.
@@ -1138,25 +1139,45 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
             }
         }
         reps.sort_by(|a, b| a.2.im.to_f64().total_cmp(&b.2.im.to_f64()));
-        // 3) vecinas: toda pareja dentro de la ventana debe separarse
+        // 3) vecinas: toda pareja dentro de la ventana debe separarse. Las clases con |Im E| fuera
+        // del rango de f64 (±∞ al convertir) no caben en la ventana: ∞ − ∞ no es mayor que nada y
+        // cada una acababa comparada con todas las demás (3,3 millones de pares en n = 15). Van
+        // aparte: entre sí y con las finitas de |Im E| > 10³⁰⁰, las únicas que pueden estar cerca.
         let (mut separadas, mut sin_separar) = (0, 0);
-        for i in 0..reps.len() {
+        let mut pairs: Vec<(usize, usize)> = vec![];
+        let fin: Vec<usize> = (0..reps.len())
+            .filter(|&i| reps[i].2.im.to_f64().is_finite())
+            .collect();
+        let big: Vec<usize> = (0..reps.len())
+            .filter(|&i| !reps[i].2.im.to_f64().is_finite())
+            .collect();
+        for (a, &i) in fin.iter().enumerate() {
             let xi = reps[i].2.im.to_f64();
-            for j in i + 1..reps.len() {
-                let xj = reps[j].2.im.to_f64();
-                if xj - xi > 1e-9 * (1.0 + xi.abs()) {
+            for &j in &fin[a + 1..] {
+                if reps[j].2.im.to_f64() - xi > 1e-9 * (1.0 + xi.abs()) {
                     break;
                 }
-                if cmp_fin(&reps[i].2, &reps[j].2, pe) == Cmp::Distinto {
-                    continue;
-                }
-                if escalate(&formas, reps[i].0, reps[j].0, pmax) == Cmp::Distinto
-                    || casi_cmp(&mut formas, reps[i].0, reps[j].0, pmax) == Cmp::Distinto
-                {
-                    separadas += 1;
-                } else {
-                    sin_separar += 1;
-                }
+                pairs.push((i, j));
+            }
+        }
+        for (a, &i) in big.iter().enumerate() {
+            pairs.extend(big[a + 1..].iter().map(|&j| (i, j)));
+            pairs.extend(
+                fin.iter()
+                    .filter(|&&j| reps[j].2.im.to_f64().abs() > 1e300)
+                    .map(|&j| (i, j)),
+            );
+        }
+        for (i, j) in pairs {
+            if cmp_fin(&reps[i].2, &reps[j].2, pe) == Cmp::Distinto {
+                continue;
+            }
+            if escalate(&formas, reps[i].0, reps[j].0, pmax) == Cmp::Distinto
+                || casi_cmp(&mut formas, reps[i].0, reps[j].0, pmax) == Cmp::Distinto
+            {
+                separadas += 1;
+            } else {
+                sin_separar += 1;
             }
         }
         // 4) monstruos: se fusionan solo por clave exacta (nunca por igualdad numérica)
