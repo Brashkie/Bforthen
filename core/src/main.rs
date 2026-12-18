@@ -1112,7 +1112,7 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             (true, true, Some(k)) if k == x.valor => "coincide".to_string(),
             (true, true, Some(_)) => "DIFIERE de OEIS".to_string(),
             (true, true, None) => "NUEVO (iguales a la precisión usada)".to_string(),
-            (true, false, _) => format!("CONJETURA: entre {} y {}", x.valor - x.indecisos, x.valor),
+            (true, false, _) => format!("CONJETURA: entre {} y {}", x.cota.max(y.cota), x.valor),
         };
         println!(
             "{:>4} {:>6} {:>12} {:>21} {:>14} {:>13} {:>11}   {:>5}   {estado}",

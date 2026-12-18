@@ -214,11 +214,57 @@ fn a198683_a14_con_horquilla_rigurosa() {
     // toda fusión demostrada por forma exacta; ninguna solo numérica
     assert_eq!(x.iguales_numericas, 0);
     assert_eq!(x.contradicciones, 0);
-    // a(14) = 19621 si ningún monstruo coincide por accidente; horquilla demostrada [19588, 19621]
+    // a(14) = 19621 si ningún monstruo coincide por accidente; horquilla demostrada [19604, 19621]:
+    // 19588 normales más 16 monstruos distintos de todo lo demás, dos a dos
     assert_eq!(x.valor, 19621);
     assert_eq!(x.valor - x.indecisos, 19588);
+    assert_eq!(x.cota, 19604);
+    // 7 valores 1 + e^(−10^34), que antes se tomaban por astronómicos de fase desconocida
+    let mini = x.tipos.iter().filter(|&&k| k == "casi 1 (mini)").count();
+    assert_eq!(mini, 7);
+    // la cota nueva nunca es peor que restar todos los indecisos
+    for x in &t {
+        assert!(
+            x.valor - x.indecisos <= x.cota && x.cota <= x.valor,
+            "n = {}",
+            x.n
+        );
+    }
     // a(13): [7540, 7541]
     assert_eq!((t[12].valor, t[12].indecisos), (7541, 1));
+    assert_eq!(t[12].cota, 7540);
+}
+
+/// La cota inferior es el tamaño de un conjunto distinto dos a dos: en grafos pequeños al azar no
+/// puede pasar del máximo exacto (fuerza bruta).
+#[test]
+fn cota_inferior_no_supera_el_maximo_exacto() {
+    use bforthen::torres::cota_inferior;
+    let mut r = bforthen::rng::Rng::new(198683);
+    let mut iguales = 0;
+    for _ in 0..2000 {
+        let n = 1 + r.below(10) as usize;
+        let dudas: Vec<Option<Vec<usize>>> = (0..n)
+            .map(|i| (r.below(5) > 0).then(|| (0..i).filter(|_| r.below(4) == 0).collect()))
+            .collect();
+        let max = (0u32..1 << n)
+            .filter(|s| {
+                (0..n).filter(|i| s >> i & 1 == 1).all(|i| match &dudas[i] {
+                    None => false,
+                    Some(d) => d.iter().all(|j| s >> j & 1 == 0),
+                })
+            })
+            .map(|s| s.count_ones() as usize)
+            .max()
+            .unwrap();
+        let c = cota_inferior(100, &dudas);
+        assert!(c <= 100 + max, "{dudas:?}");
+        iguales += usize::from(c == 100 + max);
+    }
+    assert!(
+        iguales > 1800,
+        "la búsqueda voraz solo acierta {iguales} de 2000"
+    );
 }
 
 /// Alrededor de 1 minuto en release: `cargo test --release -- --ignored a198683_a15`.
@@ -231,8 +277,11 @@ fn a198683_a15_con_horquilla_rigurosa() {
     // las casi-igualdades de tamaño 10^(−150000) se separan partiendo la forma en E₀ + δ
     assert_eq!(x.iguales_numericas, 0);
     assert_eq!(x.contradicciones, 0);
-    assert_eq!(x.valor, 51512);
+    // 51505 y no 51512: con W diminuto, (i^W)^i = (i^i)^W = e^(−πW/2) (7 pares que antes se
+    // contaban dos veces)
+    assert_eq!(x.valor, 51505);
     assert_eq!(x.valor - x.indecisos, 51351);
-    // 20 candidatos libres (fuera del método): nada se afirma de ellos
-    assert_eq!(x.tipos.iter().filter(|&&k| k == "libre").count(), 20);
+    assert_eq!(x.cota, 51420);
+    // candidatos libres (fuera del método): nada se afirma de ellos
+    assert_eq!(x.tipos.iter().filter(|&&k| k == "libre").count(), 16);
 }

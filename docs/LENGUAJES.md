@@ -117,6 +117,13 @@ se escribe en el proyecto.
     limbs extremos, (2^k − 1)² hasta k = 50000). La división se comprueba con q·d + r = u,
     r < d (3000 casos y los bordes de la corrección de q̂). Mutaciones comprobadas: sin la resta
     de z₂ en Karatsuba o sin la corrección de q̂, la prueba falla.
+- Producto de números muy grandes (`kernels/zig/ntt.zig`, 2026-12-18): transformada numérica
+  módulo p = 2⁶⁴ − 2³² + 1.
+  - Un solo primo: dígitos de b ≤ 24 bits con min(dígitos)·(2^b − 1)² < p, así que no hay CRT.
+    La reducción de 128 bits son sumas y desplazamientos.
+  - Lo llama `zk_nat_mul` desde 2500 limbs u64 (1250 en cuadrados). Frente a Karatsuba: empata
+    en el umbral, 1,0–1,5× a 3000–4096 limbs (según el relleno) y 1,9× a 8192 (`medir`).
+  - Pruebas en `tests/fase22.rs`: contra Karatsuba forzado y contra (2^k − 1)².
 
 #### Lo que se midió y se descartó (`bforthen medir`, mejor de 5 pasadas, misma huella)
 | Cambio | Aptitud por fórmula | Decisión |

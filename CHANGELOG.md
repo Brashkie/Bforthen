@@ -4,6 +4,75 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Corregido: a(15) = 51505 y a(16) = 136530 (no 51512 ni 136581), con horquillas más estrechas
+
+| n | valor antes | valor ahora | horquilla antes | horquilla ahora | ancho |
+|---|---|---|---|---|---|
+| 14 | 19621 | 19621 | 19588 – 19621 | **19604 – 19621** | 33 → 17 |
+| 15 | 51512 | **51505** | 51351 – 51512 | **51420 – 51505** | 161 → 85 |
+| 16 | 136581 | **136530** | 135843 – 136581 | **135953 – 136530** | 738 → 577 |
+
+Las horquillas anteriores eran correctas; los valores contaban repetidos. El contraste
+independiente da los valores nuevos en n = 2..16.
+
+- **Categoría «mini»** (`Val::Mini`): E = exp(l) con Re l ≤ −2⁵⁹. No es un valor enorme, sino
+  1 + e^(−10³⁴). Antes se tomaba por astronómico de fase desconocida.
+  - Reglas exactas para mini^normal y normal^mini, y comparación con las demás categorías.
+  - En n = 14 eran 7 de los 19 «astronómicos». Los libres bajan de 20 a 16 (n = 15) y de 146 a
+    98 (n = 16).
+- **Igualdades nuevas demostradas:** los minis y los libres llevan ahora forma exacta. Los 7 pares
+  de n = 15 son (i^W)^i = (i^i)^W = e^(−πW/2), con W diminuto: el logaritmo principal de i^W es
+  W·iπ/2.
+- **Cota inferior nueva** (`cota_inferior`): tamaño de un conjunto de valores demostrados distintos
+  dos a dos, elegido de forma voraz. Sustituye a «valor − indecisos».
+- **Rigor:**
+  - Opaco frente a astronómico daba siempre «distinto». Ahora exige que |Im E| del astronómico
+    quede fuera de la franja.
+  - Si la base es exactamente 1 lo decide la forma, no que la bola contenga el 0.
+  - Al ignorar la parte real desconocida de una base astronómica se exige ln|Im E| > p + 16
+    (antes 64, menos que la precisión declarada).
+  - La comparación de un casi con E₀ incluye el tamaño máximo de la perturbación.
+- Lo que sigue limitado: los 50 libres de «nivel 3» de n = 16 salen todos de un doble o de otro
+  libre. Combinar dos monstruos exige n ≥ 24.
+- Tiempo de `torres 16 256 contrastar`: 778 s, con la ejecución de n = 15 a la vez.
+- Pruebas: a(14) y a(15) con las cotas nuevas, y `cota_inferior` contra fuerza bruta en 2000
+  grafos. 136 en verde.
+
+### Añadido: producto por NTT en Zig para números muy grandes
+
+- **Zig** (`kernels/zig/ntt.zig`, nuevo): producto por transformada numérica módulo
+  p = 2⁶⁴ − 2³² + 1.
+  - Un solo primo con dígitos de hasta 24 bits, en lugar de los tres primos previstos: cada
+    coeficiente es exacto y no hace falta CRT.
+  - Mariposas de base 4 (la raíz cuarta de la unidad es ±2⁴⁸, un desplazamiento) y longitudes
+    2^k y 3·2^k. Sin tablas ni memoria propia.
+  - a·a ahorra una de las tres transformadas.
+  - Umbrales medidos: 2500 limbs u64 (160 000 bits) para el producto y 1250 (80 000) para el
+    cuadrado. Por debajo sigue Karatsuba.
+- **Rust** (`bigint.rs`): `Nat::mul_zig` permite forzar el algoritmo (`Alg`) en pruebas y medidas.
+- **Bolas** (`bola.rs`), solo por encima de 4096 bits, salvo el último punto:
+  - Los términos de Taylor de `exp` y `sin_cos` llevan solo los bits que influyen en la suma.
+  - π y ln 2 redondean T y B·Q antes de dividir: B·Q tenía varias veces más bits de los
+    necesarios.
+- Medido a 524 288 bits, mismo radio. «Sin NTT» lleva ya los cambios de `bola.rs`:
+
+  | | Antes (con NTT) | Sin NTT | Todo |
+  |---|---|---|---|
+  | π | 4,1 s | 1,4 s | **1,2 s** |
+  | ln 2 | 6,6 s | 2,1 s | **1,2 s** |
+  | `exp` | 9,7–11,3 s | 9,4 s | **5,4 s** |
+  | `sin_cos` | 11,0–13,8 s | 12,9 s | **7,5 s** |
+
+  «Antes (con NTT)»: la NTT ya activa, sin los cambios de `bola.rs`.
+- `medir`, producto de 524 288 bits: 9,7 ms (Karatsuba) → 5,2 ms (NTT), misma huella (dos filas
+  nuevas). Las huellas anteriores no cambian.
+- `torres 16 256 contrastar`, versión vieja y nueva a la vez: 893 s → **670 s (1,33×)**; la pasada
+  de 256 bits, 491 s → 282 s. Mismos resultados.
+- `torres 15 256 contrastar`: 168 s → 161 s. Una sola ronda, cerca del ruido.
+- Prueba `producto_ntt_igual_a_karatsuba` (fase22): 120 pares de tamaños, cuadrados y
+  (2^k − 1)² hasta k = 6 500 000. Se detectan los cinco mutantes probados; uno, el acarreo de la
+  reducción, ya lo rechaza la comprobación en compilación.
+
 ### Cambiado: π y ln 2 por *binary splitting*
 
 - `bola.rs`, `atan_inv`: atan(1/m) y atanh(1/m) se suman de forma exacta como T/(B·Q).

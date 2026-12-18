@@ -23,8 +23,10 @@ use crate::formas::{Form, Formas};
 pub enum Val {
     /// E conocido como bola.
     Fin(Complex),
-    /// E = exp(l), |E| astronómico (≥ e^(2^59)).
+    /// E = exp(l), |E| astronómico (≥ e^(2^59)), o con Re l mal conocido.
     Ast(Complex),
+    /// E = exp(l) con Re l ≤ −2^59: no es 0, pero el valor es 1 + algo de tamaño e^(−10^34).
+    Mini(Complex),
     /// Solo se sabe que Im E ∈ [lo, hi], es decir, que el módulo está en [e^(−π·hi/2), e^(−π·lo/2)];
     /// la fase depende de un número que no se puede calcular. (z, w) identifican la construcción.
     Opaco {
@@ -77,6 +79,9 @@ pub struct Termino {
     /// Monstruos nuevos con alguna comparación sin decidir: cada uno puede coincidir, como mucho,
     /// con una clase, así que a(n) está en [valor − indecisos, valor].
     pub indecisos: usize,
+    /// Cota inferior DEMOSTRADA de a(n): tamaño de un conjunto de valores distintos dos a dos, todos
+    /// con demostración (los normales separados más los monstruos que se pueden añadir).
+    pub cota: usize,
     /// Tipo de cada monstruo nuevo de este nivel.
     pub tipos: Vec<&'static str>,
     /// Comparaciones que no se pudieron decidir (cada una cuenta como distinta).
@@ -158,6 +163,29 @@ fn im_log(l: &Complex, p: u64) -> Option<(Ordering, Real)> {
     Some((sg, l.re.add(&ls, p)))
 }
 
+/// Tamaño de un conjunto de valores distintos dos a dos: `base` normales ya separados entre sí más
+/// los monstruos que se puedan añadir. `dudas[i]` = None si el monstruo i no está separado de todos
+/// los normales; si no, los monstruos j < i de los que no se sabe separar. Voraz por número de
+/// dudas: cualquier conjunto válido es una cota correcta, aunque no sea el mayor posible.
+pub fn cota_inferior(base: usize, dudas: &[Option<Vec<usize>>]) -> usize {
+    let mut vec: Vec<Vec<usize>> = vec![vec![]; dudas.len()];
+    for (i, d) in dudas.iter().enumerate() {
+        for &j in d.iter().flatten() {
+            if dudas[j].is_some() {
+                vec[i].push(j);
+                vec[j].push(i);
+            }
+        }
+    }
+    let mut orden: Vec<usize> = (0..dudas.len()).filter(|&i| dudas[i].is_some()).collect();
+    orden.sort_by_key(|&i| (vec[i].len(), i));
+    let mut dentro = vec![false; dudas.len()];
+    for i in orden {
+        dentro[i] = vec[i].iter().all(|&j| !dentro[j]);
+    }
+    base + dentro.iter().filter(|&&x| x).count()
+}
+
 /// Contexto para generar y comparar valores.
 struct Ctx<'a> {
     vals: &'a [Val],
@@ -182,8 +210,25 @@ fn odd_integer(formas: &Formas, f: Option<u32>) -> bool {
     })
 }
 
-/// Genera z^w; `me` es el índice que tendrá el valor nuevo. `Err` si el caso se sale del método.
-fn power(cx: &mut Ctx, z: usize, w: usize, me: usize) -> Result<Val, String> {
+/// ¿Es Λ = E − 4k exactamente 0 (valor 1)? Si la bola contiene el 0 lo decide la forma exacta: un
+/// valor casi 1 no es 1. `Err` si no se puede saber.
+fn lam_cero(formas: &Formas, f: Option<u32>, l: &Complex, k: &Int) -> Result<bool, String> {
+    if !(l.re.contains_zero() && l.im.contains_zero()) {
+        return Ok(false);
+    }
+    let exacto = f.is_some_and(|f| {
+        let g = formas.minus_4k(formas.get(f), k);
+        g.t.is_empty() && g.c0.0.is_zero() && g.c0.1.is_zero()
+    });
+    if exacto {
+        Ok(true)
+    } else {
+        Err("base casi 1, indecidible".into())
+    }
+}
+
+/// Genera z^w. `Err` si el caso se sale del método.
+fn power(cx: &mut Ctx, z: usize, w: usize) -> Result<Val, String> {
     let p = cx.p;
     let tiny = || Complex::new(Real::zero().widen(Rad::pow2(-(p as i64) - 8)), Real::zero());
     match (&cx.vals[z], &cx.vals[w]) {
@@ -217,9 +262,41 @@ fn power(cx: &mut Ctx, z: usize, w: usize, me: usize) -> Result<Val, String> {
                 Some(x) => Ok(Val::Fin(x.mul(&lz, p))),
                 None => {
                     let ll = ln_any(&lz, p + 32).ok_or("Λ = 0 con exponente astronómico")?;
-                    Ok(Val::Ast(arg.add(&ll, p)))
+                    Ok(por_tamano(arg.add(&ll, p), p))
                 }
             }
+        }
+        (Val::Mini(l), Val::Fin(ew)) => {
+            // Λ_z = E_z (Re E_z diminuto, k = 0): E = exp(l + iπ/2·E_w), exacto
+            match por_tamano(l.add(&ipi2(ew, p), p), p) {
+                Val::Ast(l2) if l2.re.sub(&grande(), p).sign() != Some(Ordering::Greater) => {
+                    Err("mini por astronómico, de tamaño intermedio".into())
+                }
+                v => Ok(v),
+            }
+        }
+        (Val::Fin(ez), Val::Mini(l)) => {
+            // E = X(δ)·Λ_z = Λ_z·(1 + iπ/2·δ + O(δ²)) con δ = exp(l)
+            let k = decide_k(cx.formas, ez, cx.fid[z], p, cx.pmax)
+                .ok_or("Λ en el borde ±2, indecidible")?;
+            let lz = lam_k(ez, &k, p);
+            if lam_cero(cx.formas, cx.fid[z], &lz, &k)? {
+                return Ok(Val::Fin(Complex::zero()));
+            }
+            let f0 = cx.fid[z].map(|fz| {
+                let lam = cx.formas.minus_4k(cx.formas.get(fz), &k);
+                cx.formas.intern(lam)
+            });
+            let ipi = Complex::new(Real::zero(), half_pi(p + 32));
+            Ok(Val::Casi {
+                c: lz.mul(&ipi, p).add(&tiny(), p),
+                e0: lz,
+                f0,
+                base: w,
+                kappa: l.re.neg().ln(p).ok_or("ln(−Re l)")?,
+                z,
+                w,
+            })
         }
         (Val::Ast(l), Val::Fin(ew)) => {
             // Λ_z = ρ + i·Im E_z, ρ ∈ (−2, 2] desconocido; E = c·Λ_z con c = exp(iπ/2·E_w)
@@ -240,17 +317,7 @@ fn power(cx: &mut Ctx, z: usize, w: usize, me: usize) -> Result<Val, String> {
                 return Err("Re c indecidible con base astronómica".into());
             }
             let (sg, lim) = im_log(l, p + 32).ok_or("fase de una base astronómica indecidible")?;
-            if lim.sub(&Real::from_i64(64), p).sign() != Some(Ordering::Greater) {
-                return Err("parte imaginaria de una base astronómica demasiado pequeña".into());
-            }
-            let lc = ln_any(&c, p + 32).ok_or("logaritmo de c")?;
-            let mut im = half_pi(p + 32); // ln i = iπ/2
-            if sg == Ordering::Less {
-                im = im.add(&Real::pi(p + 32), p + 32);
-            }
-            // ρ cambia ln E en menos de 4·e^(−|Im E|): muy por debajo de 2^−p
-            let l2 = lc.add(&Complex::new(lim, im), p).add(&tiny(), p);
-            Ok(Val::Ast(l2))
+            ast_por_c(&c, sg, lim, p)
         }
         (Val::Fin(ez), Val::Ast(lw)) => {
             // arg = iπ/2·exp(lw) = exp(la), la = lw + ln(π/2) + iπ/2
@@ -260,7 +327,7 @@ fn power(cx: &mut Ctx, z: usize, w: usize, me: usize) -> Result<Val, String> {
             let k = decide_k(cx.formas, ez, cx.fid[z], p, cx.pmax)
                 .ok_or("Λ en el borde ±2, indecidible")?;
             let lz = lam_k(ez, &k, p);
-            if lz.re.contains_zero() && lz.im.contains_zero() {
+            if lam_cero(cx.formas, cx.fid[z], &lz, &k)? {
                 return Ok(Val::Fin(Complex::zero())); // 1^w = 1
             }
             match cs.sign() {
@@ -271,12 +338,14 @@ fn power(cx: &mut Ctx, z: usize, w: usize, me: usize) -> Result<Val, String> {
                     if kappa.sub(&Real::from_i64(64), p).sign() != Some(Ordering::Greater) {
                         return Err("perturbación no lo bastante pequeña (κ ≤ 64)".into());
                     }
+                    // δ = X·Λ_z con X común a todas las bases: la perturbación de referencia es X
+                    // (índice w) y el coeficiente, Λ_z. Así se distinguen z₁^w y z₂^w.
                     let f0 = Some(cx.formas.intern(crate::formas::Form::constant((0, 0))));
                     Ok(Val::Casi {
                         e0: Complex::zero(),
                         f0,
-                        base: me,
-                        c: Complex::from_i64(1, 0),
+                        base: w,
+                        c: lz,
                         kappa,
                         z,
                         w,
@@ -337,7 +406,7 @@ fn power(cx: &mut Ctx, z: usize, w: usize, me: usize) -> Result<Val, String> {
             let k = decide_k(cx.formas, ez, cx.fid[z], p, cx.pmax)
                 .ok_or("Λ en el borde ±2, indecidible")?;
             let lz = lam_k(ez, &k, p);
-            if lz.re.contains_zero() && lz.im.contains_zero() {
+            if lam_cero(cx.formas, cx.fid[z], &lz, &k)? {
                 return Ok(Val::Fin(Complex::zero()));
             }
             let x0 = ipi2(e0, p)
@@ -384,7 +453,7 @@ fn power(cx: &mut Ctx, z: usize, w: usize, me: usize) -> Result<Val, String> {
             let k = decide_k(cx.formas, ez, cx.fid[z], p, cx.pmax)
                 .ok_or("Λ en el borde ±2, indecidible")?;
             let lz = lam_k(ez, &k, p);
-            if lz.re.contains_zero() && lz.im.contains_zero() {
+            if lam_cero(cx.formas, cx.fid[z], &lz, &k)? {
                 return Ok(Val::Fin(Complex::zero()));
             }
             let mw = lo
@@ -400,25 +469,84 @@ fn power(cx: &mut Ctx, z: usize, w: usize, me: usize) -> Result<Val, String> {
                 w,
             })
         }
-        _ => Err("valor demasiado grande para este método (nivel 3)".into()),
+        (a, b) => Err(format!("nivel 3: {} ^ {}", kind(a), kind(b))),
     }
 }
 
-/// E₀ del «casi» frente a un E normal (con formas): `Distinto` si se separan (la perturbación,
-/// de tamaño e^(−e^64) como mucho, es despreciable frente a 2^−16384).
+/// ¿Es |exp(−e^a)| astronómicamente mayor que |exp(−e^b)| (a < b)? Con e^a·(b − a) > e^64 la
+/// diferencia de logaritmos tapa cualquier coeficiente moderado (ln|c| < 2^60).
+fn domina(a: &Real, b: &Real, p: u64) -> bool {
+    let m = b.sub(a, p);
+    m.sign() == Some(Ordering::Greater)
+        && m.ln(p).is_some_and(|lm| {
+            a.add(&lm, p).sub(&Real::from_i64(64), p).sign() == Some(Ordering::Greater)
+        })
+}
+
+/// 2^59: límite de tamaño (en ln|E|) entre lo normal y lo astronómico o diminuto.
+fn grande() -> Real {
+    Real::dyadic(1, 59)
+}
+
+/// E = exp(l), clasificado: diminuto si Re l ≤ −2^59 demostrado; si no, astronómico.
+fn por_tamano(l: Complex, p: u64) -> Val {
+    if l.re.add(&grande(), p).sign() == Some(Ordering::Less) {
+        Val::Mini(l)
+    } else {
+        Val::Ast(l)
+    }
+}
+
+/// E = c·Λ_z con base astronómica: Λ_z = ρ + i·Im E_z, ρ ∈ (−2, 2] desconocido y ln|Im E_z| = lim.
+fn ast_por_c(c: &Complex, sg: Ordering, lim: Real, p: u64) -> Result<Val, String> {
+    // lim > p: el error de ignorar ρ, 2·e^(−lim), queda por debajo de 2^−p
+    if lim.sub(&Real::from_i64(p as i64 + 16), p).sign() != Some(Ordering::Greater) {
+        return Err("parte imaginaria de una base astronómica demasiado pequeña".into());
+    }
+    let lc = ln_any(c, p + 32).ok_or("logaritmo de c")?;
+    let mut im = half_pi(p + 32); // ln i = iπ/2
+    if sg == Ordering::Less {
+        im = im.add(&Real::pi(p + 32), p + 32);
+    }
+    // ρ cambia ln E en menos de 4·e^(−|Im E|): muy por debajo de 2^−p
+    let tiny = Complex::new(Real::zero().widen(Rad::pow2(-(p as i64) - 8)), Real::zero());
+    let l2 = lc.add(&Complex::new(lim, im), p).add(&tiny, p);
+    Ok(Val::Ast(l2))
+}
+
+/// E₀ de un «casi» frente a otro E₀ o a un E normal (con formas): `Distinto` si se separan incluso
+/// sumando una perturbación de hasta 2^(−2^58); `Igual` si son el mismo valor exacto.
 fn cmp_e0(cx: &mut Ctx, e: &Complex, fe: Option<u32>, e0: &Complex, f0: Option<u32>) -> Cmp {
     if let (Some(a), Some(b)) = (fe, f0)
         && cx.formas.value_key(a) == cx.formas.value_key(b)
     {
         return Cmp::Igual; // E₀ exacto: los valores difieren justo en δ ≠ 0
     }
-    if cmp_fin(e, e0, cx.p) == Cmp::Distinto {
+    let cerca = |x: &Complex| {
+        let r = Rad::pow2(-(1 << 58));
+        Complex::new(x.re.clone().widen(r), x.im.clone().widen(r))
+    };
+    if cmp_fin(e, &cerca(e0), cx.p) == Cmp::Distinto {
         return Cmp::Distinto;
     }
-    match (fe, f0) {
-        (Some(a), Some(b)) if escalate(cx.formas, a, b, cx.pmax) == Cmp::Distinto => Cmp::Distinto,
-        _ => Cmp::Supuesto,
+    let (Some(a), Some(b)) = (fe, f0) else {
+        return Cmp::Supuesto;
+    };
+    let mut q = 1024;
+    while q <= cx.pmax {
+        if let (Some(x), Some(y)) = (eval_cached(cx.formas, a, q), eval_cached(cx.formas, b, q))
+            && cmp_fin(&x, &cerca(&y), q) == Cmp::Distinto
+        {
+            return Cmp::Distinto;
+        }
+        q *= 2;
     }
+    Cmp::Supuesto
+}
+
+/// |δ| = |c|·e^(−e^κ) ≤ 2^(−2^58): con κ ≥ ln 2^59 basta |c| < 2^(2^57).
+fn moderado(c: &Complex) -> bool {
+    c.re.mag_upper().add(c.im.mag_upper()).top() < 1 << 57
 }
 
 /// Im E fuera de [lo, hi], demostrado (entonces el valor está fuera de la franja de un opaco).
@@ -459,6 +587,13 @@ fn compare(cx: &mut Ctx, a: usize, b: usize) -> Cmp {
     use Val::*;
     let p = cx.p;
     let (va, vb) = (cx.vals[a].clone(), cx.vals[b].clone());
+    for v in [&va, &vb] {
+        if let Casi { c, .. } = v
+            && !moderado(c)
+        {
+            return Cmp::Supuesto;
+        }
+    }
     match (&va, &vb) {
         (Fin(x), Fin(y)) => cmp_fin(x, y, p),
         (Ast(l), Fin(e)) | (Fin(e), Ast(l)) => {
@@ -504,7 +639,15 @@ fn compare(cx: &mut Ctx, a: usize, b: usize) -> Cmp {
                 Cmp::Supuesto
             }
         }
-        (Opaco { .. }, Ast(_)) | (Ast(_), Opaco { .. }) => Cmp::Distinto,
+        (Opaco { lo, hi, .. }, Ast(l)) | (Ast(l), Opaco { lo, hi, .. }) => {
+            // con fase desconocida, Im E del astronómico podría caer dentro de la franja
+            let ai = if matches!(va, Ast(_)) { a } else { b };
+            let lg = im_log_c(cx, ai, l);
+            match band_abs(lo, hi, p) {
+                Some(h) if ast_far(lg, &Complex::new(Real::zero(), h.clone()), p) => Cmp::Distinto,
+                _ => Cmp::Supuesto,
+            }
+        }
         (Casi { e0, .. }, Ast(l)) | (Ast(l), Casi { e0, .. }) => {
             let ai = if matches!(va, Ast(_)) { a } else { b };
             let lg = im_log_c(cx, ai, l);
@@ -591,6 +734,59 @@ fn compare(cx: &mut Ctx, a: usize, b: usize) -> Cmp {
                 }
             }
         }
+        (Mini(l1), Mini(l2)) => {
+            // los dos diminutos: iguales solo si l₁ − l₂ es múltiplo de 2πi
+            let d = l1.sub(l2, p);
+            if !d.re.contains_zero() {
+                return Cmp::Distinto;
+            }
+            if d.im.rad().top() >= 2 {
+                return Cmp::Supuesto; // fase desconocida
+            }
+            let vueltas = d.im.div(&Real::pi(p).mul_pow2(1), p);
+            match vueltas.and_then(|t| Some((t.round_mid_to_int()?, t))) {
+                Some((k, t)) if !t.sub(&Real::from_int(k.clone()), p).contains_zero() => {
+                    Cmp::Distinto
+                }
+                _ => Cmp::Supuesto,
+            }
+        }
+        (Mini(l), Casi { e0, f0, kappa, .. }) | (Casi { e0, f0, kappa, .. }, Mini(l)) => {
+            let uno = Some(cx.formas.intern(Form::constant((0, 0))));
+            match cmp_e0(cx, e0, *f0, &Complex::zero(), uno) {
+                // los dos casi 1: |E| = e^(−|Re l|) frente a |c|·e^(−e^κ)
+                Cmp::Igual => match l.re.neg().ln(p) {
+                    Some(kl) if domina(&kl, kappa, p) || domina(kappa, &kl, p) => Cmp::Distinto,
+                    _ => Cmp::Supuesto,
+                },
+                r => r,
+            }
+        }
+        (Mini(_), Fin(e)) | (Fin(e), Mini(_)) => {
+            let fe = cx.fid[if matches!(va, Fin(_)) { a } else { b }];
+            let uno = Some(cx.formas.intern(Form::constant((0, 0))));
+            match cmp_e0(cx, e, fe, &Complex::zero(), uno) {
+                Cmp::Supuesto => Cmp::Supuesto,
+                _ => Cmp::Distinto, // lejos de 1, o exactamente 1 (y E ≠ 0)
+            }
+        }
+        (Mini(_), Ast(l)) | (Ast(l), Mini(_)) => {
+            let ai = if matches!(va, Ast(_)) { a } else { b };
+            let lg = im_log_c(cx, ai, l);
+            if ast_far(lg, &Complex::from_i64(0, 1), p) {
+                Cmp::Distinto
+            } else {
+                Cmp::Supuesto
+            }
+        }
+        (Mini(_), Opaco { lo, hi, .. }) | (Opaco { lo, hi, .. }, Mini(_)) => {
+            let r = Real::zero().widen(Rad::pow2(-(1 << 58)));
+            if outside(&Complex::new(Real::zero(), r), lo, hi, p) {
+                Cmp::Distinto
+            } else {
+                Cmp::Supuesto
+            }
+        }
         (Doble { z: z1, w: w1 }, Doble { z: z2, w: w2 }) if z1 == z2 && w1 == w2 => Cmp::Igual,
         _ => Cmp::Supuesto,
     }
@@ -605,6 +801,7 @@ fn kind(v: &Val) -> &'static str {
     match v {
         Val::Fin(_) => "normal",
         Val::Ast(_) => "astronómico",
+        Val::Mini(_) => "casi 1 (mini)",
         Val::Opaco { .. } => "opaco",
         Val::Casi { e0, .. } if e0.re.contains_zero() && e0.im.contains_zero() => "casi 1",
         Val::Casi { .. } => "casi normal",
@@ -623,10 +820,14 @@ fn form_of(
     p: u64,
     pmax: u64,
 ) -> Option<u32> {
-    let (Val::Fin(ez), Some(fz), Some(fw)) = (&vals[z], fid[z], fid[w]) else {
+    let (Some(fz), Some(fw)) = (fid[z], fid[w]) else {
         return None;
     };
-    let k = decide_k(formas, ez, fid[z], p, pmax)?;
+    let k = match &vals[z] {
+        Val::Fin(ez) => decide_k(formas, ez, fid[z], p, pmax)?,
+        Val::Mini(_) => Int::zero(), // |E_z| < 1
+        _ => return None,
+    };
     let lam = formas.minus_4k(&formas.get(fz).clone(), &k);
     let f = formas.times_x(fw, &lam);
     Some(formas.intern(f))
@@ -652,6 +853,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         candidatos: 1,
         monstruos: 0,
         indecisos: 0,
+        cota: 1,
         tipos: vec![],
         supuestos: vec![],
         iguales_demostradas: 0,
@@ -674,14 +876,17 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                             pmax,
                             imlog: &mut imlog,
                         };
-                        power(&mut cx, z, w, vals.len())
+                        power(&mut cx, z, w)
                     };
                     let (v, f) = match r {
                         Ok(v) => (v, form_of(&mut formas, &vals, &fid, z, w, p, pmax)),
                         Err(e) => {
                             // fuera del método: valor libre (no afirma nada, siempre indeciso)
                             *motivos.entry(e).or_default() += 1;
-                            (Val::Libre { z, w }, None)
+                            (
+                                Val::Libre { z, w },
+                                form_of(&mut formas, &vals, &fid, z, w, p, pmax),
+                            )
                         }
                     };
                     vals.push(v);
@@ -752,6 +957,10 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         let mut supuestos = vec![];
         let mut monstruos = 0;
         let mut tipos = vec![];
+        // por monstruo: None si no está separado de todos los normales; si lo está, los monstruos
+        // anteriores (por orden) de los que no se sabe separar
+        let normales = uniq.len();
+        let mut dudas: Vec<Option<Vec<usize>>> = vec![];
         // cada normal sin separar puede coincidir, como mucho, con una clase
         let mut indecisos = numericas;
         if numericas > 0 {
@@ -767,7 +976,8 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 continue;
             }
             let mut sup = 0usize;
-            for &u in &uniq {
+            let mut duda = Some(vec![]);
+            for (iu, &u) in uniq.iter().enumerate() {
                 let r = {
                     let mut cx = Ctx {
                         vals: &vals,
@@ -781,7 +991,14 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 };
                 match r {
                     // igualdad solo numérica: no se fusiona, cuenta como indecidible
-                    Cmp::Igual | Cmp::Supuesto => sup += 1,
+                    Cmp::Igual | Cmp::Supuesto => {
+                        sup += 1;
+                        if iu < normales {
+                            duda = None;
+                        } else if let Some(d) = &mut duda {
+                            d.push(iu - normales);
+                        }
+                    }
                     Cmp::Distinto => {}
                 }
             }
@@ -795,6 +1012,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             if let Some(k) = key {
                 keys.insert(k, c);
             }
+            dudas.push(duda);
             monstruos += 1;
             tipos.push(kind(&vals[c]));
             uniq.push(c);
@@ -808,6 +1026,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             candidatos: total,
             monstruos,
             indecisos,
+            cota: cota_inferior(uniq.len() - dudas.len() - numericas, &dudas),
             tipos,
             supuestos,
             iguales_demostradas: demostradas,
@@ -1147,11 +1366,14 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
                             pmax,
                             imlog: &mut imlog,
                         };
-                        power(&mut cx, z, w, vals.len())
+                        power(&mut cx, z, w)
                     };
                     let (v, f) = match r {
                         Ok(v) => (v, form_of(&mut formas, &vals, &fid, z, w, p, pmax)),
-                        Err(_) => (Val::Libre { z, w }, None),
+                        Err(_) => (
+                            Val::Libre { z, w },
+                            form_of(&mut formas, &vals, &fid, z, w, p, pmax),
+                        ),
                     };
                     vals.push(v);
                     fid.push(f);

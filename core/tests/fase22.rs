@@ -7,9 +7,9 @@ use bforthen::rng::Rng;
 
 /// Natural con los limbs u32 dados (little endian).
 fn from_limbs(l: &[u32]) -> Nat {
-    l.iter()
-        .rev()
-        .fold(Nat::zero(), |acc, &x| acc.shl(32).add(&Nat::from_u128(x as u128)))
+    l.iter().rev().fold(Nat::zero(), |acc, &x| {
+        acc.shl(32).add(&Nat::from_u128(x as u128))
+    })
 }
 
 /// Limbs aleatorios con valores extremos frecuentes (todo unos, cero, bit alto).
@@ -33,7 +33,9 @@ fn limbs(r: &mut Rng, n: usize) -> Vec<u32> {
 #[test]
 fn producto_zig_igual_al_escolar() {
     let mut r = Rng::new(22);
-    let sizes = [1, 2, 7, 8, 9, 15, 16, 17, 47, 48, 49, 50, 97, 200, 333, 512, 700];
+    let sizes = [
+        1, 2, 7, 8, 9, 15, 16, 17, 47, 48, 49, 50, 97, 200, 333, 512, 700,
+    ];
     for &na in &sizes {
         for &nb in &sizes {
             let a = from_limbs(&limbs(&mut r, na));
@@ -87,7 +89,10 @@ fn division_knuth_cumple_la_identidad() {
     }
     // casos frontera de la corrección de q̂ (divisor normalizado, dividendos de todo unos)
     let d = from_limbs(&[0, 0x8000_0000]);
-    check(&from_limbs(&[u32::MAX, u32::MAX, u32::MAX, 0x7FFF_FFFF]), &d);
+    check(
+        &from_limbs(&[u32::MAX, u32::MAX, u32::MAX, 0x7FFF_FFFF]),
+        &d,
+    );
     let d = from_limbs(&[u32::MAX, u32::MAX]);
     check(&from_limbs(&[u32::MAX; 6]), &d);
     let d = from_limbs(&[1, 0, 0x8000_0000]);
@@ -128,7 +133,10 @@ fn bolas_a_gran_precision_contienen_las_de_siempre() {
         let (sh, ch) = x.sin_cos(hi).unwrap();
         assert!(overlap(&sl, &sh) && overlap(&cl, &ch));
         // sen² + cos² = 1 y radio estrecho
-        let one = sh.mul(&sh, hi).add(&ch.mul(&ch, hi), hi).sub(&Real::from_i64(1), hi);
+        let one = sh
+            .mul(&sh, hi)
+            .add(&ch.mul(&ch, hi), hi)
+            .sub(&Real::from_i64(1), hi);
         assert!(one.contains_zero());
         assert!(sh.rad().top() < -(hi as i64) + 64);
     }
@@ -137,4 +145,47 @@ fn bolas_a_gran_precision_contienen_las_de_siempre() {
     let q = a.div(&ph, hi).unwrap();
     assert!(overlap(&q.mul(&ph, hi), &a));
     assert!(q.rad().top() < -(hi as i64) + 8);
+}
+
+/// Producto por NTT (`kernels/zig/ntt.zig`) contra Karatsuba y contra identidades exactas. Se
+/// fuerzan los dos algoritmos para cubrir longitudes 2^k y 3·2^k, operandos desequilibrados y
+/// el caso a·a (una transformada menos).
+#[test]
+fn producto_ntt_igual_a_karatsuba() {
+    use bforthen::bigint::Alg::{Auto, Karatsuba, Ntt};
+    let mut r = Rng::new(2218);
+    for na in [1, 2, 3, 5, 8, 11, 31, 64, 100, 257, 1000, 3001] {
+        for nb in [1, 2, 4, 7, 16, 33, 96, 500, 2048, 5000] {
+            let a = from_limbs(&limbs(&mut r, na));
+            let b = from_limbs(&limbs(&mut r, nb));
+            let k = a.mul_zig(&b, Karatsuba);
+            assert_eq!(a.mul_zig(&b, Ntt), k, "na = {na}, nb = {nb}");
+            assert_eq!(a.mul_zig(&b, Auto), k, "auto, na = {na}, nb = {nb}");
+        }
+        let a = from_limbs(&limbs(&mut r, na));
+        assert_eq!(
+            a.mul_zig(&a, Ntt),
+            a.mul_zig(&a, Karatsuba),
+            "a², na = {na}"
+        );
+        assert_eq!(
+            a.mul_zig(&a, Ntt),
+            a.mul_zig(&a.clone(), Ntt),
+            "a², na = {na}"
+        );
+    }
+    // (2^k − 1)² con todo unos: coeficientes máximos. 2^20·24 bits obliga a dígitos más cortos.
+    for k in [1000u64, 65_536, 700_001, 1_572_864, 1_572_865, 6_500_000] {
+        let m = Nat::one().shl(k).sub(&Nat::one());
+        let esperado = Nat::one()
+            .shl(2 * k)
+            .sub(&Nat::one().shl(k + 1))
+            .add(&Nat::one());
+        assert_eq!(m.mul_zig(&m, Ntt), esperado, "k = {k}");
+        assert_eq!(
+            m.mul_zig(&m.clone(), Ntt),
+            esperado,
+            "k = {k}, dos transformadas"
+        );
+    }
 }

@@ -55,7 +55,7 @@ Todo lo demás (enteros grandes, hashing, generadores aleatorios, analizadores�
 |---|---|
 | **Rust** | Núcleo: AST, enumeración paralela, deduplicación, demostradores, orquestación |
 | **ASM x86-64** | Multiplicación módulo 2⁶¹ − 1 (huellas) y MCD binario (`kernels/asm/`) |
-| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación, producto (Karatsuba) y división (Knuth) de enteros grandes |
+| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación, producto (Karatsuba y NTT) y división (Knuth) de enteros grandes |
 | **C** | Biblioteca de 39 algoritmos clásicos con enteros grandes propios (generadores de sucesiones) |
 | **Fortran** | Verificador independiente: fracciones continuas en `real(16)`, algoritmos de matrices (ecuaciones de Brent) y tercera vía de OEIS A198683 en `complex(16)` |
 | **Ada/SPARK** | Referencia demostrada formalmente de la aritmética del ASM y de los factores del kernel de matrices |
@@ -83,7 +83,7 @@ Bforthen/
 ├── core/            Rust + ASM: núcleo del motor
 ├── kernels/
 │   ├── asm/         ASM x86-64: kernels en ensamblador propio (bf_x86_64.S)
-│   ├── zig/         Zig: matrices (flips.zig), evaluador evolutivo (gpeval.zig), f128 (zk.zig), enteros grandes (bignum.zig)
+│   ├── zig/         Zig: matrices (flips.zig), evaluador evolutivo (gpeval.zig), f128 (zk.zig), enteros grandes (bignum.zig, ntt.zig)
 │   └── c/           C: biblioteca de algoritmos clásicos
 ├── verify/
 │   ├── fortran/     Fortran: verificador independiente (real(16), ecuaciones de Brent, A198683)
@@ -219,9 +219,19 @@ Bforthen/
   |---|---|---|---|---|---|---|---|
   | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido |
   | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — |
-  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19621** | **51512** | **136581** |
-  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19588 – 19621 | 51351 – 51512 | 135843 – 136581 |
+  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19621** | **51505** | **136530** |
+  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19604 – 19621 | 51420 – 51505 | 135953 – 136530 |
 
+  - **Corrección del 2026-12-18:** a(15) y a(16) se publicaron aquí como 51512 y 136581, y eran
+    demasiado altos (las horquillas de entonces, [51351, 51512] y [135843, 136581], siguen siendo
+    ciertas). Dos cambios en `torres.rs` dan los valores y las horquillas de la tabla:
+    - **Valores «mini»:** parte de los «astronómicos» tenían el exponente diminuto, no enorme:
+      valen 1 + e^(−10³⁴). Con su forma exacta se demuestran igualdades que antes se escapaban.
+      En n = 15 son 7, todas del tipo (i^W)^i = (i^i)^W con W diminuto.
+    - **Cota inferior mejor:** a(n) es al menos el tamaño de cualquier conjunto de valores
+      demostrados distintos dos a dos. Antes se restaba todo valor con alguna duda.
+
+    Los detalles por término de más abajo son los de cada fecha.
   - **Igualdades demostradas** (`formas.rs`): cada exponente se escribe de forma exacta como
     c₀ + Σ cⱼ·X(Fⱼ), con X(F) = exp(iπ/2·F) y coeficientes enteros gaussianos. Dos valores son
     iguales si sus formas difieren en un múltiplo de 4. Así se demuestran **todas** las fusiones
@@ -254,7 +264,7 @@ Bforthen/
     el resultado es un opaco con la franja desplazada), los cortes de rama exactos (Re Λ = 2, con
     la forma) y blindar `bola.rs` contra reducciones de argumentos astronómicos, que pedían
     cientos de GB.
-  - **a(15) = 51512** (2026-12-12, `bforthen torres 15`): 51351 clases de valores normales, todas
+  - **a(15) = 51505** (51512 hasta la corrección; 2026-12-12, `bforthen torres 15`): 51351 clases de valores normales, todas
     las fusiones demostradas por forma exacta, más 161 monstruos (74 astronómicos, 43 opacos,
     10 «casi 1», 5 «casi normal», 9 dobles y 20 **libres**). Horquilla demostrada **51351 ≤ a(15)
     ≤ 51512**. El contraste independiente da también 51512 (4780 vecinas separadas, ninguna sin
@@ -270,7 +280,7 @@ Bforthen/
       astronómico de fase desconocida, que puede ser doblemente pequeño, doblemente grande o
       cualquier cosa). No se afirma nada de ellos: cuentan como indecisos y la horquilla sigue
       siendo rigurosa.
-  - **a(16) = 136581** (2026-12-13, `bforthen torres 16`): 238 619 candidatos, 102 038 igualdades
+  - **a(16) = 136530** (136581 hasta la corrección; 2026-12-13, `bforthen torres 16`): 238 619 candidatos, 102 038 igualdades
     demostradas por forma exacta, 4221 casi-igualdades separadas y 737 monstruos (282
     astronómicos, 213 opacos, 146 libres, 38 dobles, 32 «casi 1» y 26 «casi normal»). Además,
     2 valores normales con |E| > 10³⁰⁸ que ni 16384 bits separan de otro. **Nunca se fusiona
@@ -286,9 +296,8 @@ Bforthen/
   - **Tercera vía en Fortran** (`complex(16)`, sin bolas ni formas): coincide con OEIS hasta
     n = 11 con 0 dudosos. En n = 12 hay pares que coinciden en más de 31 cifras, así que real(16)
     ya no basta.
-  - Tiempo con 256 bits: 10,6 s hasta n = 13, 8 s hasta n = 14, 27 s hasta n = 15 y 8,4 minutos
-    hasta n = 16 (unos 6 de ellos en la evaluación a 524 288 bits; 391 MB de pico). `torres 16
-    256 contrastar` completo: 15,7 minutos. Cuatro optimizaciones medidas:
+  - Tiempo con 256 bits: 10,6 s hasta n = 13, 8 s hasta n = 14, 27 s hasta n = 15 y 4,7 minutos
+    hasta n = 16. `torres 16 256 contrastar` completo: 11 minutos. Cinco optimizaciones medidas:
     - La caché compartida de evaluaciones de formas lo hizo 2,4 veces más rápido en n = 14 (262 s
       → 108 s con contraste).
     - El producto y la división de enteros grandes en **Zig** (Karatsuba y Knuth) lo hicieron
@@ -308,6 +317,11 @@ Bforthen/
 
       Resultado: `torres 15 256 contrastar` baja de 178 s a **139 s (1,29×)** con los mismos
       resultados, y `torres 16 256 contrastar` de 1038 s a 942 s.
+    - **Producto por NTT en Zig** (`ntt.zig`, módulo 2⁶⁴ − 2³² + 1) para números de más de 160 000
+      bits (80 000 en los cuadrados). A 524 288 bits multiplica **1,9×** más rápido que Karatsuba.
+      Además, los términos de las series de `exp` y `sen/cos` llevan solo los bits que influyen,
+      y π y ln 2 redondean antes de la división final. `torres 16 256 contrastar`, viejo y nuevo
+      a la vez: 893 s → **670 s (1,33×)**, mismos resultados.
 
   **Familia a^a^…^a** (2026-12-12, `bforthen potencias 3 18`): la misma pregunta con base entera
   en lugar de i. Con base real positiva vale (xʸ)ᶻ = x^(yz), así que la igualdad se decide **sin

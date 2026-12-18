@@ -526,8 +526,12 @@ impl Real {
         let n = (wp + 2).div_ceil(2 * lg) + 1;
         let q = if hyp { m * m } else { -(m * m) };
         let (qq, bb, t) = split(0, n, m, q);
+        // B·Q tiene varias veces más bits que wp (B crece como N·log N): redondear antes de dividir
+        // ahorra casi toda la división, y el error va al radio
+        let gp = wp + 8;
         let s = Real::from_int(t)
-            .div(&Real::from_int(bb.mul(&qq)), wp)
+            .round(gp)
+            .div(&Real::from_int(bb.mul(&qq)).round(gp), wp)
             .expect("B·Q ≠ 0");
         s.widen(Rad::pow2(-(wp as i64))).round(p)
     }
@@ -557,6 +561,17 @@ impl Real {
         }
     }
 
+    /// Precisión con la que hace falta el siguiente término de una serie con suma ≈ 1 si el actual es
+    /// `term`: los bits por debajo de 2^−(wp + 32) no influyen. Solo con la reducción adaptativa; a
+    /// precisión normal, wp como siempre.
+    fn term_prec(term: &Real, wp: u64, adaptive: bool) -> u64 {
+        if !adaptive {
+            return wp;
+        }
+        let small = (-term.mag_upper().top()).max(0) as u64;
+        (wp + 32).saturating_sub(small).clamp(64, wp)
+    }
+
     /// exp(x). `None` si |x| ≥ 2^60 (el resultado no cabe con exponente de 64 bits) o r ≥ 1.
     pub fn exp(&self, p: u64) -> Option<Real> {
         if self.r.top() > 0 {
@@ -582,7 +597,11 @@ impl Real {
         let mut term = Real::from_i64(1);
         let mut k: i64 = 1;
         loop {
-            term = term.mul(&u, wp).div(&Real::from_i64(k), wp)?;
+            let q = Real::term_prec(&term, wp, s > 12);
+            term = term
+                .round(q)
+                .mul(&u.clone().round(q), q)
+                .div(&Real::from_i64(k), q)?;
             if term.mag_upper().top() < -(wp as i64) {
                 let tl = Real::tail(&term);
                 sum = sum.widen(tl.add(tl));
@@ -626,13 +645,17 @@ impl Real {
         let mut tc = Real::from_i64(1);
         let mut j: i64 = 1;
         loop {
+            let q = Real::term_prec(&tc, wp, s > 10);
+            let v = u2.clone().round(q);
             tc = tc
-                .mul(&u2, wp)
-                .div(&Real::from_i64((2 * j - 1) * (2 * j)), wp)?
+                .round(q)
+                .mul(&v, q)
+                .div(&Real::from_i64((2 * j - 1) * (2 * j)), q)?
                 .neg();
             ts = ts
-                .mul(&u2, wp)
-                .div(&Real::from_i64((2 * j) * (2 * j + 1)), wp)?
+                .round(q)
+                .mul(&v, q)
+                .div(&Real::from_i64((2 * j) * (2 * j + 1)), q)?
                 .neg();
             let small = -(wp as i64);
             if tc.mag_upper().top() < small && ts.mag_upper().top() < small {

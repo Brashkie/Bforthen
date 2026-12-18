@@ -96,7 +96,7 @@ pub fn run(scale: u64) -> Vec<Row> {
 
     // enteros grandes de 16384 bits (los de bola.rs en las casi-igualdades de A198683)
     {
-        use crate::bigint::Nat;
+        use crate::bigint::{Alg, Nat};
         // generador propio: no altera las entradas (ni las huellas) de las filas siguientes
         let mut brng = Rng::new(0x16384);
         let mut big = |limbs: usize| {
@@ -135,6 +135,28 @@ pub fn run(scale: u64) -> Vec<Row> {
             unit: "división",
             print,
         });
+        // producto de 524288 bits (escalada dirigida de A198683): NTT contra Karatsuba
+        let mut huge = || {
+            let m = (0..33).fold(big(512), |acc, _| acc.mul(&big(512)).add(&Nat::one()));
+            m.shr(m.bits() - (1 << 19))
+        };
+        let nums: Vec<(Nat, Nat)> = (0..2).map(|_| (huge(), huge())).collect();
+        for (kernel, alg) in [
+            ("producto 524288 bits (NTT, ntt.zig)", Alg::Ntt),
+            (
+                "producto 524288 bits (Karatsuba, referencia)",
+                Alg::Karatsuba,
+            ),
+        ] {
+            let (ns, print) = time(&nums, ms, |(a, b)| fp(&a.mul_zig(b, alg)));
+            rows.push(Row {
+                kernel,
+                lang: "Zig",
+                ns,
+                unit: "producto",
+                print,
+            });
+        }
     }
 
     // aptitud de la búsqueda evolutiva: árboles fijos contra Catalan (catalan_dp)

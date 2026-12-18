@@ -148,19 +148,21 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
     `docs/OEIS-A198683.md`).
   - Fortran real(16) como tercera vía para los valores normales con |E| moderado.
   - ~~a(14)~~: hecho (2026-12-12): **19621**, horquilla demostrada [19588, 19621], contraste igual.
-  - ~~a(15)~~: hecho (2026-12-12): **51512**, horquilla demostrada [51351, 51512], contraste
+  - ~~a(15)~~: hecho (2026-12-12; corregido 2026-12-18): **51505**, horquilla demostrada [51420, 51505], contraste
     igual. Hizo falta la partición E₀ + δ (casi-igualdades de 10^(−150000)) y los valores libres.
-  - ~~a(16)~~: hecho (2026-12-13): **136581**, horquilla demostrada [135843, 136581] (2026-12-14);
+  - ~~a(16)~~: hecho (2026-12-13): **136530** (corregido 2026-12-18), horquilla demostrada [135953, 136530];
     contraste igual en 4 minutos (antes no terminaba: la ventana de vecinas con ±∞). Siguiente:
     - ~~Separar los 2 normales con |E| > 10³⁰⁸~~: uno separado a 524 288 bits (2026-12-14),
       cota inferior 135843. El otro (|E| ≈ 2^(4·10⁸)) pediría multiplicación por FFT y 400
       millones de bits.
     - ~~π y ln 2 por *binary splitting*~~: hecho (2026-12-14), 22× a 131 072 bits.
-    - Lo que cuesta ahora a 524 288 bits son los productos de exp y sen/cos (Karatsuba).
-      Siguiente: producto por NTT (tres primos) en Zig, para operandos de más de ~100 000 bits.
-    - Reducir los 146 libres de n = 16 antes de a(17), empezando por los 64 de «nivel 3» y los
-      35 de «fase indecidible».
-    - O estrechar las horquillas: casi todos los monstruos son de fase desconocida.
+    - ~~Producto por NTT en Zig~~: hecho (2026-12-18), 1,9× a 524 288 bits y 1,33× en
+      `torres 16 256 contrastar`.
+    - ~~Reducir los libres de n = 16~~: de 146 a 98 (2026-12-18) con la categoría «mini». Los que
+      quedan salen de fases desconocidas o de dobles.
+    - Igualdades entre monstruos que aún no se buscan: las bases astronómicas de fase desconocida
+      no tienen forma exacta, y ahí puede haber más repetidos.
+    - a(17): unos 630 000 candidatos. `cmd_torres` limita n a 16.
   - ~~Otras sucesiones de la misma familia: A003018/A003019~~: hecho (2026-12-12, `potencias.rs`).
     Las ocho sucesiones de bases 2 a 9 se reproducen exactas, pero ningún término nuevo está al
     alcance: el más barato pide 62 GB. Descartado como terreno: el límite es la memoria.

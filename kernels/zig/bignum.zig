@@ -3,9 +3,12 @@
 //!
 //! Los números llegan como limbs u32 (little endian), el formato de `Nat`.
 //! - Producto: se empaquetan en limbs u64 y se multiplican con u128 (método escolar) o con
-//!   Karatsuba por encima de `KARA` limbs; los operandos desequilibrados van por bloques.
+//!   Karatsuba por encima de `KARA` limbs; los operandos desequilibrados van por bloques. Desde
+//!   `NTT_MIN` limbs, transformada numérica (`ntt.zig`).
 //! - División: algoritmo D de Knuth con dígitos u32 y aritmética de 64 bits.
 //! Toda la memoria de trabajo la reserva Rust; aquí no se asigna nada.
+
+const ntt = @import("ntt.zig");
 
 const KARA: usize = 24;
 
@@ -124,19 +127,36 @@ fn pack(src: [*]const u32, n: usize, dst: []u64) void {
     }
 }
 
+/// Algoritmo del producto: automático según el tamaño, o forzado (pruebas y medidas).
+const AUTO: u32 = 0;
+const NTT: u32 = 2; // 1: escolar/Karatsuba
+
+/// Limbs u64 del operando corto desde los que la NTT gana a Karatsuba (medido). El
+/// cuadrado ahorra una transformada de tres y cruza antes.
+const NTT_MIN: usize = 2500;
+const NTT_MIN_SQ: usize = 1250;
+
+fn usesNtt(a: usize, b: usize, same: bool, alg: u32) bool {
+    const min = if (same) NTT_MIN_SQ else NTT_MIN;
+    return alg == NTT or (alg == AUTO and @min(a, b) >= min);
+}
+
 /// Palabras u64 de trabajo que necesita `zk_nat_mul` para na y nb limbs u32.
-export fn zk_nat_mul_scratch(na: usize, nb: usize) usize {
+export fn zk_nat_mul_scratch(na: usize, nb: usize, alg: u32) usize {
     const a = (na + 1) / 2;
     const b = (nb + 1) / 2;
     const m = @min(a, b);
-    // sin Karatsuba solo hacen falta los operandos y el producto empaquetados
-    if (m < KARA) return 2 * (a + b);
-    // bloques anidados (restos tipo Euclides): 2·m de bloque + Karatsuba, con margen
-    return 2 * (a + b) + 40 * m + 2048;
+    // sin Karatsuba solo hacen falta los operandos y el producto empaquetados; con ella, bloques
+    // anidados (restos tipo Euclides): 2·m de bloque + Karatsuba, con margen
+    const kw: usize = if (m < KARA) 0 else 40 * m + 2048;
+    // aquí no se sabe si será un cuadrado: basta con que pueda ir por NTT
+    const nw: usize = if (usesNtt(a, b, true, alg)) 2 * ntt.plan(a, b).n else 0;
+    return 2 * (a + b) + @max(kw, nw);
 }
 
-/// r[0..na+nb] = a·b (limbs u32). `w` tiene al menos `zk_nat_mul_scratch(na, nb)` palabras.
-export fn zk_nat_mul(a: [*]const u32, na: usize, b: [*]const u32, nb: usize, r: [*]u32, w: [*]u64, nw: usize) void {
+/// r[0..na+nb] = a·b (limbs u32, na y nb ≥ 1). `w` tiene al menos
+/// `zk_nat_mul_scratch(na, nb, alg)` palabras. a y b pueden ser la misma memoria (cuadrado).
+export fn zk_nat_mul(a: [*]const u32, na: usize, b: [*]const u32, nb: usize, r: [*]u32, w: [*]u64, nw: usize, alg: u32) void {
     const a64n = (na + 1) / 2;
     const b64n = (nb + 1) / 2;
     const ws = w[0..nw];
@@ -146,7 +166,12 @@ export fn zk_nat_mul(a: [*]const u32, na: usize, b: [*]const u32, nb: usize, r: 
     const rest = ws[2 * (a64n + b64n) ..];
     pack(a, na, a64);
     pack(b, nb, b64);
-    mulAny(a64, b64, r64, rest);
+    const same = a == b and na == nb;
+    if (usesNtt(a64n, b64n, same, alg)) {
+        ntt.mulNtt(a64, b64, same, r64, rest);
+    } else {
+        mulAny(a64, b64, r64, rest);
+    }
     // las mitades altas que sobran son cero: el producto cabe en na + nb limbs u32
     var i: usize = 0;
     while (i < na + nb) : (i += 1) {

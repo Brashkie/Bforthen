@@ -6,7 +6,8 @@
 //! - [`BigQ`]: racional reducido con denominador positivo.
 //!
 //! El producto de números grandes y la división con divisor de más de un limb van al kernel Zig
-//! (`kernels/zig/bignum.zig`: limbs u64 con Karatsuba, y algoritmo D de Knuth). El MCD es binario
+//! (`kernels/zig/bignum.zig`: limbs u64 con Karatsuba, NTT en los muy grandes, y algoritmo D de
+//! Knuth). El MCD es binario
 //! (solo desplazamientos y restas).
 
 use std::cmp::Ordering;
@@ -15,7 +16,7 @@ use std::fmt;
 use crate::rational::{Error, Q};
 
 unsafe extern "C" {
-    fn zk_nat_mul_scratch(na: usize, nb: usize) -> usize;
+    fn zk_nat_mul_scratch(na: usize, nb: usize, alg: u32) -> usize;
     fn zk_nat_mul(
         a: *const u32,
         na: usize,
@@ -24,6 +25,7 @@ unsafe extern "C" {
         r: *mut u32,
         w: *mut u64,
         nw: usize,
+        alg: u32,
     );
     fn zk_nat_divrem(
         u: *const u32,
@@ -34,6 +36,18 @@ unsafe extern "C" {
         r: *mut u32,
         w: *mut u32,
     );
+}
+
+/// Algoritmo del producto en el kernel Zig.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum Alg {
+    /// El que convenga por tamaño.
+    Auto = 0,
+    /// Escolar o Karatsuba.
+    Karatsuba = 1,
+    /// Transformada numérica módulo 2⁶⁴ − 2³² + 1.
+    Ntt = 2,
 }
 
 /// Limbs u32 (del operando más corto) desde los que el producto va al kernel Zig.
@@ -162,36 +176,43 @@ impl Nat {
     }
 
     pub fn mul(&self, o: &Nat) -> Nat {
+        if self.0.len().min(o.0.len()) >= MUL_ZIG {
+            return self.mul_zig(o, Alg::Auto);
+        }
+        self.mul_school(o)
+    }
+
+    /// Producto en el kernel Zig: limbs u64 con productos u128, Karatsuba o NTT según el tamaño
+    /// (o el algoritmo forzado, para las pruebas y las medidas).
+    pub fn mul_zig(&self, o: &Nat, alg: Alg) -> Nat {
         if self.is_zero() || o.is_zero() {
             return Nat::zero();
         }
         let (na, nb) = (self.0.len(), o.0.len());
-        if na.min(nb) >= MUL_ZIG {
-            // kernel Zig: limbs u64 con productos u128 y Karatsuba
-            let mut r = vec![0u32; na + nb];
-            MUL_SCRATCH.with(|w| {
-                let mut w = w.borrow_mut();
-                // SAFETY: tamaños según el contrato de zk_nat_mul; los búferes no se solapan
-                // (el kernel escribe toda la memoria de trabajo antes de leerla)
-                unsafe {
-                    let nw = zk_nat_mul_scratch(na, nb);
-                    if w.len() < nw {
-                        w.resize(nw, 0);
-                    }
-                    zk_nat_mul(
-                        self.0.as_ptr(),
-                        na,
-                        o.0.as_ptr(),
-                        nb,
-                        r.as_mut_ptr(),
-                        w.as_mut_ptr(),
-                        nw,
-                    );
+        let mut r = vec![0u32; na + nb];
+        MUL_SCRATCH.with(|w| {
+            let mut w = w.borrow_mut();
+            // SAFETY: tamaños según el contrato de zk_nat_mul; r y w no se solapan con nada (a y b
+            // solo se leen y pueden coincidir); el kernel escribe toda la memoria de trabajo antes
+            // de leerla
+            unsafe {
+                let nw = zk_nat_mul_scratch(na, nb, alg as u32);
+                if w.len() < nw {
+                    w.resize(nw, 0);
                 }
-            });
-            return Nat(r).trim();
-        }
-        self.mul_school(o)
+                zk_nat_mul(
+                    self.0.as_ptr(),
+                    na,
+                    o.0.as_ptr(),
+                    nb,
+                    r.as_mut_ptr(),
+                    w.as_mut_ptr(),
+                    nw,
+                    alg as u32,
+                );
+            }
+        });
+        Nat(r).trim()
     }
 
     /// Producto escolar en Rust (operandos pequeños, y referencia para las pruebas del kernel).
