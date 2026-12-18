@@ -1,3 +1,4 @@
+| `verify/ada/` | Ada 2022 | Contraste de los monstruos de OEIS A198683 con aritmética y reglas propias; heurístico, sin prueba formal | 1.x |
 # Verificación
 
 > Probar millones de fórmulas es fácil. Lo difícil es **no engañarse**.
@@ -95,6 +96,11 @@ Se ejecutan como **procesos aparte** del núcleo, de modo que un error en Rust/Z
 |---|---|---|---|
 | `verify/fortran/` | Fortran 2008 | Recalcula los candidatos numéricos en `real(16)`; comprueba los algoritmos de matrices (ecuaciones de Brent) | 0.6, 1.x |
 | `verify/spark/` | Ada/SPARK | Kernels aritméticos con prueba formal (`gnatprove`); referencia del ASM | 0.7 |
+
+Protocolo de `verify/ada/bforthen_torres.adb` (texto plano por stdin/stdout): una torre por línea en
+notación prefija (`i` es la letra; `^zw` es z^w) y, por cada una, `<tipo> <clase>`. Dos torres con la
+misma clase tienen el mismo valor según Ada. Los números de clase solo valen dentro de un proceso.
+Rust (`core/src/ada.rs`) compara esa partición con la suya y lista los pares que difieren.
 
 Protocolo de `verify/fortran/cfverify.f90` (texto plano por stdin/stdout, una petición por línea):
 

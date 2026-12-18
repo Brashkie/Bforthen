@@ -214,6 +214,13 @@ algoritmo.
   real, con Y en un carril y un número de términos que cambian en cada caso): 0 discrepancias, y con
   la cancelación rota en Zig a propósito, la comparación la detecta al instante.
 - Demostración: `gnatprove -P verify/spark/bforthen_spark.gpr` (nivel 2, avisos como errores).
+- `verify/ada/bforthen_torres.adb` (2026-12-18): contraste de los monstruos de OEIS A198683. No está
+  demostrado con SPARK.
+  - Usa los enteros grandes de la biblioteca estándar de Ada 2022, limitados a 6400 bits; de ahí la
+    mantisa de 1024.
+  - Un logaritmo se guarda en dos partes, la gigante y la constante. Sumarlas perdía factores como
+    iπ/2 y daba 6 igualdades falsas en n = 16.
+  - `build.rs` lo compila con `gnatmake`. Sin GNAT, `torres` lo avisa y sigue.
 
 ## Herramientas detectadas en este equipo (2026-11-30)
 

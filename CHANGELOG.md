@@ -4,6 +4,58 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: contraste independiente de los monstruos en Ada
+
+- **`verify/ada/bforthen_torres.adb`** (Ada 2022, solo biblioteca estándar): recibe las torres escritas
+  y las evalúa desde cero. No comparte código, bolas ni formas exactas con `torres.rs`.
+  - Coma flotante propia de 1024 bits; agrupa los valores por huella numérica.
+  - Cubre también opacos, dobles y libres, que el detector de sospechosas no ve.
+  - Es heurístico (tolerancias): busca errores, no demuestra igualdades.
+- **`core/src/ada.rs`**: compara las dos particiones y lista los pares que difieren. `torres` lo
+  ejecuta siempre y lo tiene en cuenta en su resultado.
+- **Resultado: misma partición, clase a clase.**
+
+  | n | candidatos | clases en Rust | clases en Ada |
+  |---|---|---|---|
+  | 12 | 1 | 1 | 1 |
+  | 13 | 5 | 5 | 5 |
+  | 14 | 33 | 32 | 32 |
+  | 15 | 159 | 149 | 149 |
+  | 16 | 712 | 653 | 653 |
+
+- Hubo dos discrepancias por el camino, y las dos eran fallos del programa Ada: comparar dos ceros
+  exactos, y perder el factor iπ/2 al sumarlo a un logaritmo gigante (6 igualdades falsas en n = 16,
+  refutadas a mano). Los valores a(14) = 19620, a(15) = 51500 y a(16) = 136497 no cambian.
+- Pruebas (`tests/fase23.rs`): Ada reproduce OEIS hasta n = 9 con todas las torres, coincide hasta
+  n = 14 y señala tanto un repetido sin fusionar como una fusión falsa. La de a(15) incluye el
+  contraste. 139 en verde.
+
+### Corregido: a(14) = 19620, a(15) = 51500 y a(16) = 136497 (más repetidos entre monstruos)
+
+| n | valor antes | valor ahora | horquilla demostrada | ancho |
+|---|---|---|---|---|
+| 14 | 19621 | **19620** | 19604 – 19620 | 17 → 16 |
+| 15 | 51505 | **51500** | 51420 – 51500 | 85 → 80 |
+| 16 | 136530 | **136497** | 135967 – 136497 | 577 → 530 |
+
+Las horquillas anteriores eran correctas. El contraste da los mismos valores nuevos, pero comparte
+con el cálculo las reglas de los monstruos: por sí solo no detecta estos repetidos.
+
+- **Causa:** (y^W)^a = (y^a)^W cuando y^W es casi 1, porque entonces su logaritmo es el principal. Las
+  potencias con base «casi» no llevaban forma exacta y la igualdad se escapaba. En n = 14:
+  (i^W)^i = (i^i)^W.
+- **Símbolos** (`Formas::simbolo`): cada monstruo sin forma exacta recibe una letra propia. Solo se
+  cancela consigo misma, así que demuestra igualdades como (i^Y)^i = (i^i)^Y sin conocer Y.
+- **Detector de sospechosas** (`Termino::sospechosas`): pares de monstruos que los números no
+  distinguen y cuya igualdad no está demostrada. `torres` los escribe como AVISO.
+  - Comprobado quitando la regla nueva: avisa de 1 par en n = 14 y de 7 en n = 15.
+  - No cubre opacos, dobles ni libres: de ellos no hay números que comparar.
+  - Quedan 0 (n = 14), 1 (n = 15) y 4 (n = 16). A mano, cuatro de los cinco son distintos:
+    E₁ − E₂ = 4k·e^(−π/2) con k ≠ 0, y e^(−π/2) es trascendente. El quinto (n = 16, formas
+    conjugadas) sigue indeciso.
+- `torres 16 256 contrastar`: 679 s, con n = 15 a la vez.
+- 137 pruebas en verde (nueva: `simbolos_para_exponentes_desconocidos`).
+
 ### Corregido: a(15) = 51505 y a(16) = 136530 (no 51512 ni 136581), con horquillas más estrechas
 
 | n | valor antes | valor ahora | horquilla antes | horquilla ahora | ancho |

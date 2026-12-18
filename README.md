@@ -58,7 +58,7 @@ Todo lo demás (enteros grandes, hashing, generadores aleatorios, analizadores�
 | **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación, producto (Karatsuba y NTT) y división (Knuth) de enteros grandes |
 | **C** | Biblioteca de 39 algoritmos clásicos con enteros grandes propios (generadores de sucesiones) |
 | **Fortran** | Verificador independiente: fracciones continuas en `real(16)`, algoritmos de matrices (ecuaciones de Brent) y tercera vía de OEIS A198683 en `complex(16)` |
-| **Ada/SPARK** | Referencia demostrada formalmente de la aritmética del ASM y de los factores del kernel de matrices |
+| **Ada/SPARK** | Referencia demostrada formalmente (SPARK) de la aritmética del ASM y de los factores del kernel de matrices; contraste independiente (Ada 2022, sin prueba formal) de los monstruos de OEIS A198683 |
 
 Cada pieza va en el lenguaje que mejor la resuelve, sin copias del mismo código en dos
 lenguajes, y cada cambio se mide antes de quedarse (`bforthen medir`, con huella de resultados).
@@ -87,6 +87,7 @@ Bforthen/
 │   └── c/           C: biblioteca de algoritmos clásicos
 ├── verify/
 │   ├── fortran/     Fortran: verificador independiente (real(16), ecuaciones de Brent, A198683)
+│   ├── ada/         Ada 2022: contraste independiente de los monstruos de A198683
 │   └── spark/       Ada/SPARK: referencias con prueba formal
 ├── discoveries/     Hallazgos del motor (registros que solo crecen y catalogo.md)
 ├── docs/            Documentación técnica
@@ -219,15 +220,24 @@ Bforthen/
   |---|---|---|---|---|---|---|---|
   | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido |
   | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — |
-  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19621** | **51505** | **136530** |
-  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19604 – 19621 | 51420 – 51505 | 135953 – 136530 |
+  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19620** | **51500** | **136497** |
+  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19604 – 19620 | 51420 – 51500 | 135967 – 136497 |
 
-  - **Corrección del 2026-12-18:** a(15) y a(16) se publicaron aquí como 51512 y 136581, y eran
-    demasiado altos (las horquillas de entonces, [51351, 51512] y [135843, 136581], siguen siendo
-    ciertas). Dos cambios en `torres.rs` dan los valores y las horquillas de la tabla:
+  - **Corrección del 2026-12-18:** aquí figuraron a(14) = 19621, a(15) = 51512 (luego 51505) y
+    a(16) = 136581 (luego 136530). Eran demasiado altos: contaban repetidos. Las horquillas de
+    entonces siguen siendo ciertas. Qué cambió en `torres.rs`:
     - **Valores «mini»:** parte de los «astronómicos» tenían el exponente diminuto, no enorme:
-      valen 1 + e^(−10³⁴). Con su forma exacta se demuestran igualdades que antes se escapaban.
-      En n = 15 son 7, todas del tipo (i^W)^i = (i^i)^W con W diminuto.
+      valen 1 + e^(−10³⁴).
+    - **Igualdades entre monstruos:** las que revisé son (y^W)^a = (y^a)^W, que vale cuando
+      y^W es casi 1. Los monstruos llevan ahora forma exacta y, si no la tienen, un símbolo propio.
+    - **Detector de sospechosas:** avisa de cada par de monstruos que los números no distinguen y
+      que no está demostrado igual. Quedan 0 en n = 14, 1 en n = 15 y 4 en n = 16. Analizados a
+      mano: cuatro de los cinco son distintos (E₁ − E₂ = 4k·e^(−π/2), con k ≠ 0) y uno de n = 16
+      sigue indeciso.
+    - **Contraste independiente en Ada** (`verify/ada/`): evalúa las torres desde cero, con otra
+      aritmética (coma flotante de 1024 bits) y otras reglas (huella numérica en vez de forma
+      exacta). Da la **misma partición** de los monstruos, clase a clase: 32 clases en n = 14,
+      149 en n = 15 y 653 en n = 16. Por sí solo reproduce OEIS hasta n = 9.
     - **Cota inferior mejor:** a(n) es al menos el tamaño de cualquier conjunto de valores
       demostrados distintos dos a dos. Antes se restaba todo valor con alguna duda.
 
@@ -252,7 +262,7 @@ Bforthen/
     mismos valores en n = 2..12); 406 pares vecinos se separan subiendo bits y ninguno queda sin
     separar. El contraste encontró además que en n = 13 hay exponentes de 10⁶⁰, que no cabían en
     i128: las formas usan ahora los enteros grandes propios.
-  - **a(14) = 19621** (2026-12-12, `bforthen torres 14`): 19588 clases de valores normales, todas
+  - **a(14) = 19620** (19621 hasta la corrección; 2026-12-12, `bforthen torres 14`): 19588 clases de valores normales, todas
     las fusiones demostradas por forma exacta, más 33 monstruos (19 astronómicos, 8 opacos,
     3 dobles, 2 «casi 1» y 1 «casi normal»: valores a distancia 10^(−10^(10^34)) de uno conocido).
     Todos tienen alguna comparación indecidible, porque su fase depende de números de miles de
@@ -264,7 +274,7 @@ Bforthen/
     el resultado es un opaco con la franja desplazada), los cortes de rama exactos (Re Λ = 2, con
     la forma) y blindar `bola.rs` contra reducciones de argumentos astronómicos, que pedían
     cientos de GB.
-  - **a(15) = 51505** (51512 hasta la corrección; 2026-12-12, `bforthen torres 15`): 51351 clases de valores normales, todas
+  - **a(15) = 51500** (51512 hasta la corrección; 2026-12-12, `bforthen torres 15`): 51351 clases de valores normales, todas
     las fusiones demostradas por forma exacta, más 161 monstruos (74 astronómicos, 43 opacos,
     10 «casi 1», 5 «casi normal», 9 dobles y 20 **libres**). Horquilla demostrada **51351 ≤ a(15)
     ≤ 51512**. El contraste independiente da también 51512 (4780 vecinas separadas, ninguna sin
@@ -280,7 +290,7 @@ Bforthen/
       astronómico de fase desconocida, que puede ser doblemente pequeño, doblemente grande o
       cualquier cosa). No se afirma nada de ellos: cuentan como indecisos y la horquilla sigue
       siendo rigurosa.
-  - **a(16) = 136530** (136581 hasta la corrección; 2026-12-13, `bforthen torres 16`): 238 619 candidatos, 102 038 igualdades
+  - **a(16) = 136497** (136581 hasta la corrección; 2026-12-13, `bforthen torres 16`): 238 619 candidatos, 102 038 igualdades
     demostradas por forma exacta, 4221 casi-igualdades separadas y 737 monstruos (282
     astronómicos, 213 opacos, 146 libres, 38 dobles, 32 «casi 1» y 26 «casi normal»). Además,
     2 valores normales con |E| > 10³⁰⁸ que ni 16384 bits separan de otro. **Nunca se fusiona

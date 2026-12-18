@@ -82,6 +82,12 @@ pub struct Termino {
     /// Cota inferior DEMOSTRADA de a(n): tamaño de un conjunto de valores distintos dos a dos, todos
     /// con demostración (los normales separados más los monstruos que se pueden añadir).
     pub cota: usize,
+    /// Todos los candidatos no normales de este nivel: torre en notación prefija (`^zw`) y clase
+    /// (índice de su representante). Es lo que se contrasta con Ada ([`crate::ada`]).
+    pub candidatos_monstruo: Vec<(String, usize)>,
+    /// Pares de monstruos que los números no distinguen (misma magnitud y fase con bolas estrechas)
+    /// y cuya igualdad no está demostrada: candidatos a repetido. Debería ser 0.
+    pub sospechosas: Vec<String>,
     /// Tipo de cada monstruo nuevo de este nivel.
     pub tipos: Vec<&'static str>,
     /// Comparaciones que no se pudieron decidir (cada una cuenta como distinta).
@@ -708,7 +714,7 @@ fn compare(cx: &mut Ctx, a: usize, b: usize) -> Cmp {
                     // mismo E₀ exacto: decide δ
                     if b1 == b2 {
                         if cmp_c(c1, c2, p) {
-                            Cmp::Supuesto
+                            Cmp::Igual // sospechosa: los números no las distinguen
                         } else {
                             Cmp::Distinto
                         }
@@ -719,6 +725,8 @@ fn compare(cx: &mut Ctx, a: usize, b: usize) -> Cmp {
                         let (lo, m) = match d.sign() {
                             Some(Ordering::Greater) => (k2, d),
                             Some(Ordering::Less) => (k1, d.neg()),
+                            // mismo tamaño con bolas estrechas: sospechosa
+                            _ if d.rad().top() < -16 => return Cmp::Igual,
                             _ => return Cmp::Supuesto,
                         };
                         match m.ln(p) {
@@ -740,7 +748,7 @@ fn compare(cx: &mut Ctx, a: usize, b: usize) -> Cmp {
             if !d.re.contains_zero() {
                 return Cmp::Distinto;
             }
-            if d.im.rad().top() >= 2 {
+            if d.im.rad().top() >= -16 || d.re.rad().top() >= -16 {
                 return Cmp::Supuesto; // fase desconocida
             }
             let vueltas = d.im.div(&Real::pi(p).mul_pow2(1), p);
@@ -748,7 +756,8 @@ fn compare(cx: &mut Ctx, a: usize, b: usize) -> Cmp {
                 Some((k, t)) if !t.sub(&Real::from_int(k.clone()), p).contains_zero() => {
                     Cmp::Distinto
                 }
-                _ => Cmp::Supuesto,
+                Some(_) => Cmp::Igual, // sospechosa
+                None => Cmp::Supuesto,
             }
         }
         (Mini(l), Casi { e0, f0, kappa, .. }) | (Casi { e0, f0, kappa, .. }, Mini(l)) => {
@@ -797,6 +806,24 @@ fn cmp_c(a: &Complex, b: &Complex, p: u64) -> bool {
     d.re.contains_zero() && d.im.contains_zero()
 }
 
+/// La torre con sus paréntesis; `orig[i]` = (base, exponente) del valor i (el 0 es la letra i).
+fn torre(orig: &[(usize, usize)], i: usize) -> String {
+    if i == 0 {
+        return "i".into();
+    }
+    let (z, w) = orig[i];
+    format!("({}^{})", torre(orig, z), torre(orig, w))
+}
+
+/// La torre en notación prefija: `^zw` es z^w.
+fn prefija(orig: &[(usize, usize)], i: usize) -> String {
+    if i == 0 {
+        return "i".into();
+    }
+    let (z, w) = orig[i];
+    format!("^{}{}", prefija(orig, z), prefija(orig, w))
+}
+
 fn kind(v: &Val) -> &'static str {
     match v {
         Val::Fin(_) => "normal",
@@ -826,6 +853,8 @@ fn form_of(
     let k = match &vals[z] {
         Val::Fin(ez) => decide_k(formas, ez, fid[z], p, pmax)?,
         Val::Mini(_) => Int::zero(), // |E_z| < 1
+        // E = E₀ + δ con E₀ lejos del borde: el mismo k que E₀
+        Val::Casi { e0, f0, .. } => decide_k(formas, e0, *f0, p, pmax)?,
         _ => return None,
     };
     let lam = formas.minus_4k(&formas.get(fz).clone(), &k);
@@ -847,6 +876,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
     let mut vals: Vec<Val> = vec![Val::Fin(Complex::from_i64(1, 0))];
     let mut fid: Vec<Option<u32>> = vec![Some(formas.intern(Form::constant((1, 0))))];
     let mut sets: Vec<Vec<usize>> = vec![vec![], vec![0]];
+    let mut orig = vec![(0, 0)];
     let mut out = vec![Termino {
         n: 1,
         valor: 1,
@@ -854,6 +884,8 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         monstruos: 0,
         indecisos: 0,
         cota: 1,
+        sospechosas: vec![],
+        candidatos_monstruo: vec![],
         tipos: vec![],
         supuestos: vec![],
         iguales_demostradas: 0,
@@ -889,6 +921,10 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                             )
                         }
                     };
+                    // monstruo sin forma: un símbolo propio (nunca coincide con otro, pero permite demostrar
+                    // igualdades entre valores construidos con él, como (i^Y)^i = (i^i)^Y)
+                    let f = f.or_else(|| (!matches!(v, Val::Fin(_))).then(|| formas.simbolo()));
+                    orig.push((z, w));
                     vals.push(v);
                     fid.push(f);
                     cand.push(vals.len() - 1);
@@ -961,6 +997,8 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         // anteriores (por orden) de los que no se sabe separar
         let normales = uniq.len();
         let mut dudas: Vec<Option<Vec<usize>>> = vec![];
+        let mut sospechosas = vec![];
+        let mut candidatos_monstruo = vec![];
         // cada normal sin separar puede coincidir, como mucho, con una clase
         let mut indecisos = numericas;
         if numericas > 0 {
@@ -971,7 +1009,9 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         }
         for c in rest {
             let key = key_of(&mut formas, c);
-            if key.is_some_and(|k| keys.contains_key(&k)) {
+            let igual = key.and_then(|k| keys.get(&k).copied());
+            candidatos_monstruo.push((prefija(&orig, c), igual.unwrap_or(c)));
+            if igual.is_some() {
                 demostradas += 1;
                 continue;
             }
@@ -991,8 +1031,13 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 };
                 match r {
                     // igualdad solo numérica: no se fusiona, cuenta como indecidible
-                    Cmp::Igual | Cmp::Supuesto => {
+                    r @ (Cmp::Igual | Cmp::Supuesto) => {
                         sup += 1;
+                        if r == Cmp::Igual {
+                            let ver =
+                                |i: usize| format!("{} [{}]", torre(&orig, i), kind(&vals[i]));
+                            sospechosas.push(format!("{} y {}", ver(u), ver(c)));
+                        }
                         if iu < normales {
                             duda = None;
                         } else if let Some(d) = &mut duda {
@@ -1026,6 +1071,8 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             candidatos: total,
             monstruos,
             indecisos,
+            sospechosas,
+            candidatos_monstruo,
             cota: cota_inferior(uniq.len() - dudas.len() - numericas, &dudas),
             tipos,
             supuestos,
@@ -1375,6 +1422,9 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
                             form_of(&mut formas, &vals, &fid, z, w, p, pmax),
                         ),
                     };
+                    // monstruo sin forma: un símbolo propio (nunca coincide con otro, pero permite demostrar
+                    // igualdades entre valores construidos con él, como (i^Y)^i = (i^i)^Y)
+                    let f = f.or_else(|| (!matches!(v, Val::Fin(_))).then(|| formas.simbolo()));
                     vals.push(v);
                     fid.push(f);
                     cand.push(vals.len() - 1);

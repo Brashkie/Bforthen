@@ -29,6 +29,11 @@ pub fn reference_path() -> Option<&'static str> {
 /// respuesta por petición, en orden.
 pub fn query(reqs: &[String], procs: usize) -> Result<Vec<String>, String> {
     let exe = reference_path().ok_or("referencia SPARK no disponible (falta GNAT)")?;
+    query_exe(exe, reqs, procs)
+}
+
+/// Como [`query`], con cualquier ejecutable que responda una línea por petición.
+pub fn query_exe(exe: &str, reqs: &[String], procs: usize) -> Result<Vec<String>, String> {
     let procs = procs.clamp(1, 32).min(reqs.len().max(1));
     let chunk = reqs.len().div_ceil(procs);
     let parts: Vec<Result<Vec<String>, String>> = parallel(procs, procs, |i| {

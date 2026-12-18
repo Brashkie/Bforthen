@@ -214,9 +214,11 @@ fn a198683_a14_con_horquilla_rigurosa() {
     // toda fusión demostrada por forma exacta; ninguna solo numérica
     assert_eq!(x.iguales_numericas, 0);
     assert_eq!(x.contradicciones, 0);
-    // a(14) = 19621 si ningún monstruo coincide por accidente; horquilla demostrada [19604, 19621]:
+    // a(14) = 19620 si ningún monstruo coincide por accidente; horquilla demostrada [19604, 19620]:
     // 19588 normales más 16 monstruos distintos de todo lo demás, dos a dos
-    assert_eq!(x.valor, 19621);
+    assert_eq!(x.valor, 19620);
+    // ningún par de monstruos que los números no distingan queda sin demostrar
+    assert!(x.sospechosas.is_empty(), "{:?}", x.sospechosas);
     assert_eq!(x.valor - x.indecisos, 19588);
     assert_eq!(x.cota, 19604);
     // 7 valores 1 + e^(−10^34), que antes se tomaban por astronómicos de fase desconocida
@@ -277,11 +279,45 @@ fn a198683_a15_con_horquilla_rigurosa() {
     // las casi-igualdades de tamaño 10^(−150000) se separan partiendo la forma en E₀ + δ
     assert_eq!(x.iguales_numericas, 0);
     assert_eq!(x.contradicciones, 0);
-    // 51505 y no 51512: con W diminuto, (i^W)^i = (i^i)^W = e^(−πW/2) (7 pares que antes se
-    // contaban dos veces)
-    assert_eq!(x.valor, 51505);
+    // 51500 y no 51512: repetidos del tipo (y^W)^a = (y^a)^W, con W diminuto o y^W casi 1
+    assert_eq!(x.valor, 51500);
+    // el único par sin demostrar es distinto (E₁ − E₂ = 4k·e^(−π/2), trascendente si k ≠ 0)
+    assert_eq!(x.sospechosas.len(), 1);
     assert_eq!(x.valor - x.indecisos, 51351);
     assert_eq!(x.cota, 51420);
+    // Ada, con reglas y aritmética independientes, da la misma partición de los monstruos
+    if bforthen::ada::path().is_some() {
+        let c = bforthen::ada::contrastar(&t).unwrap();
+        assert!(c.iter().all(|x| x.coincide()), "{c:?}");
+        assert_eq!(c.last().map(|x| x.clases_ada), Some(149));
+    }
     // candidatos libres (fuera del método): nada se afirma de ellos
     assert_eq!(x.tipos.iter().filter(|&&k| k == "libre").count(), 16);
+}
+
+/// Un símbolo (exponente desconocido) solo coincide consigo mismo, y demuestra (i^Y)^i = (i^i)^Y.
+#[test]
+fn simbolos_para_exponentes_desconocidos() {
+    use bforthen::formas::{Form, Formas};
+    let mut f = Formas::new();
+    let uno = Form::constant((1, 0));
+    let i = f.intern(uno.clone());
+    let (s, t) = (f.simbolo(), f.simbolo());
+    assert_ne!(f.value_key(s), f.value_key(t));
+    // E(i^Y) = X(S); E((i^Y)^i) = X(1)·X(S); E((i^i)^Y) = X(S)·X(1)
+    let iy = f.times_x(s, &uno);
+    let iyi = f.times_x(i, &iy);
+    let ii = f.times_x(i, &uno);
+    let iiy = f.times_x(s, &ii);
+    let otro = f.times_x(t, &ii);
+    let (a, b, c) = (f.intern(iyi), f.intern(iiy), f.intern(otro));
+    assert_eq!(f.value_key(a), f.value_key(b));
+    assert_ne!(f.value_key(a), f.value_key(c));
+    // X(S)·X(T) = X(T)·X(S), y S + T no se confunde con otro símbolo
+    let (xs, xt) = (f.times_x(s, &uno), f.times_x(t, &uno));
+    let (st, ts) = (f.times_x(s, &xt), f.times_x(t, &xs));
+    assert_eq!(f.intern(st), f.intern(ts));
+    let suma = f.add(&f.get(s).clone(), &f.get(t).clone());
+    let (suma, u) = (f.intern(suma), f.simbolo());
+    assert_ne!(f.value_key(suma), f.value_key(u));
 }

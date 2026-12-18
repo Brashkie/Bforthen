@@ -78,6 +78,7 @@ Bforthen/
 │   └── c/                biblioteca de algoritmos clásicos
 ├── verify/
 │   ├── fortran/          verificador independiente real(16)
+│   ├── ada/              contraste independiente de A198683 (Ada 2022)
 │   └── spark/            kernels Ada/SPARK con contratos
 ├── discoveries/          resultados (texto plano, una línea por hallazgo)
 ├── docs/                 documentación técnica

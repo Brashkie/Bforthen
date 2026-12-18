@@ -231,12 +231,30 @@ fn build_spark(manifest: &std::path::Path, out: &std::path::Path) {
         println!("cargo:rerun-if-changed={}", src.join(f).display());
     }
     println!("cargo:rerun-if-env-changed=BFORTHEN_GNAT_BIN");
+    let ada = manifest.join("..").join("verify").join("ada");
+    println!(
+        "cargo:rerun-if-changed={}",
+        ada.join("bforthen_torres.adb").display()
+    );
+    gnatmake(out, &src, "bforthen_spark.adb", "BFORTHEN_SPARK", "referencia SPARK");
+    gnatmake(
+        out,
+        &ada,
+        "bforthen_torres.adb",
+        "BFORTHEN_ADA_TORRES",
+        "contraste Ada de A198683",
+    );
+}
+
+/// Compila un programa Ada y deja su ruta en la variable `var` (vacía si no hay GNAT o falla).
+fn gnatmake(out: &std::path::Path, src: &std::path::Path, main: &str, var: &str, que: &str) {
+    let name = main.trim_end_matches(".adb").replace('_', "-");
     let exe = out.join(if cfg!(windows) {
-        "bforthen-spark.exe"
+        format!("{name}.exe")
     } else {
-        "bforthen-spark"
+        name.clone()
     });
-    let obj = out.join("spark_obj");
+    let obj = out.join(format!("{name}_obj"));
     let _ = std::fs::create_dir_all(&obj);
     let ok = find_gnat_bin().is_some_and(|bin| {
         let mut path = std::ffi::OsString::from(bin.as_os_str());
@@ -245,13 +263,13 @@ fn build_spark(manifest: &std::path::Path, out: &std::path::Path) {
             path.push(p);
         }
         let mut src_inc = std::ffi::OsString::from("-aI");
-        src_inc.push(&src);
+        src_inc.push(src);
         Command::new(bin.join("gnatmake"))
             .env("PATH", path)
             .args(["-q", "-O2", "-gnat2022", "-gnatwa", "-gnatwe", "-D"])
             .arg(&obj)
             .arg(src_inc)
-            .arg(src.join("bforthen_spark.adb"))
+            .arg(src.join(main))
             .arg("-o")
             .arg(&exe)
             .args(["-largs", "-static-libgcc", "-static"])
@@ -260,12 +278,9 @@ fn build_spark(manifest: &std::path::Path, out: &std::path::Path) {
             .is_ok_and(|s| s.success())
     });
     if ok {
-        println!("cargo:rustc-env=BFORTHEN_SPARK={}", exe.display());
+        println!("cargo:rustc-env={var}={}", exe.display());
     } else {
-        println!(
-            "cargo:warning=referencia SPARK no compilada (GNAT no encontrado o falló): \
-             el kernel ASM no se podrá comparar con ella"
-        );
-        println!("cargo:rustc-env=BFORTHEN_SPARK=");
+        println!("cargo:warning={que}: no se compiló (GNAT no encontrado o falló)");
+        println!("cargo:rustc-env={var}=");
     }
 }

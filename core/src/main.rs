@@ -1134,6 +1134,16 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             }
             let lista: Vec<String> = cuenta.iter().map(|(t, k)| format!("{k} {t}")).collect();
             println!("  monstruos nuevos en n = {}: {}", x.n, lista.join(", "));
+            if !x.sospechosas.is_empty() {
+                println!(
+                    "  AVISO en n = {}: {} pares de monstruos que los números no distinguen, sin demostrar",
+                    x.n,
+                    x.sospechosas.len()
+                );
+                for s in x.sospechosas.iter().take(12) {
+                    println!("    {s}");
+                }
+            }
         }
     }
     for x in &a {
@@ -1164,6 +1174,28 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             );
         }
         None => println!("\ntercera vía (Fortran): no disponible (falta gfortran)"),
+    }
+    // los monstruos, con reglas y aritmética independientes (Ada)
+    match bforthen::ada::contrastar(&a) {
+        Ok(cs) => {
+            for c in &cs {
+                println!(
+                    "monstruos en Ada, n = {}: {} candidatos, {} clases (Rust: {}); {}",
+                    c.n,
+                    c.candidatos,
+                    c.clases_ada,
+                    c.clases_rust,
+                    if c.coincide() { "misma partición" } else { "DIFIEREN" }
+                );
+                for (que, l) in [("Rust", &c.solo_rust), ("Ada", &c.solo_ada)] {
+                    for (x, y) in l.iter().take(12) {
+                        println!("    iguales solo para {que}: {x} y {y}");
+                    }
+                }
+                ok &= c.coincide();
+            }
+        }
+        Err(e) => println!("monstruos en Ada: {e}"),
     }
     println!(
         "\n{:.2} s con {p} bits; {:.2} s en total",

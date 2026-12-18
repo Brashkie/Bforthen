@@ -86,6 +86,7 @@ pub mod selftest_fp;
 pub mod sistema;
 pub mod sortnet;
 pub mod spark;
+pub mod ada;
 pub mod tensor;
 pub mod testgen;
 pub mod torres;

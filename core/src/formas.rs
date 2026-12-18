@@ -19,7 +19,7 @@
 
 use std::collections::HashMap;
 
-use crate::bigint::Int;
+use crate::bigint::{Int, Nat};
 
 /// Entero gaussiano a + bi (enteros grandes: en n = 13 hay exponentes de 10⁶⁰).
 pub type G = (Int, Int);
@@ -69,6 +69,7 @@ impl Form {
 pub struct Formas {
     forms: Vec<Form>,
     map: HashMap<Form, u32>,
+    simbolos: u128,
 }
 
 impl Formas {
@@ -94,6 +95,27 @@ impl Formas {
         let id = self.forms.len() as u32;
         self.forms.push(f.clone());
         self.map.insert(f, id);
+        id
+    }
+
+    /// Un símbolo nuevo S, distinto de todo lo anterior: el exponente E de un valor del que no se
+    /// conoce la forma exacta. Es una letra libre: solo se cancela consigo misma, así que una
+    /// igualdad de formas con símbolos vale sea cual sea su valor. Se escribe X(X(i·N)) con N > 2^4000
+    /// único (los coeficientes reales rondan 10^60) y ninguna evaluación numérica lo admite.
+    pub fn simbolo(&mut self) -> u32 {
+        self.simbolos += 1;
+        let n = Int::from_nat(Nat::one().shl(4000).add(&Nat::from_u128(self.simbolos)));
+        let uno = || (Int::from_i128(1), Int::zero());
+        let mut id = self.intern(Form {
+            c0: (Int::zero(), n),
+            t: vec![],
+        });
+        for _ in 0..2 {
+            id = self.intern(Form {
+                c0: (Int::zero(), Int::zero()),
+                t: vec![(id, uno())],
+            });
+        }
         id
     }
 
