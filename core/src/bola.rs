@@ -234,6 +234,25 @@ impl Real {
     pub fn mag_upper(&self) -> Rad {
         self.mid_upper().add(self.r)
     }
+    /// |x| > 2 en toda la bola.
+    pub fn mag_lower_gt(&self, k: i64) -> bool {
+        self.abs_lower_gt(&Real::from_i64(k))
+    }
+
+    /// |x| > 2^e en toda la bola.
+    pub fn mag_lower_gt_pow2(&self, e: i64) -> bool {
+        self.abs_lower_gt(&Real::dyadic(1, e))
+    }
+
+    fn abs_lower_gt(&self, t: &Real) -> bool {
+        let a = if self.m.is_neg() {
+            self.neg()
+        } else {
+            self.clone()
+        };
+        a.sub(t, 64).sign() == Some(Ordering::Greater)
+    }
+
     /// Cota inferior positiva de |x| en la bola; `None` si la bola contiene el 0.
     fn mag_lower(&self) -> Option<Low> {
         let b = self.m.mag().bits();

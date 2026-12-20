@@ -34,6 +34,7 @@ const USO: &str = "uso:
   bforthen restringir <n m p> [s] [sem] [compuesto|k] parte de un récord mayor restringido (Kauers–Wood)
   bforthen variantes <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
   bforthen torres [n] [bits] [contrastar]        OEIS A198683: valores distintos de i^i^…^i (bolas de precisión arbitraria)
+  bforthen torre <prefija> [bits]                clasifica una torre de i y sus subtorres (^zw es z^w), para diagnosticar
   bforthen potencias <base> [n]                  A002845, A003018, A003019, A145545…: valores de a^a^…^a (formas exactas)
   bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
   bforthen evolucionar [nombres|todas] [s] [sem] búsqueda evolutiva de fórmulas grandes (fase 0.9)
@@ -1084,15 +1085,42 @@ fn cmd_potencias(args: &[String]) -> Result<bool, String> {
     Ok(ok)
 }
 
+/// Clasifica una torre y sus subtorres (diagnóstico de `torres`).
+fn cmd_torre(args: &[String]) -> Result<bool, String> {
+    let t = args.first().ok_or("uso: bforthen torre <prefija> [bits]")?;
+    let p = arg_u64(args, 1, 256)?.clamp(64, 8192);
+    for (s, que) in bforthen::torres::diagnosticar(t, p)? {
+        println!("{s}\n    {que}");
+    }
+    Ok(true)
+}
+
 fn cmd_torres(args: &[String]) -> Result<bool, String> {
-    let nmax = arg_u64(args, 0, 12)?.clamp(1, 16) as usize;
+    let nmax = arg_u64(args, 0, 12)?.clamp(1, 17) as usize;
     let p = arg_u64(args, 1, 256)?.clamp(64, 8192);
     println!("Bforthen · OEIS A198683 · valores distintos de i^i^…^i con todos los paréntesis");
     println!("bolas de {p} bits y, para comprobar, de {} bits\n", 2 * p);
     let t0 = std::time::Instant::now();
-    let (a, fa) = bforthen::torres::calcular(nmax, p);
-    let t1 = t0.elapsed().as_secs_f64();
-    let (b, _) = bforthen::torres::calcular(nmax, 2 * p);
+    let con_contraste = args.get(2).map(String::as_str) == Some("contrastar");
+    // las dos precisiones y el contraste son independientes: un hilo para cada uno
+    let ((a, fa), t1, (b, _), contraste) = std::thread::scope(|s| {
+        let hb = s.spawn(|| bforthen::torres::calcular(nmax, 2 * p));
+        let hc = con_contraste.then(|| {
+            s.spawn(|| {
+                let t = std::time::Instant::now();
+                let r = bforthen::torres::contrastar(nmax, p, 16384);
+                (r, t.elapsed().as_secs_f64())
+            })
+        });
+        let a = bforthen::torres::calcular(nmax, p);
+        let t1 = t0.elapsed().as_secs_f64();
+        let b = hb.join().map_err(|_| "falló el hilo de 2p bits")?;
+        let c = match hc {
+            Some(h) => Some(h.join().map_err(|_| "falló el hilo del contraste")?),
+            None => None,
+        };
+        Ok::<_, String>((a, t1, b, c))
+    })?;
     println!(
         "   n   a(n)   candidatos   iguales: demostradas    sin separar  casi-iguales   monstruos   OEIS    estado"
     );
@@ -1126,6 +1154,20 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             known.map_or("?".to_string(), |k| k.to_string())
         );
     }
+    for (x, y) in a.iter().zip(&b) {
+        if x.valor != y.valor || x.iguales_numericas != y.iguales_numericas {
+            let libres = |t: &bforthen::torres::Termino| t.tipos.iter().filter(|&&k| k == "libre").count();
+            for (q, t) in [(p, x), (2 * p, y)] {
+                println!(
+                    "  n = {} con {q} bits: {} clases, {} normales sin separar, {} monstruos ({} libres)",
+                    x.n, t.valor, t.iguales_numericas, t.monstruos, libres(t)
+                );
+            }
+        }
+        for s in y.sin_separar.iter().take(12) {
+            println!("  sin separar en n = {} ({} bits): {s}", x.n, 2 * p);
+        }
+    }
     for x in &a {
         if !x.tipos.is_empty() {
             let mut cuenta: std::collections::BTreeMap<&str, usize> = Default::default();
@@ -1134,6 +1176,12 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             }
             let lista: Vec<String> = cuenta.iter().map(|(t, k)| format!("{k} {t}")).collect();
             println!("  monstruos nuevos en n = {}: {}", x.n, lista.join(", "));
+            if x.por_rama > 0 {
+                println!(
+                    "  n = {}: {} pares de monstruos separados por un entero de rama no nulo (i^i trascendente)",
+                    x.n, x.por_rama
+                );
+            }
             if !x.sospechosas.is_empty() {
                 println!(
                     "  AVISO en n = {}: {} pares de monstruos que los números no distinguen, sin demostrar",
@@ -1180,17 +1228,21 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         Ok(cs) => {
             for c in &cs {
                 println!(
-                    "monstruos en Ada, n = {}: {} candidatos, {} clases (Rust: {}); {}",
+                    "monstruos en Ada, n = {}: {} candidatos, {} clases (Rust: {}), {} fusiones confirmadas por sustitución; {}",
                     c.n,
                     c.candidatos,
                     c.clases_ada,
                     c.clases_rust,
-                    if c.coincide() { "misma partición" } else { "DIFIEREN" }
+                    c.por_sustitucion,
+                    if c.coincide() { "coinciden" } else { "DIFIEREN" }
                 );
                 for (que, l) in [("Rust", &c.solo_rust), ("Ada", &c.solo_ada)] {
                     for (x, y) in l.iter().take(12) {
                         println!("    iguales solo para {que}: {x} y {y}");
                     }
+                }
+                for t in c.evaluables.iter().take(12) {
+                    println!("    monstruo para Rust, normal para Ada: {t}");
                 }
                 ok &= c.coincide();
             }
@@ -1202,9 +1254,7 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         t1,
         t0.elapsed().as_secs_f64()
     );
-    if args.get(2).map(String::as_str) == Some("contrastar") {
-        let t2 = std::time::Instant::now();
-        let (c, fc) = bforthen::torres::contrastar(nmax, p, 16384);
+    if let Some(((c, fc), t2)) = contraste {
         println!(
             "\ncontraste independiente (clases por clave exacta, evaluadas desde la forma con 1024 bits):"
         );
@@ -1230,7 +1280,7 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         if let Some(f) = fc {
             println!("parada del contraste: {f}");
         }
-        println!("contraste: {:.2} s", t2.elapsed().as_secs_f64());
+        println!("contraste: {t2:.2} s (en paralelo)");
     }
     Ok(ok)
 }
@@ -1795,6 +1845,7 @@ fn main() -> ExitCode {
         Some("restringir") => cmd_restringir(rest),
         Some("variantes") => cmd_variantes(rest),
         Some("torres") => cmd_torres(rest),
+        Some("torre") => cmd_torre(rest),
         Some("potencias") => cmd_potencias(rest),
         Some("ordenacion") => cmd_ordenacion(rest),
         Some("evolucionar") => cmd_evolucionar(rest),

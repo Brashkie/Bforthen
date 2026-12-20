@@ -161,8 +161,9 @@ fn a198683_igualdades_demostradas_y_a13() {
         assert_eq!(x.iguales_numericas, 0, "n = {}", x.n);
         assert_eq!(x.contradicciones, 0, "n = {}", x.n);
     }
-    // n = 13: 5 casi-iguales (como 1 − 10^−1299) que 256 bits no separan y la forma sí
-    assert_eq!(t[12].separadas_con_mas_bits, 5);
+    // n = 13: 2 casi-iguales (como 1 − 10^−1299) que 256 bits no separan y la forma sí; otras 3 las
+    // separan ya las bolas afinadas y los ceros exactos
+    assert_eq!(t[12].separadas_con_mas_bits, 2);
     assert_eq!(t[12].valor, 7541);
     // un solo supuesto: el valor opaco, de fase indecidible
     assert_eq!(t[12].supuestos.len(), 1);
@@ -214,13 +215,13 @@ fn a198683_a14_con_horquilla_rigurosa() {
     // toda fusión demostrada por forma exacta; ninguna solo numérica
     assert_eq!(x.iguales_numericas, 0);
     assert_eq!(x.contradicciones, 0);
-    // a(14) = 19620 si ningún monstruo coincide por accidente; horquilla demostrada [19604, 19620]:
-    // 19588 normales más 16 monstruos distintos de todo lo demás, dos a dos
-    assert_eq!(x.valor, 19620);
+    // a(14) = 19619 si ningún monstruo coincide por accidente; horquilla demostrada [19605, 19619]:
+    // 19589 normales más 16 monstruos distintos de todo lo demás, dos a dos
+    assert_eq!(x.valor, 19619);
     // ningún par de monstruos que los números no distingan queda sin demostrar
     assert!(x.sospechosas.is_empty(), "{:?}", x.sospechosas);
-    assert_eq!(x.valor - x.indecisos, 19588);
-    assert_eq!(x.cota, 19604);
+    assert_eq!(x.valor - x.indecisos, 19589);
+    assert_eq!(x.cota, 19606);
     // 7 valores 1 + e^(−10^34), que antes se tomaban por astronómicos de fase desconocida
     let mini = x.tipos.iter().filter(|&&k| k == "casi 1 (mini)").count();
     assert_eq!(mini, 7);
@@ -279,45 +280,142 @@ fn a198683_a15_con_horquilla_rigurosa() {
     // las casi-igualdades de tamaño 10^(−150000) se separan partiendo la forma en E₀ + δ
     assert_eq!(x.iguales_numericas, 0);
     assert_eq!(x.contradicciones, 0);
-    // 51500 y no 51512: repetidos del tipo (y^W)^a = (y^a)^W, con W diminuto o y^W casi 1
-    assert_eq!(x.valor, 51500);
-    // el único par sin demostrar es distinto (E₁ − E₂ = 4k·e^(−π/2), trascendente si k ≠ 0)
-    assert_eq!(x.sospechosas.len(), 1);
-    assert_eq!(x.valor - x.indecisos, 51351);
-    assert_eq!(x.cota, 51420);
+    // 51491 y no 51512: repetidos (y^W)^a = (y^a)^W, con y^W casi 1, y ((i^i)^B)^i = ((i^B)^i)^i
+    assert_eq!(x.valor, 51491);
+    // el par que los números no distinguían queda separado por su entero de rama (i^i trascendente)
+    assert!(x.sospechosas.is_empty(), "{:?}", x.sospechosas);
+    assert!(x.por_rama > 0);
+    assert_eq!(x.valor - x.indecisos, 51356);
+    assert_eq!(x.cota, 51429);
     // Ada, con reglas y aritmética independientes, da la misma partición de los monstruos
     if bforthen::ada::path().is_some() {
         let c = bforthen::ada::contrastar(&t).unwrap();
         assert!(c.iter().all(|x| x.coincide()), "{c:?}");
-        assert_eq!(c.last().map(|x| x.clases_ada), Some(149));
+        assert_eq!(c.last().map(|x| x.clases_ada), Some(141));
     }
     // candidatos libres (fuera del método): nada se afirma de ellos
-    assert_eq!(x.tipos.iter().filter(|&&k| k == "libre").count(), 16);
+    assert_eq!(x.tipos.iter().filter(|&&k| k == "libre").count(), 12);
 }
 
-/// Un símbolo (exponente desconocido) solo coincide consigo mismo, y demuestra (i^Y)^i = (i^i)^Y.
+/// Con el entero de rama k desconocido, Λ = E − 4K con K simbólico. K depende solo de Re E, y eso
+/// demuestra ((i^i)^B)^i = ((i^B)^i)^i para todo B, pero no (i^i)^B = (i^B)^i.
 #[test]
-fn simbolos_para_exponentes_desconocidos() {
+fn enteros_de_rama_simbolicos() {
     use bforthen::formas::{Form, Formas};
     let mut f = Formas::new();
     let uno = Form::constant((1, 0));
     let i = f.intern(uno.clone());
-    let (s, t) = (f.simbolo(), f.simbolo());
-    assert_ne!(f.value_key(s), f.value_key(t));
-    // E(i^Y) = X(S); E((i^Y)^i) = X(1)·X(S); E((i^i)^Y) = X(S)·X(1)
-    let iy = f.times_x(s, &uno);
-    let iyi = f.times_x(i, &iy);
-    let ii = f.times_x(i, &uno);
-    let iiy = f.times_x(s, &ii);
-    let otro = f.times_x(t, &ii);
-    let (a, b, c) = (f.intern(iyi), f.intern(iiy), f.intern(otro));
-    assert_eq!(f.value_key(a), f.value_key(b));
-    assert_ne!(f.value_key(a), f.value_key(c));
-    // X(S)·X(T) = X(T)·X(S), y S + T no se confunde con otro símbolo
-    let (xs, xt) = (f.times_x(s, &uno), f.times_x(t, &uno));
-    let (st, ts) = (f.times_x(s, &xt), f.times_x(t, &xs));
-    assert_eq!(f.intern(st), f.intern(ts));
-    let suma = f.add(&f.get(s).clone(), &f.get(t).clone());
-    let (suma, u) = (f.intern(suma), f.simbolo());
-    assert_ne!(f.value_key(suma), f.value_key(u));
+    // un exponente cualquiera para B: X(1 + 2i)
+    let h = f.intern(Form::constant((0, 2)));
+    let b = f.times_x(h, &Form::constant((3, 1)));
+    let b = f.intern(b);
+    let ii = f.times_x(i, &uno); // E(i^i)
+    let ib = f.times_x(b, &uno); // E(i^B)
+    let iib = f.times_x(b, &ii); // E((i^i)^B)
+    let (ib, iib) = (f.intern(ib), f.intern(iib));
+    let l = f.lambda_simbolico(ib, false);
+    let ibi = f.times_x(i, &l); // E((i^B)^i)
+    let ibi = f.intern(ibi);
+    assert_ne!(f.value_key(ibi), f.value_key(iib));
+    let (l1, l2) = (
+        f.lambda_simbolico(iib, false),
+        f.lambda_simbolico(ibi, false),
+    );
+    let (x, y) = (f.times_x(i, &l1), f.times_x(i, &l2));
+    let (x, y) = (f.intern(x), f.intern(y));
+    assert_eq!(f.value_key(x), f.value_key(y));
+    // Re E conocida: k sale numérico (Re = 6 → k = 1, Λ = 2)
+    let seis = f.intern(Form::constant((6, 5)));
+    assert_eq!(f.lambda_simbolico(seis, false), Form::constant((2, 5)));
+    let menos2 = f.intern(Form::constant((-2, 0)));
+    assert_eq!(f.lambda_simbolico(menos2, false), Form::constant((2, 0)));
+}
+
+/// Cada subtorre con su tipo: reales exactos enormes (Im E = 0 exacto) y valores afinados desde la
+/// forma cuando |E| > 2^256.
+#[test]
+fn torre_suelta_afinada() {
+    use bforthen::torres::diagnosticar;
+    let ultimo = |t: &str| diagnosticar(t, 256).unwrap().pop().unwrap().1;
+    // E real de tamaño 2^(1,4·10^16): la parte imaginaria es 0 sin radio
+    let r = ultimo("^i^^i^^iii^^^i^^iii^i^^iii^i^^iii");
+    assert!(r.starts_with("normal") && r.contains("im 2^None"), "{r}");
+    // |E| ≈ 2^295: con 256 bits a secas, su potencia salía astronómica
+    let r = ultimo("^^i^^i^i^^i^^iii^i^^^iii^^ii^iiii");
+    assert!(r.starts_with("normal"), "{r}");
+    // |E| ≈ 2^1686124, k incalculable pero Im E gigante y positivo: i^Y es casi 1
+    let r = ultimo("^i^^i^i^i^^^^iii^i^ii^i^^iii^ii");
+    assert_eq!(r, "casi 1");
+    for mala in ["", "^i", "x", "^iii"] {
+        assert!(diagnosticar(mala, 256).is_err(), "{mala}");
+    }
+}
+
+/// Si un valor choca con miles, se aparta ese y no los miles; y no queda ningún par junto.
+#[test]
+fn apartar_quita_al_culpable() {
+    use bforthen::torres::apartar;
+    assert!(apartar(&[]).is_empty());
+    let estrella: Vec<(usize, usize)> = (1..5000).map(|i| (i, 0)).collect();
+    assert_eq!(apartar(&estrella).into_iter().collect::<Vec<_>>(), [0]);
+    let mut r = bforthen::rng::Rng::new(17);
+    for _ in 0..300 {
+        let pares: Vec<(usize, usize)> = (0..r.below(30))
+            .map(|_| (r.below(12) as usize, 12 + r.below(12) as usize))
+            .collect();
+        let fuera = apartar(&pares);
+        assert!(
+            pares
+                .iter()
+                .all(|(a, b)| fuera.contains(a) || fuera.contains(b))
+        );
+    }
+}
+
+/// E₁ − E₂ = −4K·e^(−π/2) con K ≠ 0: distintos (e^(−π/2) = i^i es trascendente). Con K = 0 posible,
+/// con b = 0 (−4K, múltiplo de 4) o con dos K que podrían cancelarse, no se afirma nada.
+#[test]
+fn distintos_por_entero_de_rama() {
+    use bforthen::formas::{Form, Formas};
+    let caso = |no_nulo: bool| {
+        let mut f = Formas::new();
+        let h = f.intern(Form::constant((0, 2)));
+        let b = f.times_x(h, &Form::constant((3, 1)));
+        let b = f.intern(b);
+        let lam = f.lambda_simbolico(b, no_nulo); // B − 4K
+        let r = f.intern(Form::constant((0, 1))); // X(i) = e^(−π/2)
+        let (x1, x2) = (f.times_x(r, &lam), f.times_x(r, &f.get(b).clone()));
+        let (x1, x2) = (f.intern(x1), f.intern(x2));
+        let l = f.intern(lam);
+        (
+            f.distintos_por_rama(x1, x2, false), // −4K·r
+            f.distintos_por_rama(l, b, false),   // −4K
+            f.distintos_por_rama(x1, x1, false), // 0
+        )
+    };
+    assert_eq!(caso(true), (true, false, false));
+    assert_eq!(caso(false), (false, false, false));
+    // dos K distintos con el mismo r^b: podrían cancelarse
+    let mut f = Formas::new();
+    let r = f.intern(Form::constant((0, 1)));
+    let mut kk = vec![];
+    for (a, c) in [(2, 1), (3, 5)] {
+        let h = f.intern(Form::constant((0, a)));
+        let b = f.times_x(h, &Form::constant((c, 1)));
+        let b = f.intern(b);
+        let lam = f.lambda_simbolico(b, true);
+        let x = f.times_x(r, &lam);
+        let x2 = f.times_x(r, &f.get(b).clone());
+        let (x, x2) = (f.intern(x), f.intern(x2));
+        kk.push((x, x2));
+    }
+    let suma = |f: &mut Formas, a: u32, b: u32| {
+        let s = f.add(f.get(a), f.get(b));
+        f.intern(s)
+    };
+    let (u, v) = (
+        suma(&mut f, kk[0].0, kk[1].1),
+        suma(&mut f, kk[1].0, kk[0].1),
+    );
+    assert!(!f.distintos_por_rama(u, v, false));
 }

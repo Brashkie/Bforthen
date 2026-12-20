@@ -51,9 +51,15 @@ fn ada_da_la_misma_particion_de_monstruos_hasta_14() {
     let c = ada::contrastar(&t).unwrap();
     assert_eq!(
         c.iter().map(|x| x.clases_ada).collect::<Vec<_>>(),
-        [1, 5, 32]
+        [1, 5, 31]
     );
     assert!(c.iter().all(|x| x.coincide()), "{c:?}");
+    // ((i^i)^B)^i = ((i^B)^i)^i con B incalculable: confirmada sustituyendo B al azar
+    assert_eq!(c[2].por_sustitucion, 1);
+    // control: (i^i)^B = (i^B)^i no vale para todo B
+    let b = "^i^i^i^^^iii^i^^ii^ii";
+    let r = ada::clasificar(&[format!("? ^^ii{b} ^^i{b}i")]).unwrap();
+    assert_eq!(r[0].0, "distintos");
     // el repetido que se escapó, (i^W)^i = (i^i)^W: si Rust no lo fusiona, Ada lo señala
     for (i, x) in t[13].candidatos_monstruo.iter_mut().enumerate() {
         x.1 = i;

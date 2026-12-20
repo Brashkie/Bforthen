@@ -147,10 +147,10 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
     la forma: 7541. Siguiente: proponerlo a OEIS como término condicionado (borrador en
     `docs/OEIS-A198683.md`).
   - Fortran real(16) como tercera vía para los valores normales con |E| moderado.
-  - ~~a(14)~~: hecho (2026-12-12): **19620** (corregido 2026-12-18), horquilla demostrada [19604, 19620], contraste igual.
-  - ~~a(15)~~: hecho (2026-12-12; corregido 2026-12-18): **51500**, horquilla demostrada [51420, 51500], contraste
+  - ~~a(14)~~: hecho (2026-12-12): **19619** (corregido 2026-12-19), horquilla demostrada [19606, 19619], contraste igual.
+  - ~~a(15)~~: hecho (2026-12-12; corregido 2026-12-19): **51491**, horquilla demostrada [51429, 51491], contraste
     igual. Hizo falta la partición E₀ + δ (casi-igualdades de 10^(−150000)) y los valores libres.
-  - ~~a(16)~~: hecho (2026-12-13): **136497** (corregido 2026-12-18), horquilla demostrada [135967, 136497];
+  - ~~a(16)~~: hecho (2026-12-13): **136448** (corregido 2026-12-19), horquilla demostrada [136001, 136448];
     contraste igual en 4 minutos (antes no terminaba: la ventana de vecinas con ±∞). Siguiente:
     - ~~Separar los 2 normales con |E| > 10³⁰⁸~~: uno separado a 524 288 bits (2026-12-14),
       cota inferior 135843. El otro (|E| ≈ 2^(4·10⁸)) pediría multiplicación por FFT y 400
@@ -161,10 +161,13 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
     - ~~Reducir los libres de n = 16~~: de 146 a 98 (2026-12-18) con la categoría «mini». Los que
       quedan salen de fases desconocidas o de dobles.
     - ~~Igualdades entre monstruos~~: hecho (2026-12-18) con símbolos y el detector de sospechosas.
-    - Demostrar en el programa que los pares con E₁ − E₂ = 4k·e^(−π/2) son distintos.
+    - ~~Pares sospechosos con E₁ − E₂ = d + c·K·e^(−πb/2)~~: hecho (2026-12-19), 228 separados en n = 17; quedan 31.
     - ~~Contraste de los monstruos con reglas independientes~~: hecho (2026-12-18) en Ada; misma
       partición en n = 12..16.
-    - a(17): unos 630 000 candidatos. `cmd_torres` limita n a 16.
+    - ~~a(17)~~: hecho (2026-12-19): **364049**, horquilla demostrada [362017, 364049], contraste y
+      Ada iguales; 40 minutos y 4 GB.
+    - a(18): cerca de 1 700 000 candidatos. Al ritmo actual pediría unos 11 GB: antes hay que
+      reducir la memoria por valor.
   - ~~Otras sucesiones de la misma familia: A003018/A003019~~: hecho (2026-12-12, `potencias.rs`).
     Las ocho sucesiones de bases 2 a 9 se reproducen exactas, pero ningún término nuevo está al
     alcance: el más barato pide 62 GB. Descartado como terreno: el límite es la memoria.

@@ -82,6 +82,9 @@ pub struct Termino {
     /// Cota inferior DEMOSTRADA de a(n): tamaño de un conjunto de valores distintos dos a dos, todos
     /// con demostración (los normales separados más los monstruos que se pueden añadir).
     pub cota: usize,
+    /// Pares de monstruos separados por un entero de rama no nulo (ver
+    /// [`Formas::distintos_por_rama`]).
+    pub por_rama: usize,
     /// Todos los candidatos no normales de este nivel: torre en notación prefija (`^zw`) y clase
     /// (índice de su representante). Es lo que se contrasta con Ada ([`crate::ada`]).
     pub candidatos_monstruo: Vec<(String, usize)>,
@@ -94,9 +97,11 @@ pub struct Termino {
     pub supuestos: Vec<String>,
     /// Candidatos repetidos con igualdad DEMOSTRADA (misma forma exacta salvo múltiplo de 4).
     pub iguales_demostradas: usize,
-    /// Valores normales que nada separa de una clase anterior pero sin igualdad demostrada
-    /// (formas distintas): NO se fusionan; cuentan como distintos e indecisos.
+    /// Valores normales que hay que apartar para que los demás estén separados dos a dos: nada los
+    /// separa de otro y la igualdad no está demostrada. NO se fusionan; cuentan como distintos.
     pub iguales_numericas: usize,
+    /// Esos valores (torres escritas) y de cuántos no se separan.
+    pub sin_separar: Vec<String>,
     /// Formas iguales con bolas separadas: sería un error del programa (debe ser 0).
     pub contradicciones: usize,
     /// Pares que las bolas de p bits no separaban y que, reevaluados desde la forma exacta con más
@@ -131,13 +136,25 @@ fn ln_any(z: &Complex, p: u64) -> Option<Complex> {
     Some(Complex::new(l.re, l.im.add(&Real::pi(p), p)))
 }
 
-/// iπ/2·E como complejo.
+/// Bits para operar con E con error absoluto de unos 2^−p: p más los de la parte entera, si la bola
+/// los tiene.
+fn bits_abs(e: &Complex, p: u64) -> u64 {
+    if e.re.rad().top().max(e.im.rad().top()) >= 0 {
+        return p;
+    }
+    p + e.re.top().max(e.im.top()).unwrap_or(0).clamp(0, 16384) as u64
+}
+
+/// iπ/2·E como complejo. Si |E| es grande y su bola estrecha, con bits de más para que el error
+/// absoluto (la fase) siga siendo de unos 2^−p.
 fn ipi2(e: &Complex, p: u64) -> Complex {
+    let p = bits_abs(e, p);
     Complex::new(e.im.neg(), e.re.clone()).mul_real(&half_pi(p + 32), p)
 }
 
 /// ¿E₁ − E₂ es múltiplo de 4? (Fin contra Fin)
 fn cmp_fin(a: &Complex, b: &Complex, p: u64) -> Cmp {
+    let p = bits_abs(a, p).max(bits_abs(b, p));
     let d = a.sub(b, p);
     if !d.im.contains_zero() {
         return Cmp::Distinto;
@@ -169,6 +186,30 @@ fn im_log(l: &Complex, p: u64) -> Option<(Ordering, Real)> {
     Some((sg, l.re.add(&ls, p)))
 }
 
+/// El radio de Im E no es despreciable frente a la ventana de vecinos (1e-9 relativo).
+fn im_imprecisa(e: &Complex) -> bool {
+    !e.im.rad().is_zero() && e.im.rad().top() > e.im.top().unwrap_or(0).max(0) - 40
+}
+
+/// Valores que hay que apartar para que no quede ningún par sin separar (voraz: primero el que está
+/// en más pares). Si uno solo choca con miles, se aparta ese y no los miles.
+pub fn apartar(pares: &[(usize, usize)]) -> std::collections::BTreeSet<usize> {
+    let mut fuera = std::collections::BTreeSet::new();
+    loop {
+        let mut grado: std::collections::BTreeMap<usize, usize> = Default::default();
+        for &(a, b) in pares {
+            if !fuera.contains(&a) && !fuera.contains(&b) {
+                *grado.entry(a).or_default() += 1;
+                *grado.entry(b).or_default() += 1;
+            }
+        }
+        let Some((&v, _)) = grado.iter().max_by_key(|(_, g)| **g) else {
+            return fuera;
+        };
+        fuera.insert(v);
+    }
+}
+
 /// Tamaño de un conjunto de valores distintos dos a dos: `base` normales ya separados entre sí más
 /// los monstruos que se puedan añadir. `dudas[i]` = None si el monstruo i no está separado de todos
 /// los normales; si no, los monstruos j < i de los que no se sabe separar. Voraz por número de
@@ -190,6 +231,125 @@ pub fn cota_inferior(base: usize, dudas: &[Option<Vec<usize>>]) -> usize {
         dentro[i] = vec[i].iter().all(|&j| !dentro[j]);
     }
     base + dentro.iter().filter(|&&x| x).count()
+}
+
+/// Clasifica una sola torre (notación prefija: `i`, `^zw`) con `p` bits, sin calcular los niveles:
+/// cada subtorre con su tipo, o el motivo si queda libre. Para diagnosticar.
+pub fn diagnosticar(torre: &str, p: u64) -> Result<Vec<(String, String)>, String> {
+    struct Est {
+        vals: Vec<Val>,
+        fid: Vec<Option<u32>>,
+        formas: Formas,
+        visto: std::collections::HashMap<String, usize>,
+        out: Vec<(String, String)>,
+    }
+    fn eval(e: &mut Est, t: &str, p: u64) -> Result<usize, String> {
+        if let Some(&i) = e.visto.get(t) {
+            return Ok(i);
+        }
+        let mut pend = 1i32;
+        let corte = t[1..]
+            .bytes()
+            .position(|c| {
+                pend += if c == b'^' { 1 } else { -1 };
+                pend == 0
+            })
+            .filter(|&j| j + 2 < t.len())
+            .ok_or("torre mal escrita")?
+            + 2;
+        let z = eval(e, &t[1..corte], p)?;
+        let w = eval(e, &t[corte..], p)?;
+        let r = power(
+            &mut Ctx {
+                vals: &e.vals,
+                fid: &e.fid,
+                formas: &mut e.formas,
+                p,
+                pmax: 16384,
+                imlog: &mut Default::default(),
+            },
+            z,
+            w,
+        );
+        let (v, libre) = match r {
+            Ok(v) => (v, None),
+            Err(m) => (Val::Libre { z, w }, Some(m)),
+        };
+        let f = form_of(&mut e.formas, &e.vals, &e.fid, z, w, p, 16384);
+        let v = afinar(v, f, &mut e.formas, p, 16384);
+        let bola = match &v {
+            Val::Fin(x) | Val::Ast(x) | Val::Mini(x) => format!(
+                " re 2^{:?} ± 2^{}, im 2^{:?} ± 2^{}",
+                x.re.top(),
+                x.re.rad().top(),
+                x.im.top(),
+                x.im.rad().top()
+            ),
+            _ => String::new(),
+        };
+        let que = format!(
+            "{}{bola}{}",
+            kind(&v),
+            libre.map_or(String::new(), |m| format!(": {m}"))
+        );
+        e.vals.push(v);
+        e.fid.push(f);
+        e.visto.insert(t.to_string(), e.vals.len() - 1);
+        e.out.push((t.to_string(), que));
+        Ok(e.vals.len() - 1)
+    }
+    if torre.is_empty() || !torre.bytes().all(|c| c == b'i' || c == b'^') {
+        return Err("la torre se escribe con «i» y «^» (prefija: ^zw)".into());
+    }
+    evals_clear();
+    let mut formas = Formas::new();
+    let uno = formas.intern(Form::constant((1, 0)));
+    let mut e = Est {
+        vals: vec![Val::Fin(Complex::from_i64(1, 0))],
+        fid: vec![Some(uno)],
+        formas,
+        visto: [("i".to_string(), 0)].into(),
+        out: vec![],
+    };
+    eval(&mut e, torre, p)?;
+    Ok(e.out)
+}
+
+/// Un normal con |E| tan grande que su bola no sabe ni la parte entera se reevalúa desde la forma
+/// exacta con los bits que pide (hasta `pmax`).
+fn afinar(v: Val, f: Option<u32>, formas: &mut Formas, p: u64, pmax: u64) -> Val {
+    match (afinar_bola(v, f, formas, p, pmax), f) {
+        (Val::Fin(e), Some(f)) => Val::Fin(ceros_exactos(e, f, formas)),
+        (v, _) => v,
+    }
+}
+
+/// Si la forma demuestra que E es real (conj E = E) o imaginario puro (conj E = −E), la componente
+/// nula pasa a ser un 0 exacto. Sin esto, un real de tamaño 2^(10^16) tiene Im E = 0 ± 2^(10^16) y no
+/// se separa de nada.
+fn ceros_exactos(mut e: Complex, f: u32, formas: &mut Formas) -> Complex {
+    if e.im.contains_zero() && formas.es_real(f) {
+        e.im = Real::zero();
+    } else if e.re.contains_zero() && formas.es_imaginario(f) {
+        e.re = Real::zero();
+    }
+    e
+}
+
+fn afinar_bola(v: Val, f: Option<u32>, formas: &Formas, p: u64, pmax: u64) -> Val {
+    let (Val::Fin(e), Some(f)) = (&v, f) else {
+        return v;
+    };
+    let rad = e.re.rad().top().max(e.im.rad().top());
+    let top = e.re.top().max(e.im.top()).unwrap_or(0).max(0) as u64;
+    if rad < -(p as i64) / 2 || top + p > pmax {
+        return v;
+    }
+    let q = (top + p).next_power_of_two().max(1024);
+    match eval_cached(formas, f, q) {
+        Some(x) => Val::Fin(x),
+        None => v,
+    }
 }
 
 /// Contexto para generar y comparar valores.
@@ -445,6 +605,21 @@ fn power(cx: &mut Ctx, z: usize, w: usize) -> Result<Val, String> {
             let c = ipi2(ew, p)
                 .exp(p + 32)
                 .ok_or("exponente demasiado grande")?;
+            // Im E = Re c·Im Λ_z + Im c·ρ con |ρ| ≤ 2: la franja [lo, hi] se escala y se ensancha
+            if let Some(s) = c.re.sign() {
+                let (a, b) = if s == Ordering::Greater {
+                    (lo, hi)
+                } else {
+                    (hi, lo)
+                };
+                let r = cabs(&c, p).ok_or("|c|")?.mul_pow2(1);
+                return Ok(Val::Opaco {
+                    lo: c.re.mul(a, p).sub(&r, p),
+                    hi: c.re.mul(b, p).add(&r, p),
+                    z,
+                    w,
+                });
+            }
             let lam = Real::from_i64(4).add(&h.mul(&h, p), p).sqrt(p).ok_or("√")?;
             let hn = cabs(&c, p).ok_or("|c|")?.mul(&lam, p);
             Ok(Val::Opaco {
@@ -454,13 +629,33 @@ fn power(cx: &mut Ctx, z: usize, w: usize) -> Result<Val, String> {
                 w,
             })
         }
-        (Val::Fin(ez), Val::Opaco { lo, .. }) => {
+        (Val::Fin(ez), Val::Opaco { lo, hi, .. }) => {
             // E = X(E_w)·Λ_z con |X(E_w)| = |w| = e^(−π/2·Im E_w) ≤ e^(−π/2·lo)
             let k = decide_k(cx.formas, ez, cx.fid[z], p, cx.pmax)
                 .ok_or("Λ en el borde ±2, indecidible")?;
             let lz = lam_k(ez, &k, p);
             if lam_cero(cx.formas, cx.fid[z], &lz, &k)? {
                 return Ok(Val::Fin(Complex::zero()));
+            }
+            // franja entera astronómica: se sabe el tamaño de X(E_w), doblemente pequeño o grande
+            let lejos = Real::dyadic(1, 100);
+            if lo.sub(&lejos, p).sign() == Some(Ordering::Greater) {
+                // |X(E_w)| = e^(−π/2·Im E_w) = e^(−e^κ), κ entre ln(π/2·lo) y ln(π/2·hi)
+                let k0 = lo.mul(&half_pi(p + 32), p).ln(p).ok_or("ln lo")?;
+                let k1 = hi.mul(&half_pi(p + 32), p).ln(p).ok_or("ln hi")?;
+                let f0 = Some(cx.formas.intern(Form::constant((0, 0))));
+                return Ok(Val::Casi {
+                    e0: Complex::zero(),
+                    f0,
+                    base: w,
+                    c: lz,
+                    kappa: k0.clone().widen(k1.sub(&k0, p).mag_upper()),
+                    z,
+                    w,
+                });
+            }
+            if hi.add(&lejos, p).sign() == Some(Ordering::Less) {
+                return Ok(Val::Doble { z, w });
             }
             let mw = lo
                 .neg()
@@ -592,15 +787,16 @@ fn ast_far(lg: Option<(Ordering, Real)>, e: &Complex, p: u64) -> bool {
 fn compare(cx: &mut Ctx, a: usize, b: usize) -> Cmp {
     use Val::*;
     let p = cx.p;
-    let (va, vb) = (cx.vals[a].clone(), cx.vals[b].clone());
-    for v in [&va, &vb] {
+    let vals = cx.vals; // préstamo propio: sin copiar los valores
+    let (va, vb) = (&vals[a], &vals[b]);
+    for v in [va, vb] {
         if let Casi { c, .. } = v
             && !moderado(c)
         {
             return Cmp::Supuesto;
         }
     }
-    match (&va, &vb) {
+    match (va, vb) {
         (Fin(x), Fin(y)) => cmp_fin(x, y, p),
         (Ast(l), Fin(e)) | (Fin(e), Ast(l)) => {
             let ai = if matches!(va, Ast(_)) { a } else { b };
@@ -837,7 +1033,24 @@ fn kind(v: &Val) -> &'static str {
     }
 }
 
-/// Forma exacta de E(z^w) = X(E_w)·(E_z − 4k), si la base es normal y ambas formas se conocen.
+/// |Re E| > 2 demostrado (entonces el entero de rama de E no es 0).
+fn re_grande(v: &Val) -> bool {
+    let p = 256;
+    match v {
+        Val::Fin(e) => e.re.mag_lower_gt(2),
+        // Re E = e^(Re l)·cos(Im l): con la fase conocida y Re l grande
+        Val::Ast(l) => {
+            l.re.sub(&Real::from_i64(200), p).sign() == Some(Ordering::Greater)
+                && l.im.rad().top() < 0
+                && l.im
+                    .sin_cos(p)
+                    .is_some_and(|(_, c)| c.mag_lower_gt_pow2(-100))
+        }
+        _ => false,
+    }
+}
+
+/// Forma exacta de E(z^w) = X(E_w)·(E_z − 4k). Si k no se puede calcular, va como símbolo.
 fn form_of(
     formas: &mut Formas,
     vals: &[Val],
@@ -851,13 +1064,17 @@ fn form_of(
         return None;
     };
     let k = match &vals[z] {
-        Val::Fin(ez) => decide_k(formas, ez, fid[z], p, pmax)?,
-        Val::Mini(_) => Int::zero(), // |E_z| < 1
+        Val::Fin(ez) => decide_k(formas, ez, fid[z], p, pmax),
+        Val::Mini(_) => Some(Int::zero()), // |E_z| < 1
         // E = E₀ + δ con E₀ lejos del borde: el mismo k que E₀
-        Val::Casi { e0, f0, .. } => decide_k(formas, e0, *f0, p, pmax)?,
-        _ => return None,
+        Val::Casi { e0, f0, .. } => decide_k(formas, e0, *f0, p, pmax),
+        _ => None,
     };
-    let lam = formas.minus_4k(&formas.get(fz).clone(), &k);
+    let lam = match k {
+        Some(k) => formas.minus_4k(formas.get(fz), &k),
+        // k desconocido: símbolo entero (y si |Re E_z| > 2 consta, K ≠ 0)
+        None => formas.lambda_simbolico(fz, re_grande(&vals[z])),
+    };
     let f = formas.times_x(fw, &lam);
     Some(formas.intern(f))
 }
@@ -886,10 +1103,12 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         cota: 1,
         sospechosas: vec![],
         candidatos_monstruo: vec![],
+        por_rama: 0,
         tipos: vec![],
         supuestos: vec![],
         iguales_demostradas: 0,
         iguales_numericas: 0,
+        sin_separar: vec![],
         contradicciones: 0,
         separadas_con_mas_bits: 0,
     }];
@@ -921,9 +1140,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                             )
                         }
                     };
-                    // monstruo sin forma: un símbolo propio (nunca coincide con otro, pero permite demostrar
-                    // igualdades entre valores construidos con él, como (i^Y)^i = (i^i)^Y)
-                    let f = f.or_else(|| (!matches!(v, Val::Fin(_))).then(|| formas.simbolo()));
+                    let v = afinar(v, f, &mut formas, p, pmax);
                     orig.push((z, w));
                     vals.push(v);
                     fid.push(f);
@@ -934,7 +1151,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         let total = cand.len();
         let mut keys: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
         let key_of = |formas: &mut Formas, i: usize| fid[i].map(|f| formas.value_key(f));
-        let (mut demostradas, mut numericas, mut contradicciones, mut separadas) = (0, 0, 0, 0);
+        let (mut demostradas, mut contradicciones, mut separadas) = (0, 0, 0);
         // normales: ordenados por Im E y comparados con los cercanos
         let (mut fin, rest): (Vec<usize>, Vec<usize>) = cand
             .into_iter()
@@ -946,6 +1163,8 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         fin.sort_by(|&a, &b| im(a).total_cmp(&im(b)));
         let mut uniq: Vec<usize> = vec![];
         let mut start = 0;
+        let mut pares: Vec<(usize, usize)> = vec![]; // normales que nada separa
+        let mut anchos: Vec<usize> = vec![]; // posiciones en uniq con Im E imprecisa
         for c in fin {
             let key = key_of(&mut formas, c);
             // 1) misma forma exacta: igualdad demostrada (y las bolas deben estar de acuerdo)
@@ -961,8 +1180,22 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             while start < uniq.len() && im(uniq[start]) < ci - 1e-9 * (1.0 + ci.abs()) {
                 start += 1;
             }
-            let mut igual = false;
-            for &u in &uniq[start..] {
+            // fuera de la ventana Im E ya los separa, salvo que una de las dos sea imprecisa
+            let todo = im_imprecisa(vals_fin(&vals, c));
+            let lejos: Vec<usize> = if todo {
+                uniq[..start].to_vec()
+            } else {
+                anchos
+                    .iter()
+                    .copied()
+                    .filter(|&i| i < start)
+                    .map(|i| uniq[i])
+                    .collect()
+            };
+            if todo {
+                anchos.push(uniq.len());
+            }
+            for &u in lejos.iter().chain(&uniq[start..]) {
                 if cmp_fin(vals_fin(&vals, c), vals_fin(&vals, u), p) != Cmp::Igual {
                     continue;
                 }
@@ -975,20 +1208,24 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                     separadas += 1;
                     continue;
                 }
-                igual = true;
-                break;
-            }
-            if igual {
-                // nada lo separa ni lo iguala (formas distintas): se cuenta como distinto e
-                // indeciso, nunca se fusiona sin demostración (p. ej. |E| > 10^308 con radio
-                // mayor que el periodo 4)
-                numericas += 1;
+                // nada lo separa ni lo iguala (formas distintas): nunca se fusiona sin demostración
+                pares.push((c, u));
             }
             if let Some(k) = key {
                 keys.insert(k, c);
             }
             uniq.push(c);
         }
+        // apartando estos pocos valores, los demás normales quedan separados dos a dos
+        let apartados = apartar(&pares);
+        let numericas = apartados.len();
+        let sin_separar: Vec<String> = apartados
+            .iter()
+            .map(|&a| {
+                let k = pares.iter().filter(|x| x.0 == a || x.1 == a).count();
+                format!("{} (de {k} valores)", prefija(&orig, a))
+            })
+            .collect();
         // monstruos: contra todo lo anterior
         let mut supuestos = vec![];
         let mut monstruos = 0;
@@ -999,11 +1236,12 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         let mut dudas: Vec<Option<Vec<usize>>> = vec![];
         let mut sospechosas = vec![];
         let mut candidatos_monstruo = vec![];
+        let mut por_rama = 0usize;
         // cada normal sin separar puede coincidir, como mucho, con una clase
         let mut indecisos = numericas;
         if numericas > 0 {
             supuestos.push(format!(
-                "{numericas} valores normales que nada separa de otro (formas distintas, sin \
+                "{numericas} valores normales que nada separa de otros (formas distintas, sin \
                  igualdad demostrada): contados como distintos"
             ));
         }
@@ -1029,6 +1267,21 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                     };
                     compare(&mut cx, c, u)
                 };
+                // dos monstruos con formas que difieren en un entero de rama: distintos
+                let r = if r != Cmp::Distinto
+                    && iu >= normales
+                    && let (Some(a), Some(b)) = (fid[c], fid[u])
+                    && formas.distintos_por_rama(
+                        a,
+                        b,
+                        r == Cmp::Igual
+                            && matches!((&vals[c], &vals[u]), (Val::Casi { .. }, Val::Casi { .. })),
+                    ) {
+                    por_rama += 1;
+                    Cmp::Distinto
+                } else {
+                    r
+                };
                 match r {
                     // igualdad solo numérica: no se fusiona, cuenta como indecidible
                     r @ (Cmp::Igual | Cmp::Supuesto) => {
@@ -1039,7 +1292,10 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                             sospechosas.push(format!("{} y {}", ver(u), ver(c)));
                         }
                         if iu < normales {
-                            duda = None;
+                            // la duda con un normal apartado no impide añadir el monstruo
+                            if !apartados.contains(&u) {
+                                duda = None;
+                            }
                         } else if let Some(d) = &mut duda {
                             d.push(iu - normales);
                         }
@@ -1073,11 +1329,13 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             indecisos,
             sospechosas,
             candidatos_monstruo,
+            por_rama,
             cota: cota_inferior(uniq.len() - dudas.len() - numericas, &dudas),
             tipos,
             supuestos,
             iguales_demostradas: demostradas,
             iguales_numericas: numericas,
+            sin_separar,
             contradicciones,
             separadas_con_mas_bits: separadas,
         });
@@ -1150,6 +1408,13 @@ fn escalate(formas: &Formas, a: u32, b: u32, pmax: u64) -> Cmp {
         {
             return Cmp::Distinto;
         }
+        // si Im E₁ = Im E₂ exactos y Re E necesita más bits que pmax, subir no sirve de nada
+        if let (Some(x), Some(y)) = (eval_cached(formas, a, p), eval_cached(formas, b, p)) {
+            let top = x.re.top().max(y.re.top()).unwrap_or(0);
+            if x.im.rad().is_zero() && y.im.rad().is_zero() && top > pmax as i64 {
+                return Cmp::Igual;
+            }
+        }
         p *= 2;
     }
     Cmp::Igual
@@ -1160,23 +1425,26 @@ fn escalate(formas: &Formas, a: u32, b: u32, pmax: u64) -> Cmp {
 /// evalúan las dos formas una vez con esa precisión si cabe en `PFAR` bits.
 const PFAR: u64 = 1 << 20;
 
-thread_local! {
-    /// Veredictos de [`escalate_far`] por par de formas escritas (los números de forma cambian
-    /// de una ejecución a otra; el texto no). Cada uno cuesta minutos y `torres` repite el cálculo
-    /// con p y 2p: el segundo lo reutiliza.
-    static FAR: std::cell::RefCell<std::collections::HashMap<(String, String), Cmp>> =
-        Default::default();
-}
+/// Una celda por par de formas: quien llega primero calcula y los demás hilos esperan.
+type Veredictos =
+    std::collections::HashMap<(String, String), std::sync::Arc<std::sync::OnceLock<Cmp>>>;
+
+/// Veredictos de [`escalate_far`] por par de formas escritas (los números de forma cambian de una
+/// ejecución a otra; el texto no). Cada uno cuesta minutos: lo comparten las pasadas con p y 2p bits
+/// y el contraste, que corren en paralelo.
+static FAR: std::sync::LazyLock<std::sync::Mutex<Veredictos>> =
+    std::sync::LazyLock::new(Default::default);
 
 fn escalate_far(formas: &Formas, a: u32, b: u32) -> Cmp {
     let (sa, sb) = (formas.show(a), formas.show(b));
     let key = if sa <= sb { (sa, sb) } else { (sb, sa) };
-    if let Some(r) = FAR.with(|c| c.borrow().get(&key).copied()) {
-        return r;
-    }
-    let r = escalate_far_raw(formas, a, b);
-    FAR.with(|c| c.borrow_mut().insert(key, r));
-    r
+    let celda = FAR
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .entry(key)
+        .or_default()
+        .clone();
+    *celda.get_or_init(|| escalate_far_raw(formas, a, b))
 }
 
 fn escalate_far_raw(formas: &Formas, a: u32, b: u32) -> Cmp {
@@ -1379,8 +1647,8 @@ pub struct Contraste {
     pub claves: usize,
     /// Pares de clases vecinas que las bolas de 1024 bits no separaban y la reevaluación sí.
     pub separadas_con_mas_bits: usize,
-    /// Pares de clases con claves distintas que ni 16384 bits ni la partición E₀ + δ separan:
-    /// cuentan como distintos, y deben coincidir con los indecisos del cálculo principal.
+    /// Clases que hay que apartar para que las demás queden separadas dos a dos (ver [`apartar`]):
+    /// cuentan como distintas, y deben ser tantas como en el cálculo principal.
     pub sin_separar: usize,
     /// Clases cuya forma no se pudo evaluar a 1024 bits (fase astronómica): se usó la bola del
     /// cálculo principal.
@@ -1422,9 +1690,7 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
                             form_of(&mut formas, &vals, &fid, z, w, p, pmax),
                         ),
                     };
-                    // monstruo sin forma: un símbolo propio (nunca coincide con otro, pero permite demostrar
-                    // igualdades entre valores construidos con él, como (i^Y)^i = (i^i)^Y)
-                    let f = f.or_else(|| (!matches!(v, Val::Fin(_))).then(|| formas.simbolo()));
+                    let v = afinar(v, f, &mut formas, p, pmax);
                     vals.push(v);
                     fid.push(f);
                     cand.push(vals.len() - 1);
@@ -1451,7 +1717,13 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
         let mut sin_eval = 0;
         for (&k, &c) in &by_key {
             match eval_cached(&formas, k, pe) {
-                Some(e) => reps.push((k, c, e)),
+                Some(e) => {
+                    // con los bits que pida su tamaño, y los ceros exactos
+                    let v = afinar(Val::Fin(e), Some(k), &mut formas, pe, pmax);
+                    if let Val::Fin(e) = v {
+                        reps.push((k, c, e));
+                    }
+                }
                 None => {
                     // forma no evaluable (fase astronómica): se usa la bola incremental
                     sin_eval += 1;
@@ -1464,7 +1736,8 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
         // del rango de f64 (±∞ al convertir) no caben en la ventana: ∞ − ∞ no es mayor que nada y
         // cada una acababa comparada con todas las demás (3,3 millones de pares en n = 15). Van
         // aparte: entre sí y con las finitas de |Im E| > 10³⁰⁰, las únicas que pueden estar cerca.
-        let (mut separadas, mut sin_separar) = (0, 0);
+        let mut separadas = 0;
+        let mut juntos: Vec<(usize, usize)> = vec![];
         let mut pairs: Vec<(usize, usize)> = vec![];
         let fin: Vec<usize> = (0..reps.len())
             .filter(|&i| reps[i].2.im.to_f64().is_finite())
@@ -1481,6 +1754,17 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
                 pairs.push((i, j));
             }
         }
+        // Im E imprecisa: la ventana (puntos medios) no basta, van contra todas
+        let anchas: Vec<usize> = (0..reps.len())
+            .filter(|&i| im_imprecisa(&reps[i].2))
+            .collect();
+        for &i in &anchas {
+            pairs.extend(
+                (0..reps.len())
+                    .filter(|&j| j != i)
+                    .map(|j| (i.min(j), i.max(j))),
+            );
+        }
         for (a, &i) in big.iter().enumerate() {
             pairs.extend(big[a + 1..].iter().map(|&j| (i, j)));
             pairs.extend(
@@ -1489,6 +1773,8 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
                     .map(|&j| (i, j)),
             );
         }
+        pairs.sort_unstable();
+        pairs.dedup();
         for (i, j) in pairs {
             if cmp_fin(&reps[i].2, &reps[j].2, pe) == Cmp::Distinto {
                 continue;
@@ -1499,7 +1785,7 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
             {
                 separadas += 1;
             } else {
-                sin_separar += 1;
+                juntos.push((i, j));
             }
         }
         // 4) monstruos: se fusionan solo por clave exacta (nunca por igualdad numérica)
@@ -1520,7 +1806,7 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
             valor: uniq.len(),
             claves: reps.len(),
             separadas_con_mas_bits: separadas,
-            sin_separar,
+            sin_separar: apartar(&juntos).len(),
             sin_evaluar: sin_eval,
         });
         sets.push(uniq);

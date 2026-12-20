@@ -42,15 +42,21 @@ pub struct Contraste {
     pub candidatos: usize,
     pub clases_rust: usize,
     pub clases_ada: usize,
-    /// Pares iguales para Rust y distintos para Ada.
+    /// Pares iguales para Rust que Ada no sabe evaluar, pero confirma como identidad: coinciden al
+    /// sustituir la parte desconocida por números al azar.
+    pub por_sustitucion: usize,
+    /// Pares iguales para Rust y que Ada no confirma de ninguna forma.
     pub solo_rust: Vec<(String, String)>,
     /// Pares iguales para Ada y distintos para Rust (posibles repetidos).
     pub solo_ada: Vec<(String, String)>,
+    /// Torres que Rust trata como monstruos y Ada sabe evaluar con un exponente moderado: podrían ser
+    /// iguales a un valor normal sin que la partición lo muestre.
+    pub evaluables: Vec<String>,
 }
 
 impl Contraste {
     pub fn coincide(&self) -> bool {
-        self.solo_rust.is_empty() && self.solo_ada.is_empty()
+        self.solo_rust.is_empty() && self.solo_ada.is_empty() && self.evaluables.is_empty()
     }
 }
 
@@ -73,13 +79,19 @@ pub fn contrastar(terminos: &[Termino]) -> Result<Vec<Contraste>, String> {
         .iter()
         .flat_map(|x| x.candidatos_monstruo.iter().map(|c| c.0.clone()))
         .collect();
-    let mut ada = clasificar(&todas)?.into_iter().map(|x| x.1);
-    Ok(terminos
+    let mut ada = clasificar(&todas)?.into_iter();
+    let mut r: Vec<Contraste> = terminos
         .iter()
         .filter(|x| !x.candidatos_monstruo.is_empty())
         .map(|x| {
             let (t, r): (Vec<String>, Vec<usize>) = x.candidatos_monstruo.iter().cloned().unzip();
-            let a: Vec<usize> = ada.by_ref().take(t.len()).collect();
+            let (tipo, a): (Vec<String>, Vec<usize>) = ada.by_ref().take(t.len()).unzip();
+            let evaluables = t
+                .iter()
+                .zip(&tipo)
+                .filter(|(_, k)| *k == "conocido")
+                .map(|(s, _)| s.clone())
+                .collect();
             let (clases_rust, solo_rust) = discrepancias(&t, &r, &a);
             let (clases_ada, solo_ada) = discrepancias(&t, &a, &r);
             Contraste {
@@ -87,9 +99,26 @@ pub fn contrastar(terminos: &[Termino]) -> Result<Vec<Contraste>, String> {
                 candidatos: t.len(),
                 clases_rust,
                 clases_ada,
+                por_sustitucion: 0,
                 solo_rust,
                 solo_ada,
+                evaluables,
             }
         })
-        .collect())
+        .collect();
+    // segunda pregunta: las fusiones de Rust que Ada no ve, como identidades
+    let preguntas: Vec<String> = r
+        .iter()
+        .flat_map(|c| c.solo_rust.iter().map(|(a, b)| format!("? {a} {b}")))
+        .collect();
+    if !preguntas.is_empty() {
+        let mut resp = clasificar(&preguntas)?.into_iter();
+        for c in &mut r {
+            let antes = c.solo_rust.len();
+            c.solo_rust
+                .retain(|_| resp.next().is_none_or(|x| x.0 != "iguales"));
+            c.por_sustitucion = antes - c.solo_rust.len();
+        }
+    }
+    Ok(r)
 }

@@ -5,6 +5,8 @@
 --  Entrada: una torre por línea en notación prefija («i» es la letra; «^zw» es z^w).
 --  Salida:  una línea por torre, «<tipo> <clase>». Dos torres con la misma clase tienen el mismo
 --  valor según este programa.
+--  La línea «? <torre> <torre>» pregunta si son iguales como identidad, sustituyendo lo que no se
+--  puede evaluar por números al azar: responde «iguales 0», «distintos 0» o «incierto 0».
 --
 --  No comparte nada con core/src/torres.rs: ni código, ni bolas, ni formas exactas. Cada torre se
 --  evalúa desde cero en coma flotante de P bits y las clases salen de comparar números:
@@ -20,6 +22,7 @@
 with Ada.Text_IO;            use Ada.Text_IO;
 with Ada.Containers.Vectors;
 with Ada.Containers.Indefinite_Hashed_Maps;
+with Ada.Strings.Fixed;
 with Ada.Strings.Hash;
 with Ada.Numerics.Long_Elementary_Functions;
 with Ada.Numerics.Big_Numbers.Big_Integers;
@@ -503,7 +506,7 @@ procedure Bforthen_Torres is
       case W.T is
          when Conocido =>
             A := Por_Ipi2 (W.E);
-            if Cima (A.Re) > Grande + 1 then
+            if Cima (A.Re) > Grande then
                R.G := Exponencial;
                R.L := (A, Nada);
             elsif Cima (A.Im) <= Limite then
@@ -636,6 +639,74 @@ procedure Bforthen_Torres is
       return Positive (V.Length);
    end Evalua;
 
+   --  ¿Vale A = B como identidad? Los mayores subárboles comunes que no se pueden evaluar (o con |E| > 2^7) se
+   --  sustituyen por exponentes al azar (complejos moderados, los mismos en A y en B) y se evalúan
+   --  los dos lados con sus logaritmos principales. «iguales» si coinciden en todos los ensayos;
+   --  «incierto» si alguno se sale de rango.
+   Semilla : Long_Long_Integer := 198_683;
+
+   function Azar return Num is
+   begin
+      Semilla := (Semilla * 1_103_515_245 + 12_345) mod 2 ** 31;
+      --  en (−5, 5), con 24 bits
+      return Hacer (Conv.To_Big_Integer ((Semilla / 2 ** 7) * 10 - 5 * 2 ** 24), -24);
+   end Azar;
+
+   function Identidad (A, B : String) return String is
+      Ensayos : constant := 12;
+      Sust    : Mapas.Map;
+
+      function Ev (T : String) return Positive is
+         Pend : Natural := 1;
+         J    : Positive := T'First + 1;
+         R    : Valor;
+      begin
+         if Sust.Contains (T) then
+            return Sust (T);
+         elsif T = "i" then
+            return Evalua (T);
+         elsif V (Evalua (T)).T = Conocido
+           and then Cima (V (Evalua (T)).E) <= 7
+         then
+            return Evalua (T);
+         elsif Ada.Strings.Fixed.Index (A, T) > 0
+           and then Ada.Strings.Fixed.Index (B, T) > 0
+         then
+            R.E := (Azar, Azar);
+         else
+            while Pend > 0 loop
+               Pend := (if T (J) = '^' then Pend + 1 else Pend - 1);
+               J := J + 1;
+            end loop;
+            declare
+               Z : constant Positive := Ev (T (T'First + 1 .. J - 1));
+               W : constant Positive := Ev (T (J .. T'Last));
+            begin
+               R := Potencia (Z, W);
+            end;
+         end if;
+         V.Append (R);
+         Clase.Append (0);
+         Sust.Insert (T, Positive (V.Length));
+         return Positive (V.Length);
+      end Ev;
+   begin
+      for K in 1 .. Ensayos loop
+         Sust.Clear;
+         declare
+            X : constant Valor := V (Ev (A));
+            Y : constant Valor := V (Ev (B));
+         begin
+            if X.T /= Conocido or else Y.T /= Conocido then
+               return "incierto";
+            elsif not Iguales (X.E, Y.E, True) then
+               return "distintos";
+            end if;
+         end;
+      end loop;
+      return "iguales";
+   end Identidad;
+
 begin
    Pot2 (0) := To_Big_Integer (1);
    for I in 1 .. Pot2'Last loop
@@ -649,15 +720,22 @@ begin
    while not End_Of_File loop
       declare
          T : constant String := Get_Line;
-         I : constant Positive := Evalua (T);
+         I : Positive;
+         S : Natural;
       begin
-         Put_Line
+         if T (T'First) = '?' then
+            S := Ada.Strings.Fixed.Index (T (3 .. T'Last), " ");
+            Put_Line (Identidad (T (3 .. S - 1), T (S + 1 .. T'Last)) & " 0");
+         else
+            I := Evalua (T);
+            Put_Line
            ((case V (I).T is
                 when Conocido => "conocido",
                 when Expo     => (if Signo (Total (V (I).L).Re) < 0 then "diminuto" else "gigante"),
                 when Cerca    => "cerca",
                 when Mono     => "mono")
             & Natural'Image (Clase_De (I)));
+         end if;
       end;
    end loop;
 end Bforthen_Torres;

@@ -4,6 +4,61 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: pares separados por un entero de rama (i^i trascendente)
+
+- `Formas::distintos_por_rama`: E₁ − E₂ es un polinomio en r = e^(−π/2) cuyos coeficientes son enteros
+  gaussianos y enteros de rama K. Si algún coeficiente de r^b, con b ≠ 0, seguro que no se anula
+  (una constante, o c·K con K ≠ 0), la diferencia no es múltiplo de 4, porque r = i^i es trascendente
+  (Gelfond–Schneider). También vale para dos «casi» que difieren en X(H₁) − X(H₂) con H₁ − H₂ de ese
+  tipo.
+- K ≠ 0 consta cuando |Re E| > 2 está demostrado: un normal grande, o un astronómico con la fase
+  conocida.
+- **Cotas inferiores nuevas:** a(14) ≥ 19606, a(15) ≥ 51429, a(16) ≥ 136001 y a(17) ≥ 362017. Los
+  valores no cambian.
+- Pares separados así: 1, 7, 44 y 228 en n = 14..17. Pares que los números no distinguen: 0, 2 y 31
+  en n = 15, 16 y 17 (antes 1, 4 y 43).
+- **Corregido antes de publicar:** las etiquetas de los símbolos K, 2^20000 + 4^n, se diferenciaban
+  en menos de 2^64 con n pequeño, y la regla podía confundir un K con otro. Ahora son
+  2^20000 + (n + 1)·2^10000 y se decodifican sin ambigüedad.
+- Prueba `distintos_por_entero_de_rama`: cuatro casos (K ≠ 0, K desconocido, b = 0 y dos K que
+  podrían cancelarse). Detecta las tres mutaciones probadas. 142 pruebas en verde.
+
+### Añadido: a(17) = 364049; corregidos a(14), a(15) y a(16)
+
+| n | valor antes | valor ahora | horquilla demostrada ahora | normales + monstruos |
+|---|---|---|---|---|
+| 14 | 19620 | **19619** | 19605 – 19619 | 19589 + 30 |
+| 15 | 51500 | **51491** | 51425 – 51491 | 51356 + 135 |
+| 16 | 136497 | **136448** | 135993 – 136448 | 135871 + 577 |
+| 17 | — | **364049** | 361988 – 364049 | 361705 + 2344 |
+
+Las horquillas anteriores eran correctas. Con 256 y 512 bits sale lo mismo, el contraste da los
+mismos valores en n = 2..17 y Ada, la misma partición de monstruos en n = 12..17.
+
+- **Cómo se detectó:** el primer n = 17 salió INESTABLE (cambiaba con la precisión), con 454
+  normales sin separar y 6 clases menos en Ada que en Rust.
+- **Enteros de rama simbólicos** (`Formas::lambda_simbolico`): Λ = E − 4K con K símbolo entero cuando
+  k no se puede calcular. Dos exponentes con la misma parte real formal, (E + conj E)/2, comparten K.
+  Demuestra ((i^i)^B)^i = ((i^B)^i)^i para todo B. Sustituye a los símbolos por monstruo.
+- **Precisión a medida** (`afinar`, `bits_abs`): los normales con |E| > 2^256 se reevalúan desde la
+  forma. En n = 14 uno pasaba por monstruo.
+- **Ceros exactos** (`Formas::es_real`, `es_imaginario`): Im E = 0 sin radio si conj E = E.
+- **Opacos con tamaño:** si toda la franja de Im E es gigante se sabe que i^Y es casi 1 o doble; antes
+  quedaba libre.
+- **Cota inferior:** se aparta el mínimo de normales dudosos (`apartar`), no todos sus vecinos. Un
+  solo valor chocaba con 4706.
+- **Rigor:** un normal con Im E imprecisa se compara con todos, no solo con la ventana de vecinos.
+- **Ada:**
+  - Petición `? <torre> <torre>`: comprueba una igualdad como identidad, con números al azar en la
+    parte que no se puede evaluar. Confirma 1, 6, 24 y 109 fusiones en n = 14..17.
+  - Avisa si Rust trata como monstruo algo que Ada sabe evaluar.
+- **Velocidad:** las dos precisiones y el contraste van en paralelo y comparten la evaluación a
+  524 288 bits; `compare` ya no copia valores (7 %). n = 15 con contraste: de unos 140 s a 80 s, y a
+  61 s con la precisión a medida. n = 17 con contraste: 40 minutos y 4 GB.
+- Comando nuevo `bforthen torre <prefija> [bits]`: clasifica una torre y sus subtorres.
+- Quedan pares de monstruos que los números no distinguen: 1, 4 y 43 en n = 15, 16 y 17.
+- Pruebas: 141 en verde (nuevas: enteros simbólicos, torre suelta, `apartar`, sustitución en Ada).
+
 ### Añadido: contraste independiente de los monstruos en Ada
 
 - **`verify/ada/bforthen_torres.adb`** (Ada 2022, solo biblioteca estándar): recibe las torres escritas

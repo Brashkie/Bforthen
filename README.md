@@ -216,13 +216,32 @@ Bforthen/
   cota de error demostrada) y guarda cada valor por su exponente E (valor = exp(iπ/2·E)), de modo
   que los números con módulo e^(10³⁴) no desbordan:
 
-  | n | 1–10 | 11 | 12 | **13** | **14** | **15** | **16** |
-  |---|---|---|---|---|---|---|---|
-  | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido |
-  | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — |
-  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19620** | **51500** | **136497** |
-  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19604 – 19620 | 51420 – 51500 | 135967 – 136497 |
+  | n | 1–10 | 11 | 12 | **13** | **14** | **15** | **16** | **17** |
+  |---|---|---|---|---|---|---|---|---|
+  | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido | desconocido |
+  | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — | — |
+  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19619** | **51491** | **136448** | **364049** |
+  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19606 – 19619 | 51429 – 51491 | 136001 – 136448 | 362017 – 364049 |
 
+  - **a(17) = 364049 y nueva corrección (2026-12-19, `bforthen torres 17`):** 635 338 candidatos y
+    271 289 igualdades demostradas, en 40 minutos con contraste (4 GB). Al llegar a n = 17 el
+    contraste en Ada y la comparación entre precisiones destaparon más repetidos: a(14), a(15) y
+    a(16) bajan de 19620, 51500 y 136497 a los valores de la tabla. Las horquillas anteriores siguen
+    siendo ciertas. Qué cambió:
+    - **Enteros de rama simbólicos:** si el entero k del logaritmo no se puede calcular, entra en la
+      forma exacta como un símbolo que solo depende de Re E. Así se demuestra, para todo B,
+      ((i^i)^B)^i = ((i^B)^i)^i.
+    - **Precisión a medida:** un exponente mayor que 2^256 se reevalúa con los bits que pide. Antes
+      alguno se tomaba por astronómico.
+    - **Ceros exactos:** si la forma demuestra que E es real, Im E es 0 sin error.
+    - **Prueba por sustitución en Ada:** las fusiones que Ada no puede evaluar las comprueba poniendo
+      números al azar en la parte desconocida (109 en n = 17).
+    - **Enteros de rama y trascendencia** (2026-12-19): si dos monstruos difieren en
+      d + c·K·e^(−πb/2), con K ≠ 0 entero de rama y b ≠ 0, son distintos, porque e^(−π/2) = i^i es
+      trascendente (Gelfond–Schneider). Separa 228 pares en n = 17 y sube las cotas. Quedan 2, 31
+      pares que los números no distinguen en n = 16 y 17, y ninguno en n = 15.
+    - Solo 2 normales de n = 17 no se pueden separar. Uno es un real de tamaño e^(10^16): decidir si
+      coincide con otro pediría ~10^16 bits.
   - **Corrección del 2026-12-18:** aquí figuraron a(14) = 19621, a(15) = 51512 (luego 51505) y
     a(16) = 136581 (luego 136530). Eran demasiado altos: contaban repetidos. Las horquillas de
     entonces siguen siendo ciertas. Qué cambió en `torres.rs`:
@@ -236,8 +255,8 @@ Bforthen/
       sigue indeciso.
     - **Contraste independiente en Ada** (`verify/ada/`): evalúa las torres desde cero, con otra
       aritmética (coma flotante de 1024 bits) y otras reglas (huella numérica en vez de forma
-      exacta). Da la **misma partición** de los monstruos, clase a clase: 32 clases en n = 14,
-      149 en n = 15 y 653 en n = 16. Por sí solo reproduce OEIS hasta n = 9.
+      exacta). Da la **misma partición** de los monstruos, clase a clase: 30 clases en n = 14,
+      135 en n = 15, 577 en n = 16 y 2344 en n = 17. Por sí solo reproduce OEIS hasta n = 9.
     - **Cota inferior mejor:** a(n) es al menos el tamaño de cualquier conjunto de valores
       demostrados distintos dos a dos. Antes se restaba todo valor con alguna duda.
 
@@ -262,7 +281,7 @@ Bforthen/
     mismos valores en n = 2..12); 406 pares vecinos se separan subiendo bits y ninguno queda sin
     separar. El contraste encontró además que en n = 13 hay exponentes de 10⁶⁰, que no cabían en
     i128: las formas usan ahora los enteros grandes propios.
-  - **a(14) = 19620** (19621 hasta la corrección; 2026-12-12, `bforthen torres 14`): 19588 clases de valores normales, todas
+  - **a(14) = 19619** (19621 hasta la corrección; 2026-12-12, `bforthen torres 14`): 19588 clases de valores normales, todas
     las fusiones demostradas por forma exacta, más 33 monstruos (19 astronómicos, 8 opacos,
     3 dobles, 2 «casi 1» y 1 «casi normal»: valores a distancia 10^(−10^(10^34)) de uno conocido).
     Todos tienen alguna comparación indecidible, porque su fase depende de números de miles de
@@ -274,7 +293,7 @@ Bforthen/
     el resultado es un opaco con la franja desplazada), los cortes de rama exactos (Re Λ = 2, con
     la forma) y blindar `bola.rs` contra reducciones de argumentos astronómicos, que pedían
     cientos de GB.
-  - **a(15) = 51500** (51512 hasta la corrección; 2026-12-12, `bforthen torres 15`): 51351 clases de valores normales, todas
+  - **a(15) = 51491** (51512 hasta la corrección; 2026-12-12, `bforthen torres 15`): 51351 clases de valores normales, todas
     las fusiones demostradas por forma exacta, más 161 monstruos (74 astronómicos, 43 opacos,
     10 «casi 1», 5 «casi normal», 9 dobles y 20 **libres**). Horquilla demostrada **51351 ≤ a(15)
     ≤ 51512**. El contraste independiente da también 51512 (4780 vecinas separadas, ninguna sin
@@ -290,7 +309,7 @@ Bforthen/
       astronómico de fase desconocida, que puede ser doblemente pequeño, doblemente grande o
       cualquier cosa). No se afirma nada de ellos: cuentan como indecisos y la horquilla sigue
       siendo rigurosa.
-  - **a(16) = 136497** (136581 hasta la corrección; 2026-12-13, `bforthen torres 16`): 238 619 candidatos, 102 038 igualdades
+  - **a(16) = 136448** (136581 hasta la corrección; 2026-12-13, `bforthen torres 16`): 238 619 candidatos, 102 038 igualdades
     demostradas por forma exacta, 4221 casi-igualdades separadas y 737 monstruos (282
     astronómicos, 213 opacos, 146 libres, 38 dobles, 32 «casi 1» y 26 «casi normal»). Además,
     2 valores normales con |E| > 10³⁰⁸ que ni 16384 bits separan de otro. **Nunca se fusiona
@@ -307,7 +326,9 @@ Bforthen/
     n = 11 con 0 dudosos. En n = 12 hay pares que coinciden en más de 31 cifras, así que real(16)
     ya no basta.
   - Tiempo con 256 bits: 10,6 s hasta n = 13, 8 s hasta n = 14, 27 s hasta n = 15 y 4,7 minutos
-    hasta n = 16. `torres 16 256 contrastar` completo: 11 minutos. Cinco optimizaciones medidas:
+    hasta n = 16. `torres 16 256 contrastar` completo: 11 minutos. Seis optimizaciones medidas:
+    - Las dos precisiones y el contraste corren en paralelo: n = 15 con contraste baja de unos 140 s a
+      80 s, y a 61 s con las mejoras de precisión.
     - La caché compartida de evaluaciones de formas lo hizo 2,4 veces más rápido en n = 14 (262 s
       → 108 s con contraste).
     - El producto y la división de enteros grandes en **Zig** (Karatsuba y Knuth) lo hicieron
