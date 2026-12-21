@@ -70,6 +70,7 @@ pub mod fortran;
 pub mod gp;
 pub mod latex;
 pub mod lift;
+pub mod lift3;
 pub mod medir;
 pub mod mine;
 pub mod modp;

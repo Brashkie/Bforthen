@@ -55,7 +55,7 @@ Todo lo demás (enteros grandes, hashing, generadores aleatorios, analizadores�
 |---|---|
 | **Rust** | Núcleo: AST, enumeración paralela, deduplicación, demostradores, orquestación |
 | **ASM x86-64** | Multiplicación módulo 2⁶¹ − 1 (huellas) y MCD binario (`kernels/asm/`) |
-| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación, producto (Karatsuba y NTT) y división (Knuth) de enteros grandes |
+| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2, módulo 3 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación, producto (Karatsuba y NTT) y división (Knuth) de enteros grandes |
 | **C** | Biblioteca de 39 algoritmos clásicos con enteros grandes propios (generadores de sucesiones) |
 | **Fortran** | Verificador independiente: fracciones continuas en `real(16)`, algoritmos de matrices (ecuaciones de Brent) y tercera vía de OEIS A198683 en `complex(16)` |
 | **Ada/SPARK** | Referencia demostrada formalmente (SPARK) de la aritmética del ASM y de los factores del kernel de matrices; contraste independiente (Ada 2022, sin prueba formal) de los monstruos de OEIS A198683 |
@@ -190,6 +190,19 @@ Bforthen/
     autónoma, la restricción iguala o gana en todas: 3×4·4×5 48 frente a 50, 3×5·5×5 59 frente a
     63, 4×4·4×5 62 frente a 63 y 2×5·5×5 41 frente a 42. Por eso el modo autónomo parte de la
     restricción en 2 de cada 3 visitas a la forma y del compuesto en la tercera.
+  - **Búsqueda módulo 3 y levantamiento 3-ádico** (2026-12-20). Módulo 2 no existe ½, y algunos
+    récords racionales lo usan (por ejemplo, el 48 de 4×4·4×4 sin complejos). Módulo 3, ½ ≡ −1 es un
+    coeficiente más. Dos piezas nuevas:
+    - paseo de flips módulo 3 (`zk_flip_walk_gf3`, el mismo kernel con otro cuerpo);
+    - levantamiento de Hensel 3-ádico (`lift3.rs`): de módulo 3 a 3^38, con un sistema lineal sobre
+      GF(3) en cada paso y reconstrucción de fracciones.
+
+    Resultado, honesto: partiendo de los récords, en 30 s por forma, **2×5·5×5 baja a 40 módulo 3**
+    (el mejor conocido; módulo 2 nunca pasó de 41). Pero ninguno de 70 esquemas distintos de 40 se
+    levanta: todos fallan ya al pasar a módulo 9, y ahí el obstáculo no depende de las variables
+    libres. Son esquemas que solo existen módulo 3. Las otras cinco formas no bajaron módulo 3 en
+    30 s. El levantamiento sí funciona: reconstruye Strassen, Laderman y el 41 de 2×5·5×5 desde
+    módulo 3.
   - **Variantes de un récord** (`bforthen variantes 5 5 5`): un paseo aleatorio de flips sobre los
     enteros, en Zig (`zk_flip_wander`), da otros algoritmos con los mismos productos. Por ejemplo,
     8 variantes del 93 de 5×5·5×5 en 2,3 s, cuando 6 búsquedas simétricas de 200 s se quedaron

@@ -182,6 +182,33 @@ const GF2 = struct {
     }
 };
 
+/// Módulo 3: las mismas dos máscaras que en los enteros (coeficientes −1, 0, 1 ≡ 2, 0, 1), pero
+/// sumar nunca se sale del cuerpo: 1 + 1 ≡ −1 y −1 − 1 ≡ 1. Así caben algoritmos con coeficientes
+/// como 1/2 ≡ −1 (mod 3), imposibles módulo 2. Rust los levanta después a los racionales (3-ádicos).
+const GF3 = struct {
+    const F = Fac;
+    const zero = Fac{ .p = 0, .n = 0 };
+    inline fn add(x: F, y0: F, lambda: i8) ?F {
+        const y = if (lambda > 0) y0 else neg(y0);
+        const xz = ~(x.p | x.n);
+        const yz = ~(y.p | y.n);
+        return .{
+            // 1 + 0, 0 + 1, −1 + −1
+            .p = (x.p & yz) | (y.p & xz) | (x.n & y.n),
+            // −1 + 0, 0 + −1, 1 + 1
+            .n = (x.n & yz) | (y.n & xz) | (x.p & y.p),
+        };
+    }
+    const isZero = Z.isZero;
+    const unit = Z.unit;
+    const set = Z.set;
+    const get = Z.get;
+    const L = Z.L;
+    const load = Z.load;
+    const store = Z.store;
+    const matches = Z.matches;
+};
+
 inline fn bit(i: usize) Dirty {
     return @as(Dirty, 1) << @intCast(i);
 }
@@ -356,7 +383,6 @@ fn SchemeOf(comptime K: type) type {
             if (s.hasZero(lo)) s.remove(lo);
             return true;
         }
-
     };
 }
 
@@ -484,6 +510,12 @@ export fn zk_flip_walk(n: u32, m: u32, p: u32, target: u32, seed: u64, max_flips
 /// y el resultado multiplica bien módulo 2. Rust lo levanta después a los enteros.
 export fn zk_flip_walk_gf2(n: u32, m: u32, p: u32, target: u32, seed: u64, max_flips: u64, plateau: u64, start_coefs: [*]const i8, start_rank: u32, stop: *u32, out: [*]i8, out_flips: *u64, out_restarts: *u64) c_int {
     return walk(GF2, n, m, p, target, seed, max_flips, plateau, start_coefs, start_rank, stop, out, out_flips, out_restarts);
+}
+
+/// Igual que `zk_flip_walk` pero **módulo 3**: coeficientes −1, 0, 1 leídos mod 3; el resultado
+/// multiplica bien módulo 3.
+export fn zk_flip_walk_gf3(n: u32, m: u32, p: u32, target: u32, seed: u64, max_flips: u64, plateau: u64, start_coefs: [*]const i8, start_rank: u32, stop: *u32, out: [*]i8, out_flips: *u64, out_restarts: *u64) c_int {
+    return walk(GF3, n, m, p, target, seed, max_flips, plateau, start_coefs, start_rank, stop, out, out_flips, out_restarts);
 }
 
 // ---- grafo de flips con simetría cíclica (Moosbauer y Poole, 2025) ----------------------------

@@ -80,6 +80,10 @@ se escribe en el proyecto.
   Brent. Si los signos ±1 no bastan, `lift::hensel` (Rust) levanta a módulo 2⁴⁰ con el
   jacobiano de Brent sobre GF(2) y reconstruye coeficientes racionales; así 3×3×5 llegó a 36
   productos con coeficientes {−4, −2, −1, 0, 1, 2}.
+- Búsqueda **módulo 3** (`zk_flip_walk_gf3`, 2026-12-20): otro cuerpo para el mismo kernel genérico,
+  con las dos máscaras de los enteros y suma que da la vuelta (1 + 1 ≡ −1). Así caben coeficientes
+  como ½ ≡ −1. Rust levanta el resultado con Hensel 3-ádico (`core/src/lift3.rs`), resolviendo cada
+  paso sobre GF(3) con dos máscaras de bits.
 - Búsqueda **simétrica Z₃** (`zk_flip_walk_sym`, Moosbauer y Poole): en el mismo `flips.zig`, solo
   módulo 2. Reutiliza el azar, los bloques SIMD (`eqBlock`) y las máscaras de términos. Guarda un
   representante por órbita (A, B, C = Wᵀ, así σ es un desplazamiento cíclico) y los términos fijos

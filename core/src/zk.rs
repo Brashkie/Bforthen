@@ -111,6 +111,22 @@ unsafe extern "C" {
         out_flips: *mut u64,
         out_restarts: *mut u64,
     ) -> c_int;
+    #[allow(clippy::too_many_arguments)]
+    fn zk_flip_walk_gf3(
+        n: u32,
+        m: u32,
+        p: u32,
+        target: u32,
+        seed: u64,
+        max_flips: u64,
+        plateau: u64,
+        start: *const i8,
+        start_rank: u32,
+        stop: *mut u32,
+        out: *mut i8,
+        out_flips: *mut u64,
+        out_restarts: *mut u64,
+    ) -> c_int;
 }
 
 /// Constantes de referencia del kernel: (id, nombre, valor en f64).
@@ -210,6 +226,17 @@ pub struct FlipWalk {
     pub restarts: u64,
 }
 
+/// Cuerpo de los coeficientes de un paseo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cuerpo {
+    /// Enteros con coeficientes en {−1, 0, 1}: el resultado es un algoritmo de verdad.
+    Z,
+    /// Módulo 2 (coeficientes 0/1): hay que levantarlo.
+    Gf2,
+    /// Módulo 3 (coeficientes −1, 0, 1 leídos mod 3): hay que levantarlo.
+    Gf3,
+}
+
 /// Paseo desde el algoritmo trivial n×m por m×p (o desde `start`, coeficientes término a término)
 /// hasta `target` productos, `max_flips` o hasta
 /// que `stop` sea ≠ 0 (compartido entre hilos; el kernel lo pone a 1 al llegar al objetivo).
@@ -228,6 +255,26 @@ pub fn flip_walk(
     stop: &std::sync::atomic::AtomicU32,
     gf2: bool,
 ) -> Option<FlipWalk> {
+    let cuerpo = if gf2 { Cuerpo::Gf2 } else { Cuerpo::Z };
+    flip_walk_en(
+        n, m, p, target, seed, max_flips, plateau, start, stop, cuerpo,
+    )
+}
+
+/// Como [`flip_walk`], en el cuerpo `cuerpo`.
+#[allow(clippy::too_many_arguments)]
+pub fn flip_walk_en(
+    n: usize,
+    m: usize,
+    p: usize,
+    target: usize,
+    seed: u64,
+    max_flips: u64,
+    plateau: u64,
+    start: Option<&[i8]>,
+    stop: &std::sync::atomic::AtomicU32,
+    cuerpo: Cuerpo,
+) -> Option<FlipWalk> {
     let width = n * m + m * p + n * p;
     // sitio para el mayor esquema que puede escribir: el trivial o el de partida
     let terms = (n * m * p).max(start.map_or(0, |s| s.len() / width.max(1)));
@@ -237,7 +284,11 @@ pub fn flip_walk(
     // SAFETY: `coefs` tiene sitio para el esquema trivial (n·m·p términos), el mayor que el
     // kernel puede escribir; `stop` es un AtomicU32 vivo durante la llamada y el kernel solo
     // accede a él con operaciones atómicas.
-    let walk = if gf2 { zk_flip_walk_gf2 } else { zk_flip_walk };
+    let walk = match cuerpo {
+        Cuerpo::Z => zk_flip_walk,
+        Cuerpo::Gf2 => zk_flip_walk_gf2,
+        Cuerpo::Gf3 => zk_flip_walk_gf3,
+    };
     let rank = unsafe {
         walk(
             n32,

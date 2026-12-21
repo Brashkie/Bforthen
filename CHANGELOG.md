@@ -4,6 +4,28 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: búsqueda de algoritmos de matrices módulo 3 y levantamiento 3-ádico
+
+- **Zig** (`flips.zig`): cuerpo `GF3` con las dos máscaras de los enteros, pero la suma da la vuelta
+  (1 + 1 ≡ −1). Nuevo `zk_flip_walk_gf3`; el paseo es el mismo código genérico.
+- **Rust**:
+  - `zk::Cuerpo` (Z, GF(2), GF(3)) y `zk::flip_walk_en`.
+  - `tensor::gf3_walks`: un récord entero vale también mod 3, así que puede servir de partida.
+  - `Scheme::is_correct_mod(q)`.
+  - `lift3::hensel3`: Hensel 3-ádico hasta 3^38, con eliminación sobre GF(3) en dos máscaras de
+    bits, operaciones de fila guardadas para no repetir la eliminación en cada paso,
+    reconstrucción de fracciones (Wang) y Brent exacto al final.
+- **Medido**, partiendo de los récords con 30 s por forma:
+  - 2×5·5×5 baja a **40 módulo 3**, el mejor conocido; módulo 2 nunca pasó de 41.
+  - Las otras cinco formas a un producto del récord no bajan módulo 3.
+  - Ninguno de 70 esquemas distintos de 40 se levanta. Todos fallan ya en módulo 9, donde el
+    obstáculo es lineal y no depende de las variables libres: no hay algoritmo racional detrás.
+- **Controles:** Strassen, Laderman y el 41 de 2×5·5×5, reducidos mod 3, se levantan a algoritmos
+  correctos (0,2 s el de 2×5·5×5).
+- Pruebas `tests/fase24.rs`: los paseos mod 3 dan esquemas correctos mod 3 y el levantamiento
+  funciona y rechaza uno roto. Una mutación en la suma mod 3 del kernel la detectan. Las huellas
+  de `medir` de los paseos enteros y mod 2 no cambian. 144 pruebas en verde.
+
 ### Añadido: pares separados por un entero de rama (i^i trascendente)
 
 - `Formas::distintos_por_rama`: E₁ − E₂ es un polinomio en r = e^(−π/2) cuyos coeficientes son enteros

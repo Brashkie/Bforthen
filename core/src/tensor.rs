@@ -106,6 +106,26 @@ impl Scheme {
         (ok, na * nb * nc)
     }
 
+    /// ¿Multiplica bien módulo `q`? (ecuaciones de Brent con la suma reducida mod q)
+    pub fn is_correct_mod(&self, q: i64) -> bool {
+        let (n, m, p) = (self.n, self.m, self.p);
+        let (na, nb, nc) = (n * m, m * p, n * p);
+        (0..na).all(|a| {
+            (0..nb).all(|b| {
+                (0..nc).all(|c| {
+                    let s: i64 = self
+                        .terms
+                        .iter()
+                        .map(|t| t[0][a] as i64 * t[1][b] as i64 * t[2][c] as i64)
+                        .sum();
+                    let (i, k) = (a / m, a % m);
+                    let (k2, j) = (b / p, b % p);
+                    (s - i64::from(k == k2 && c == i * p + j)).rem_euclid(q) == 0
+                })
+            })
+        })
+    }
+
     /// ¿Es un algoritmo correcto? (todas las ecuaciones de Brent)
     pub fn is_correct(&self) -> bool {
         let (ok, total) = self.brent();
@@ -986,6 +1006,46 @@ impl Gf2Result {
             (x, y) => x.or(y),
         }
     }
+}
+
+/// Esquemas **módulo 3** (coeficientes −1, 0, 1 leídos mod 3) de `threads` paseos en paralelo
+/// hasta `goal` productos o hasta `deadline`, desde `start` (o el trivial).
+#[allow(clippy::too_many_arguments)]
+pub fn gf3_walks(
+    n: usize,
+    m: usize,
+    p: usize,
+    goal: usize,
+    seed: u64,
+    deadline: std::time::Instant,
+    threads: usize,
+    start: Option<&Scheme>,
+) -> Vec<Scheme> {
+    // un algoritmo entero vale también mod 3: sus coeficientes, reducidos a −1, 0, 1
+    let start_coefs = start.map(|s| {
+        s.coefs()
+            .into_iter()
+            .map(|c| ((i16::from(c) + 1).rem_euclid(3) - 1) as i8)
+            .collect::<Vec<i8>>()
+    });
+    run_parallel(threads, Some(deadline), |t, stop| {
+        let from = start_coefs.as_deref().filter(|_| t % 2 == 0);
+        crate::zk::flip_walk_en(
+            n,
+            m,
+            p,
+            goal,
+            thread_seed(seed, t),
+            u64::MAX / 64,
+            200_000,
+            from,
+            stop,
+            crate::zk::Cuerpo::Gf3,
+        )
+    })
+    .into_iter()
+    .map(|w| Scheme::from_coefs(n, m, p, &w.coefs))
+    .collect()
 }
 
 /// Esquemas módulo 2 (coeficientes 0/1) de `threads` paseos en paralelo hasta `goal` productos
