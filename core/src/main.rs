@@ -33,7 +33,7 @@ const USO: &str = "uso:
   bforthen simetrica <n> [s] [objetivo] [sem]    lo mismo para n×n con simetría cíclica Z₃ (Moosbauer–Poole)
   bforthen restringir <n m p> [s] [sem] [compuesto|k] parte de un récord mayor restringido (Kauers–Wood)
   bforthen variantes <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
-  bforthen torres [n] [bits] [contrastar] [exportar=archivo]
+  bforthen torres [n] [bits] [contrastar] [secuencial] [exportar=archivo]
                                                  OEIS A198683: valores distintos de i^i^…^i (bolas de precisión arbitraria)
   bforthen torre <prefija> [bits]                clasifica una torre de i y sus subtorres (^zw es z^w), para diagnosticar
   bforthen potencias <base> [n]                  A002845, A003018, A003019, A145545…: valores de a^a^…^a (formas exactas)
@@ -1157,7 +1157,7 @@ fn exportar_clases(ruta: &str, t: &[bforthen::torres::Termino], p: u64) -> std::
 }
 
 fn cmd_torres(args: &[String]) -> Result<bool, String> {
-    let nmax = arg_u64(args, 0, 12)?.clamp(1, 17) as usize;
+    let nmax = arg_u64(args, 0, 12)?.clamp(1, 18) as usize;
     let p = arg_u64(args, 1, 256)?.clamp(64, 8192);
     println!("Bforthen · OEIS A198683 · valores distintos de i^i^…^i con todos los paréntesis");
     println!("bolas de {p} bits y, para comprobar, de {} bits\n", 2 * p);
@@ -1171,25 +1171,42 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     if exportar.is_some() {
         bforthen::torres::EXPORTAR.store(true, std::sync::atomic::Ordering::Relaxed);
     }
-    // las dos precisiones y el contraste son independientes: un hilo para cada uno
-    let ((a, fa), t1, (b, _), contraste) = std::thread::scope(|s| {
-        let hb = s.spawn(|| bforthen::torres::calcular(nmax, 2 * p));
-        let hc = con_contraste.then(|| {
-            s.spawn(|| {
-                let t = std::time::Instant::now();
-                let r = bforthen::torres::contrastar(nmax, p, 16384);
-                (r, t.elapsed().as_secs_f64())
-            })
-        });
+    // las dos precisiones y el contraste son independientes: un hilo para cada uno, o uno tras otro
+    // (un tercio de la memoria) desde n = 18 o con «secuencial»
+    let secuencial = nmax >= 18 || args.iter().skip(2).any(|a| a == "secuencial");
+    if secuencial {
+        println!("(pasadas una tras otra, para no triplicar la memoria)\n");
+    }
+    let ((a, fa), t1, (b, _), contraste) = if secuencial {
         let a = bforthen::torres::calcular(nmax, p);
         let t1 = t0.elapsed().as_secs_f64();
-        let b = hb.join().map_err(|_| "falló el hilo de 2p bits")?;
-        let c = match hc {
-            Some(h) => Some(h.join().map_err(|_| "falló el hilo del contraste")?),
-            None => None,
-        };
-        Ok::<_, String>((a, t1, b, c))
-    })?;
+        let b = bforthen::torres::calcular(nmax, 2 * p);
+        let c = con_contraste.then(|| {
+            let t = std::time::Instant::now();
+            let r = bforthen::torres::contrastar(nmax, p, 16384);
+            (r, t.elapsed().as_secs_f64())
+        });
+        (a, t1, b, c)
+    } else {
+        std::thread::scope(|s| {
+            let hb = s.spawn(|| bforthen::torres::calcular(nmax, 2 * p));
+            let hc = con_contraste.then(|| {
+                s.spawn(|| {
+                    let t = std::time::Instant::now();
+                    let r = bforthen::torres::contrastar(nmax, p, 16384);
+                    (r, t.elapsed().as_secs_f64())
+                })
+            });
+            let a = bforthen::torres::calcular(nmax, p);
+            let t1 = t0.elapsed().as_secs_f64();
+            let b = hb.join().map_err(|_| "falló el hilo de 2p bits")?;
+            let c = match hc {
+                Some(h) => Some(h.join().map_err(|_| "falló el hilo del contraste")?),
+                None => None,
+            };
+            Ok::<_, String>((a, t1, b, c))
+        })?
+    };
     println!(
         "   n   a(n)   candidatos   iguales: demostradas    sin separar  casi-iguales   monstruos   OEIS    estado"
     );
@@ -1398,7 +1415,10 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         if let Some(f) = fc {
             println!("parada del contraste: {f}");
         }
-        println!("contraste: {t2:.2} s (en paralelo)");
+        println!(
+            "contraste: {t2:.2} s{}",
+            if secuencial { "" } else { " (en paralelo)" }
+        );
     }
     Ok(ok)
 }

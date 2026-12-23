@@ -4,6 +4,14 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: pasadas una tras otra para n ≥ 18 (o con `secuencial`)
+
+- `torres` ejecuta las dos precisiones y el contraste en paralelo hasta n = 17. Desde n = 18, o con
+  el argumento `secuencial`, va una tras otra para no triplicar la memoria. El límite de n sube a 18.
+- Medido en `torres 16 256 contrastar`, con los mismos resultados:
+  - pico de memoria 1319 MB → **581 MB (−56 %)**;
+  - tiempo 273 s → 593 s (2,2×).
+
 ### Añadido: miles de pruebas por término y exportación para que otros comprueben A198683
 
 - **Pruebas de muestreo en Ada** (`ada::pruebas`):

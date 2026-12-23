@@ -350,6 +350,8 @@ Bforthen/
     hasta n = 16. `torres 16 256 contrastar` completo: 11 minutos. Seis optimizaciones medidas:
     - Las dos precisiones y el contraste corren en paralelo: n = 15 con contraste baja de unos 140 s a
       80 s, y a 61 s con las mejoras de precisión.
+      Desde n = 18 (o con `secuencial`) van una tras otra para ahorrar memoria: en n = 16 el pico baja
+      de 1319 MB a 581 MB, a cambio de tardar 2,2 veces más (593 s).
     - La caché compartida de evaluaciones de formas lo hizo 2,4 veces más rápido en n = 14 (262 s
       → 108 s con contraste).
     - El producto y la división de enteros grandes en **Zig** (Karatsuba y Knuth) lo hicieron

@@ -166,8 +166,9 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
       partición en n = 12..16.
     - ~~a(17)~~: hecho (2026-12-19): **364049**, horquilla demostrada [362017, 364049], contraste y
       Ada iguales; 40 minutos y 4 GB.
-    - a(18): cerca de 1 700 000 candidatos. Al ritmo actual pediría unos 11 GB: antes hay que
-      reducir la memoria por valor.
+    - a(18): cerca de 1 700 000 candidatos. Con las pasadas una tras otra (2026-12-22, −56 % de
+      memoria en n = 16) cabría en unos 5 GB, pero el tiempo crece mucho por nivel (n = 16 → 17: unas
+      9 veces). Antes de lanzarlo: perfilar n = 17 y ver qué parte crece así.
   - ~~Otras sucesiones de la misma familia: A003018/A003019~~: hecho (2026-12-12, `potencias.rs`).
     Las ocho sucesiones de bases 2 a 9 se reproducen exactas, pero ningún término nuevo está al
     alcance: el más barato pide 62 GB. Descartado como terreno: el límite es la memoria.
