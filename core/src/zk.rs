@@ -96,6 +96,18 @@ unsafe extern "C" {
         out_flips: *mut u64,
     ) -> c_int;
     #[allow(clippy::too_many_arguments)]
+    fn zk_flip_wander_gf3(
+        n: u32,
+        m: u32,
+        p: u32,
+        seed: u64,
+        want: u64,
+        start: *const i8,
+        start_rank: u32,
+        out: *mut i8,
+        out_flips: *mut u64,
+    ) -> c_int;
+    #[allow(clippy::too_many_arguments)]
     fn zk_flip_walk_gf2(
         n: u32,
         m: u32,
@@ -451,6 +463,24 @@ pub fn flip_wander(
     want: u64,
     start: &[i8],
 ) -> Option<FlipWalk> {
+    flip_wander_en(n, m, p, seed, want, start, Cuerpo::Z)
+}
+
+/// Como [`flip_wander`], en el cuerpo `cuerpo` (enteros o módulo 3).
+pub fn flip_wander_en(
+    n: usize,
+    m: usize,
+    p: usize,
+    seed: u64,
+    want: u64,
+    start: &[i8],
+    cuerpo: Cuerpo,
+) -> Option<FlipWalk> {
+    let wander = match cuerpo {
+        Cuerpo::Z => zk_flip_wander,
+        Cuerpo::Gf3 => zk_flip_wander_gf3,
+        Cuerpo::Gf2 => return None,
+    };
     let width = n * m + m * p + n * p;
     let rank0 = start.len() / width.max(1);
     let mut coefs = vec![0i8; rank0 * width];
@@ -458,7 +488,7 @@ pub fn flip_wander(
     let [n32, m32, p32, r32] = [n, m, p, rank0].map(|x| u32::try_from(x).unwrap_or(u32::MAX));
     // SAFETY: `coefs` tiene sitio para `rank0` términos, y el paseo nunca aumenta el rango.
     let rank = unsafe {
-        zk_flip_wander(
+        wander(
             n32,
             m32,
             p32,

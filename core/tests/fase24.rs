@@ -52,3 +52,19 @@ fn levantamiento_3_adico() {
     assert!(!roto.is_correct_mod(3));
     assert!(bforthen::lift3::hensel3(&roto, 2, 1).is_none());
 }
+
+/// El levantador dice hasta dónde llega: un algoritmo de verdad reducido mod 3 llega al final, y
+/// la búsqueda local sobre las variables libres lo encuentra.
+#[test]
+fn levantador_informa_del_avance() {
+    let strassen = bforthen::tensor::walk(2, 2, 2, 7, 3, 2_000_000, 200_000).best;
+    let s = mod3(&strassen);
+    let lev = bforthen::lift3::Levantador::new(&s).expect("correcto mod 3");
+    let (av, q) = lev.correr(&vec![0; lev.libres.len()]);
+    assert_eq!(av.fallos, 0);
+    assert!(av.pasos >= 30);
+    assert!(q.is_some_and(|q| q.is_correct()));
+    let fin = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let (av, q) = bforthen::lift3::hensel3_escalada(&s, 1, fin);
+    assert!(av.is_some() && q.is_some_and(|q| q.is_correct()));
+}

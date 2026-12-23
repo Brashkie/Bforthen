@@ -33,7 +33,8 @@ const USO: &str = "uso:
   bforthen simetrica <n> [s] [objetivo] [sem]    lo mismo para n×n con simetría cíclica Z₃ (Moosbauer–Poole)
   bforthen restringir <n m p> [s] [sem] [compuesto|k] parte de un récord mayor restringido (Kauers–Wood)
   bforthen variantes <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
-  bforthen torres [n] [bits] [contrastar]        OEIS A198683: valores distintos de i^i^…^i (bolas de precisión arbitraria)
+  bforthen torres [n] [bits] [contrastar] [exportar=archivo]
+                                                 OEIS A198683: valores distintos de i^i^…^i (bolas de precisión arbitraria)
   bforthen torre <prefija> [bits]                clasifica una torre de i y sus subtorres (^zw es z^w), para diagnosticar
   bforthen potencias <base> [n]                  A002845, A003018, A003019, A145545…: valores de a^a^…^a (formas exactas)
   bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
@@ -1095,13 +1096,81 @@ fn cmd_torre(args: &[String]) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Escribe las clases de cada nivel para que se puedan comprobar con otro programa: por nivel, a(n) y
+/// su horquilla; por clase, el tipo, la torre en notación prefija y E aproximado (los normales).
+fn exportar_clases(ruta: &str, t: &[bforthen::torres::Termino], p: u64) -> std::io::Result<usize> {
+    use std::io::Write;
+    let mut f = std::io::BufWriter::new(std::fs::File::create(ruta)?);
+    writeln!(
+        f,
+        "# Bforthen · OEIS A198683: valores distintos de i^i^…^i con todos los paréntesis"
+    )?;
+    writeln!(
+        f,
+        "# Cada valor es exp(iπ/2·E); dos valores son iguales si y solo si E₁ − E₂ es múltiplo de 4."
+    )?;
+    writeln!(
+        f,
+        "# Torres en notación prefija: «i» es la letra, «^zw» es z^w (potencia principal)."
+    )?;
+    writeln!(
+        f,
+        "# Por nivel: «n <n> <a(n)> <cota inferior demostrada>»; por clase: «<n> <tipo> <torre> [Re E] [Im E]»."
+    )?;
+    writeln!(
+        f,
+        "# Los monstruos (tipo distinto de «normal») no tienen E en coma flotante: exceden su rango."
+    )?;
+    writeln!(
+        f,
+        "# Para comprobar: evaluar cada torre de forma independiente, ver que las clases de un nivel son"
+    )?;
+    writeln!(
+        f,
+        "# distintas dos a dos y que toda torre z^w con z, w de niveles anteriores cae en una clase."
+    )?;
+    writeln!(
+        f,
+        "# E va en coma flotante (17 cifras) solo como pista: hay clases que coinciden en más de 1000"
+    )?;
+    writeln!(f, "# cifras. El dato exacto es la torre.")?;
+    writeln!(f, "# Calculado con bolas de {p} bits.")?;
+    let mut k = 0;
+    for x in t {
+        writeln!(f, "n {} {} {}", x.n, x.valor, x.cota)?;
+        if x.n == 1 {
+            writeln!(f, "1 normal i 1e0 0e0")?;
+            k += 1;
+        }
+        for (s, tipo, e) in &x.representantes {
+            match e {
+                Some((re, im)) => {
+                    writeln!(f, "{} {} {s} {re:e} {im:e}", x.n, tipo.replace(' ', "_"))?
+                }
+                None => writeln!(f, "{} {} {s}", x.n, tipo.replace(' ', "_"))?,
+            }
+            k += 1;
+        }
+    }
+    f.flush()?;
+    Ok(k)
+}
+
 fn cmd_torres(args: &[String]) -> Result<bool, String> {
     let nmax = arg_u64(args, 0, 12)?.clamp(1, 17) as usize;
     let p = arg_u64(args, 1, 256)?.clamp(64, 8192);
     println!("Bforthen · OEIS A198683 · valores distintos de i^i^…^i con todos los paréntesis");
     println!("bolas de {p} bits y, para comprobar, de {} bits\n", 2 * p);
     let t0 = std::time::Instant::now();
-    let con_contraste = args.get(2).map(String::as_str) == Some("contrastar");
+    let con_contraste = args.iter().skip(2).any(|a| a == "contrastar");
+    let exportar = args
+        .iter()
+        .skip(2)
+        .find_map(|a| a.strip_prefix("exportar="))
+        .map(str::to_string);
+    if exportar.is_some() {
+        bforthen::torres::EXPORTAR.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     // las dos precisiones y el contraste son independientes: un hilo para cada uno
     let ((a, fa), t1, (b, _), contraste) = std::thread::scope(|s| {
         let hb = s.spawn(|| bforthen::torres::calcular(nmax, 2 * p));
@@ -1156,11 +1225,16 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     }
     for (x, y) in a.iter().zip(&b) {
         if x.valor != y.valor || x.iguales_numericas != y.iguales_numericas {
-            let libres = |t: &bforthen::torres::Termino| t.tipos.iter().filter(|&&k| k == "libre").count();
+            let libres =
+                |t: &bforthen::torres::Termino| t.tipos.iter().filter(|&&k| k == "libre").count();
             for (q, t) in [(p, x), (2 * p, y)] {
                 println!(
                     "  n = {} con {q} bits: {} clases, {} normales sin separar, {} monstruos ({} libres)",
-                    x.n, t.valor, t.iguales_numericas, t.monstruos, libres(t)
+                    x.n,
+                    t.valor,
+                    t.iguales_numericas,
+                    t.monstruos,
+                    libres(t)
                 );
             }
         }
@@ -1196,13 +1270,19 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     }
     for x in &a {
         // los motivos de los libres primero (resumen), luego como mucho 12 líneas por nivel
-        let (libres, resto): (Vec<&String>, Vec<&String>) =
-            x.supuestos.iter().partition(|s| s.contains("candidatos libres"));
+        let (libres, resto): (Vec<&String>, Vec<&String>) = x
+            .supuestos
+            .iter()
+            .partition(|s| s.contains("candidatos libres"));
         for s in libres.iter().chain(resto.iter().take(12)) {
             println!("  supuesto en n = {}: {s}", x.n);
         }
         if resto.len() > 12 {
-            println!("  supuesto en n = {}: … y {} monstruos indecisos más", x.n, resto.len() - 12);
+            println!(
+                "  supuesto en n = {}: … y {} monstruos indecisos más",
+                x.n,
+                resto.len() - 12
+            );
         }
     }
     if let Some(f) = fa {
@@ -1217,7 +1297,10 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             println!(
                 "\ntercera vía (Fortran complex(16), sin bolas ni formas): a(1..{nf}) = {}; {}; \
                  separación mínima {gap:.1e}, dudosos {dud}",
-                t.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", "),
+                t.iter()
+                    .map(|x| x.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", "),
                 if iguales { "coincide" } else { "NO COINCIDE" }
             );
         }
@@ -1234,7 +1317,11 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
                     c.clases_ada,
                     c.clases_rust,
                     c.por_sustitucion,
-                    if c.coincide() { "coinciden" } else { "DIFIEREN" }
+                    if c.coincide() {
+                        "coinciden"
+                    } else {
+                        "DIFIEREN"
+                    }
                 );
                 for (que, l) in [("Rust", &c.solo_rust), ("Ada", &c.solo_ada)] {
                     for (x, y) in l.iter().take(12) {
@@ -1249,11 +1336,42 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         }
         Err(e) => println!("monstruos en Ada: {e}"),
     }
+    // miles de pruebas: muestras de fusiones y separaciones de valores normales, en Ada
+    match bforthen::ada::pruebas(&a) {
+        Ok(ps) => {
+            for x in &ps {
+                println!(
+                    "pruebas en Ada, n = {}: fusiones {} iguales / {} no / {} sin evaluar; vecinas {} distintas / {} no / {} sin evaluar; casi-iguales {} distintas / {} más allá de 1024 bits / {} sin evaluar",
+                    x.n,
+                    x.fusiones[0],
+                    x.fusiones[1],
+                    x.fusiones[2],
+                    x.vecinas[0],
+                    x.vecinas[1],
+                    x.vecinas[2],
+                    x.casi[0],
+                    x.casi[1],
+                    x.casi[2]
+                );
+                for c in x.conflictos.iter().take(12) {
+                    println!("    CONFLICTO {c}");
+                }
+                ok &= x.conflictos.is_empty();
+            }
+        }
+        Err(e) => println!("pruebas en Ada: {e}"),
+    }
     println!(
         "\n{:.2} s con {p} bits; {:.2} s en total",
         t1,
         t0.elapsed().as_secs_f64()
     );
+    if let Some(ruta) = &exportar {
+        match exportar_clases(ruta, &a, p) {
+            Ok(k) => println!("\nexportadas {k} clases a {ruta}"),
+            Err(e) => println!("\nno se pudo exportar a {ruta}: {e}"),
+        }
+    }
     if let Some(((c, fc), t2)) = contraste {
         println!(
             "\ncontraste independiente (clases por clave exacta, evaluadas desde la forma con 1024 bits):"

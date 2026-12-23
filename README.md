@@ -199,8 +199,12 @@ Bforthen/
 
     Resultado, honesto: partiendo de los récords, en 30 s por forma, **2×5·5×5 baja a 40 módulo 3**
     (el mejor conocido; módulo 2 nunca pasó de 41). Pero ninguno de 70 esquemas distintos de 40 se
-    levanta: todos fallan ya al pasar a módulo 9, y ahí el obstáculo no depende de las variables
-    libres. Son esquemas que solo existen módulo 3. Las otras cinco formas no bajaron módulo 3 en
+    levanta con la elección de variables libres probada: todos pasan a módulo 9 y fallan al pasar a
+    módulo 27. (Corrección del 2026-12-22: aquí ponía que fallaban en módulo 9 sin depender de las
+    libres, y no es así. El fallo en módulo 27 sí depende de ellas, así que no está demostrado que
+    no haya algoritmo racional detrás.) Buscando la elección de las libres (240 esquemas, 3 s cada uno) ninguno
+    pasa a 27: fallan unas 440 condiciones con solo 141 libres. Indicio fuerte de que no hay
+    algoritmo racional detrás. Las otras cinco formas no bajaron módulo 3 en
     30 s. El levantamiento sí funciona: reconstruye Strassen, Laderman y el 41 de 2×5·5×5 desde
     módulo 3.
   - **Variantes de un récord** (`bforthen variantes 5 5 5`): un paseo aleatorio de flips sobre los
@@ -266,6 +270,10 @@ Bforthen/
       que no está demostrado igual. Quedan 0 en n = 14, 1 en n = 15 y 4 en n = 16. Analizados a
       mano: cuatro de los cinco son distintos (E₁ − E₂ = 4k·e^(−π/2), con k ≠ 0) y uno de n = 16
       sigue indeciso.
+    - **Miles de pruebas por término** (2026-12-22): en cada cálculo, 1000 fusiones, 1000 vecinos y
+      hasta 1000 casi-iguales por nivel, sorteados, se vuelven a evaluar en Ada. De n = 12 a 15 no
+      hay ningún conflicto. Para que otros lo comprueben, `bforthen torres 17 256 exportar=clases.txt`
+      escribe cada clase con su torre (instrucciones en [docs/OEIS-A198683.md](docs/OEIS-A198683.md)).
     - **Contraste independiente en Ada** (`verify/ada/`): evalúa las torres desde cero, con otra
       aritmética (coma flotante de 1024 bits) y otras reglas (huella numérica en vez de forma
       exacta). Da la **misma partición** de los monstruos, clase a clase: 30 clases en n = 14,

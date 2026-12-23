@@ -1110,3 +1110,84 @@ pub fn wander(s: &Scheme, seed: u64, flips: u64) -> Option<Scheme> {
     let w = crate::zk::flip_wander(s.n, s.m, s.p, seed, flips, &s.coefs())?;
     Some(Scheme::from_coefs(s.n, s.m, s.p, &w.coefs))
 }
+
+/// Resultado de [`muestrear_gf3`].
+#[derive(Debug, Default)]
+pub struct Muestreo {
+    /// Esquemas distintos del rango objetivo (o menos) probados.
+    pub probados: usize,
+    /// Pasos de Hensel superados por cada uno (el mejor de su búsqueda local); 37 es el final.
+    pub pasos: Vec<u32>,
+    /// Algoritmos levantados a los racionales (correctos, comprobados con Brent exacto).
+    pub levantados: Vec<crate::lift::QScheme>,
+}
+
+/// Muestrea esquemas módulo 3 de `goal` productos o menos: un paseo hasta `goal` desde `start` y,
+/// a partir de ahí, un paseo aleatorio **sin salir del nivel** (`zk_flip_wander_gf3`), entregando
+/// el esquema cada `paso` flips. Cada uno distinto se intenta levantar durante `por_esquema`
+/// buscando la elección de las variables libres ([`crate::lift3::hensel3_escalada`]). Para al primer algoritmo levantado o en `deadline`.
+#[allow(clippy::too_many_arguments)]
+pub fn muestrear_gf3(
+    n: usize,
+    m: usize,
+    p: usize,
+    goal: usize,
+    seed: u64,
+    deadline: std::time::Instant,
+    threads: usize,
+    start: &Scheme,
+    paso: u64,
+    por_esquema: std::time::Duration,
+) -> Muestreo {
+    use std::sync::Mutex;
+    let total = Mutex::new(Muestreo::default());
+    let vistos = Mutex::new(std::collections::HashSet::<Vec<i8>>::new());
+    let hecho = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|sc| {
+        for t in 0..threads.max(1) {
+            let (total, vistos, hecho) = (&total, &vistos, &hecho);
+            sc.spawn(move || {
+                let s0 = thread_seed(seed, t);
+                // primero, bajar hasta el objetivo
+                let mut cur = gf3_walks(n, m, p, goal, s0, deadline, 1, Some(start))
+                    .into_iter()
+                    .next();
+                let mut k = 0u64;
+                while let Some(s) = cur.take() {
+                    if std::time::Instant::now() >= deadline
+                        || hecho.load(std::sync::atomic::Ordering::Relaxed)
+                    {
+                        break;
+                    }
+                    if s.rank() > goal {
+                        break;
+                    }
+                    let coefs = s.coefs();
+                    if vistos.lock().unwrap().insert(coefs.clone()) {
+                        let fin = (std::time::Instant::now() + por_esquema).min(deadline);
+                        let (av, lev) = crate::lift3::hensel3_escalada(&s, s0 ^ k, fin);
+                        let mut tot = total.lock().unwrap();
+                        tot.probados += 1;
+                        tot.pasos.push(av.map_or(0, |a| a.pasos));
+                        if let Some(q) = lev {
+                            tot.levantados.push(q);
+                            hecho.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                    }
+                    k += 1;
+                    cur = crate::zk::flip_wander_en(
+                        n,
+                        m,
+                        p,
+                        s0.wrapping_add(k),
+                        paso,
+                        &coefs,
+                        crate::zk::Cuerpo::Gf3,
+                    )
+                    .map(|w| Scheme::from_coefs(n, m, p, &w.coefs));
+                }
+            });
+        }
+    });
+    total.into_inner().unwrap()
+}

@@ -99,7 +99,8 @@ Se ejecutan como **procesos aparte** del núcleo, de modo que un error en Rust/Z
 
 Protocolo de `verify/ada/bforthen_torres.adb` (texto plano por stdin/stdout): una torre por línea en
 notación prefija (`i` es la letra; `^zw` es z^w) y, por cada una, `<tipo> <clase>`. Dos torres con la
-misma clase tienen el mismo valor según Ada. La línea `? <torre> <torre>`
+misma clase tienen el mismo valor según Ada. La línea `= <torre> <torre>` compara dos torres evaluables («iguales», «casi», «distintos» o «incierto»),
+y `e <torre>` da el tamaño de Re E e Im E. La línea `? <torre> <torre>`
 pregunta si son iguales como identidad, con números al azar en lugar de lo que no se puede evaluar. Los números de clase solo valen dentro de un proceso.
 Rust (`core/src/ada.rs`) compara esa partición con la suya y lista los pares que difieren.
 

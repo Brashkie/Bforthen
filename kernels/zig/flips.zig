@@ -474,7 +474,16 @@ fn writeOut(comptime K: type, s: anytype, dims: [3]u32, out: [*]i8) void {
 /// menos) que el de partida: puntos de partida nuevos para otras búsquedas. Devuelve el rango, o
 /// −1 si las dimensiones no caben o `start` no es válido.
 export fn zk_flip_wander(n: u32, m: u32, p: u32, seed: u64, want: u64, start_coefs: [*]const i8, start_rank: u32, out: [*]i8, out_flips: *u64) c_int {
-    const S = SchemeOf(Z);
+    return wander(Z, n, m, p, seed, want, start_coefs, start_rank, out, out_flips);
+}
+
+/// Igual que `zk_flip_wander`, **módulo 3**.
+export fn zk_flip_wander_gf3(n: u32, m: u32, p: u32, seed: u64, want: u64, start_coefs: [*]const i8, start_rank: u32, out: [*]i8, out_flips: *u64) c_int {
+    return wander(GF3, n, m, p, seed, want, start_coefs, start_rank, out, out_flips);
+}
+
+fn wander(comptime K: type, n: u32, m: u32, p: u32, seed: u64, want: u64, start_coefs: [*]const i8, start_rank: u32, out: [*]i8, out_flips: *u64) c_int {
+    const S = SchemeOf(K);
     const nm = n * m;
     const mp = m * p;
     const np = n * p;
@@ -488,7 +497,7 @@ export fn zk_flip_wander(n: u32, m: u32, p: u32, seed: u64, want: u64, start_coe
         if (cur.flip(&rng)) flips += 1;
         cur.reduce();
     }
-    writeOut(Z, &cur, .{ nm, mp, np }, out);
+    writeOut(K, &cur, .{ nm, mp, np }, out);
     out_flips.* = flips;
     return @intCast(cur.r);
 }

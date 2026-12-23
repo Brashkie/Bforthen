@@ -4,6 +4,46 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: miles de pruebas por término y exportación para que otros comprueben A198683
+
+- **Pruebas de muestreo en Ada** (`ada::pruebas`):
+  - En cada cálculo se sortean por nivel 1000 fusiones por forma exacta, 1000 pares de vecinos
+    separados por las bolas y hasta 1000 casi-iguales separadas con más bits (`torres::Muestras`,
+    reservorio con semilla fija).
+  - Ada los vuelve a evaluar con su aritmética de 1024 bits (petición `= <torre> <torre>`).
+  - Hay conflicto si Ada ve distinta una fusión, o igual en todos sus bits un par de vecinos.
+  - n = 12..15: **0 conflictos**. Todas las fusiones salen iguales y 997–1000 vecinos por nivel salen
+    distintos; el resto no es evaluable (|E| > 2^500). De las casi-iguales de n = 15, 113 las ve
+    distintas Ada y 77 van más allá de sus 1024 bits.
+- **Exportación** (`bforthen torres <n> <bits> exportar=<archivo>`): una línea por clase y nivel, con
+  el tipo, la torre en notación prefija y E aproximado. Así cualquiera puede comprobar los términos
+  con otro programa. Las instrucciones están en `docs/OEIS-A198683.md`. n = 13 ocupa 949 KB.
+- **Corregido en Ada**, encontrado por estas pruebas:
+  - Componentes diminutas reales se borraban como «ruido»: ahora solo se anula lo que sale de una
+    cancelación en el producto.
+  - Seno y coseno de un argumento diminuto daban 0 en coma fija: ahora la serie va en coma flotante.
+  - La comparación usaba una escala mínima de 1 en vez de la de cada componente.
+  - Un argumento exactamente 0 dejaba la serie en un bucle sin fin.
+  - Ninguno afectaba a los resultados de Rust; sí al contraste.
+- Diagnóstico nuevo en Ada: `e <torre>` da el tamaño de Re E e Im E.
+
+### Añadido: búsqueda de las variables libres en el levantamiento 3-ádico (resultado negativo)
+
+- `lift3::Levantador`: elimina el jacobiano una vez y prueba cada elección de las variables libres
+  en milisegundos, diciendo hasta qué paso llega y cuántas condiciones fallan en el siguiente.
+- `lift3::hensel3_escalada`: subida de colina sobre las libres, con reinicios.
+- `tensor::muestrear_gf3`: al llegar al objetivo, el paseo sigue en el mismo nivel
+  (`zk_flip_wander_gf3`; el paseo aleatorio de `flips.zig` ahora es genérico sobre el cuerpo) y
+  entrega esquemas distintos para levantar.
+- **Medido en 2×5·5×5:**
+  - 240 esquemas distintos de 40 en 90 s, con 3 s de búsqueda local cada uno: todos pasan a módulo 9
+    y ninguno a módulo 27.
+  - En uno típico fallan 442 condiciones con 141 variables libres; tras 8 s de búsqueda, 427.
+  - El sistema está muy sobredeterminado: indicio fuerte, no demostración, de que no hay algoritmo
+    racional detrás.
+- **Corregido:** la entrada anterior decía que fallaban en módulo 9 sin depender de las libres. Era un
+  error mío al leer el diagnóstico.
+
 ### Añadido: búsqueda de algoritmos de matrices módulo 3 y levantamiento 3-ádico
 
 - **Zig** (`flips.zig`): cuerpo `GF3` con las dos máscaras de los enteros, pero la suma da la vuelta
@@ -18,8 +58,9 @@ Cada versión lista lo añadido, cambiado y corregido.
 - **Medido**, partiendo de los récords con 30 s por forma:
   - 2×5·5×5 baja a **40 módulo 3**, el mejor conocido; módulo 2 nunca pasó de 41.
   - Las otras cinco formas a un producto del récord no bajan módulo 3.
-  - Ninguno de 70 esquemas distintos de 40 se levanta. Todos fallan ya en módulo 9, donde el
-    obstáculo es lineal y no depende de las variables libres: no hay algoritmo racional detrás.
+  - Ninguno de 70 esquemas distintos de 40 se levanta con la elección de variables libres probada.
+    Todos pasan a módulo 9 y fallan en módulo 27, y ese fallo depende de las libres (corregido el
+    2026-12-22: aquí ponía que fallaban en módulo 9 sin depender de ellas).
 - **Controles:** Strassen, Laderman y el 41 de 2×5·5×5, reducidos mod 3, se levantan a algoritmos
   correctos (0,2 s el de 2×5·5×5).
 - Pruebas `tests/fase24.rs`: los paseos mod 3 dan esquemas correctos mod 3 y el levantamiento

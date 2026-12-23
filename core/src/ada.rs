@@ -122,3 +122,68 @@ pub fn contrastar(terminos: &[Termino]) -> Result<Vec<Contraste>, String> {
     }
     Ok(r)
 }
+
+/// Recuento de las pruebas de muestreo de un nivel (ver [`pruebas`]).
+#[derive(Clone, Debug, Default)]
+pub struct Pruebas {
+    pub n: usize,
+    /// Fusiones por forma exacta: confirmadas (iguales en Ada) / contradichas / no evaluables.
+    pub fusiones: [usize; 3],
+    /// Vecinos separados: confirmados (distintos) / Ada no los distingue / no evaluables.
+    pub vecinas: [usize; 3],
+    /// Casi-igualdades separadas con más bits: distintas ya en Ada / más allá de sus 1024 bits /
+    /// no evaluables.
+    pub casi: [usize; 3],
+    /// Los pares en conflicto (para revisarlos).
+    pub conflictos: Vec<String>,
+}
+
+/// Contrasta en Ada las muestras de valores normales de cada nivel ([`crate::torres::Muestras`]):
+/// cada fusión debe salir igual y cada separación, distinta, con otra aritmética y sin formas.
+pub fn pruebas(terminos: &[Termino]) -> Result<Vec<Pruebas>, String> {
+    let mut preguntas = vec![];
+    for x in terminos {
+        let m = &x.muestras;
+        for (a, b) in m.fusiones.iter().chain(&m.vecinas).chain(&m.casi) {
+            preguntas.push(format!("= {a} {b}"));
+        }
+    }
+    if preguntas.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut resp = clasificar(&preguntas)?.into_iter().map(|x| x.0);
+    let mut out = vec![];
+    for x in terminos {
+        let m = &x.muestras;
+        if m.fusiones.is_empty() && m.vecinas.is_empty() && m.casi.is_empty() {
+            continue;
+        }
+        let mut p = Pruebas {
+            n: x.n,
+            ..Default::default()
+        };
+        for (que, lista) in [(0, &m.fusiones), (1, &m.vecinas), (2, &m.casi)] {
+            for (a, b) in lista {
+                let r = resp.next().unwrap_or_default();
+                let i = match (que, r.as_str()) {
+                    (_, "incierto") => 2,
+                    (0, "iguales") | (1, "distintos") | (2, "distintos") => 0,
+                    _ => 1,
+                };
+                match que {
+                    0 => p.fusiones[i] += 1,
+                    1 => p.vecinas[i] += 1,
+                    _ => p.casi[i] += 1,
+                }
+                // conflicto de verdad: una fusión que Ada ve distinta, o una separación que Ada ve
+                // igual en todos sus bits (las casi-igualdades pueden ir más allá de 1024 bits)
+                if (que == 0 && i == 1) || (que == 1 && r == "iguales") {
+                    p.conflictos
+                        .push(format!("n = {}: {a} y {b}: Ada dice {r}", x.n));
+                }
+            }
+        }
+        out.push(p);
+    }
+    Ok(out)
+}

@@ -222,6 +222,13 @@ fn a198683_a14_con_horquilla_rigurosa() {
     assert!(x.sospechosas.is_empty(), "{:?}", x.sospechosas);
     assert_eq!(x.valor - x.indecisos, 19589);
     assert_eq!(x.cota, 19606);
+    // miles de pruebas en Ada: fusiones iguales y vecinos distintos, sin ningún conflicto
+    if bforthen::ada::path().is_some() {
+        for pr in bforthen::ada::pruebas(&t).unwrap() {
+            assert!(pr.conflictos.is_empty(), "{:?}", pr.conflictos);
+            assert_eq!(pr.fusiones[1], 0, "n = {}", pr.n);
+        }
+    }
     // 7 valores 1 + e^(−10^34), que antes se tomaban por astronómicos de fase desconocida
     let mini = x.tipos.iter().filter(|&&k| k == "casi 1 (mini)").count();
     assert_eq!(mini, 7);

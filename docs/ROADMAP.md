@@ -174,9 +174,9 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
 - **Matrices módulo 3** (2026-12-20): el paseo y el levantamiento 3-ádico funcionan, pero en 2×5·5×5
-  todos los 40 módulo 3 encontrados (70) son falsos: no se levantan. Siguiente: un paseo que solo
-  acepte esquemas que se levantan hasta módulo 9 (comprobarlo es lineal y barato), o partir del
-  40 publicado de Hopcroft y Kerr.
+  ninguno de los 40 módulo 3 (70) se levanta con las variables libres probadas: pasan a módulo 9 y
+  fallan en 27. Buscar la elección de las libres (2026-12-22) tampoco: ~440 condiciones con 141
+  libres, muy sobredeterminado. Línea cerrada por ahora.
 - **Matrices grandes**: los minutos por forma no bastan para 2×4·4×4 en adelante. Hace falta el paseo
   en 𝔽₂ más *Hensel lifting* (ver fase 0.8).
 

@@ -5,6 +5,8 @@
 --  Entrada: una torre por línea en notación prefija («i» es la letra; «^zw» es z^w).
 --  Salida:  una línea por torre, «<tipo> <clase>». Dos torres con la misma clase tienen el mismo
 --  valor según este programa.
+--  La línea «= <torre> <torre>» compara los valores de dos torres evaluables: «iguales 0»,
+--  «casi 0» (coinciden en más de 300 bits pero no en 900), «distintos 0» o «incierto 0».
 --  La línea «? <torre> <torre>» pregunta si son iguales como identidad, sustituyendo lo que no se
 --  puede evaluar por números al azar: responde «iguales 0», «distintos 0» o «incierto 0».
 --
@@ -197,6 +199,29 @@ procedure Bforthen_Torres is
       Q      : constant Entero :=
         Conv.From_Big_Integer (K mod To_Big_Integer (4));
    begin
+      --  argumento diminuto sin reducir (K = 0): la serie en coma flotante, que conserva la
+      --  precisión relativa (en coma fija, sen(2^-5000) saldría 0)
+      if K = Cero and then Cima (R) < -64 then
+         declare
+            R2 : constant Num := R * R;
+            Ts : Num := R;
+            Tc : Num := N (1);
+            Jf : Integer := 1;
+         begin
+            S := R;
+            C := N (1);
+            loop
+               Ts := -(Ts * R2) / N ((2 * Jf) * (2 * Jf + 1));
+               Tc := -(Tc * R2) / N ((2 * Jf - 1) * (2 * Jf));
+               exit when Es_Cero (Ts) or else Cima (Ts) < Cima (S) - (P + 8);
+               S := S + Ts;
+               C := C + Tc;
+               Jf := Jf + 1;
+            end loop;
+            return;
+         end;
+      end if;
+      --  tras reducir por un múltiplo de π/2, un resto diminuto es ruido de la cancelación
       if Cima (R) < Cero_B then
          R := (Cero, 0);
       end if;
@@ -260,15 +285,21 @@ procedure Bforthen_Torres is
    function Cima (Z : Comp) return Entero is
      (Entero'Max (Cima (Z.Re), Cima (Z.Im)));
 
-   --  Una componente 2^700 veces menor que la otra es ruido de cancelación
-   function Limpia (Z : Comp) return Comp is
-     ((Re => (if Cima (Z.Re) < Cima (Z.Im) - 700 then (Cero, 0) else Z.Re),
-       Im => (if Cima (Z.Im) < Cima (Z.Re) - 700 then (Cero, 0) else Z.Im)));
-
    function "+" (A, B : Comp) return Comp is ((A.Re + B.Re, A.Im + B.Im));
    function "-" (A, B : Comp) return Comp is ((A.Re - B.Re, A.Im - B.Im));
+   --  x ± y que se cancela casi del todo (queda por debajo del error de redondeo de los sumandos)
+   --  es ruido: 0. Una componente diminuta que no viene de una cancelación se conserva.
+   function Suma_Limpia (X, Y : Num) return Num is
+      S : constant Num := X + Y;
+   begin
+      if Cima (S) < Entero'Max (Cima (X), Cima (Y)) - (P - 40) then
+         return (Cero, 0);
+      end if;
+      return S;
+   end Suma_Limpia;
+
    function "*" (A, B : Comp) return Comp is
-     (Limpia ((A.Re * B.Re - A.Im * B.Im, A.Re * B.Im + A.Im * B.Re)));
+     ((Suma_Limpia (A.Re * B.Re, -(A.Im * B.Im)), Suma_Limpia (A.Re * B.Im, A.Im * B.Re)));
 
    --  iπ/2·z
    function Por_Ipi2 (Z : Comp) return Comp is ((-(Z.Im * Pi_2), Z.Re * Pi_2));
@@ -301,7 +332,7 @@ procedure Bforthen_Torres is
       R    : constant Num := Exp_R (Z.Re);
    begin
       Sen_Cos (Z.Im, S, C);
-      return Limpia ((R * C, R * S));
+      return (R * C, R * S);
    end Exp_C;
 
    --  Cociente redondeado: x − m·round (x/m)
@@ -643,6 +674,43 @@ procedure Bforthen_Torres is
    --  sustituyen por exponentes al azar (complejos moderados, los mismos en A y en B) y se evalúan
    --  los dos lados con sus logaritmos principales. «iguales» si coinciden en todos los ensayos;
    --  «incierto» si alguno se sale de rango.
+   --  ¿Tienen dos torres el mismo valor? Solo para exponentes que Ada evalúa («conocido», |E| ≤
+   --  2^Limite: hace falta Re E módulo 4). Con d = E₁ − E₂ reducido módulo 4 y M el mayor |E|:
+   --  «iguales» si |d| < 2^(M − 900) (todo lo que distinguen 1024 bits), «casi» si |d| < 2^(M − Tol)
+   --  y «distintos» si no; «incierto» si alguna no se evalúa.
+   function Compara (A, B : String) return String is
+      X : constant Valor := V (Evalua (A));
+      Y : constant Valor := V (Evalua (B));
+      D : Comp;
+   begin
+      if X.T /= Conocido or else Y.T /= Conocido
+        or else Cima (X.E) > Limite or else Cima (Y.E) > Limite
+      then
+         return "incierto";
+      end if;
+      D := X.E - Y.E;
+      D.Re := Resto (D.Re, N (4));
+      --  cada componente con su escala: la coma flotante guarda con toda su precisión relativa una
+      --  parte imaginaria diminuta junto a una real de tamaño 1
+      declare
+         function Nivel (Dc, A, B : Num) return Natural is
+            M : constant Entero := Entero'Max (Cima (A), Cima (B));
+         begin
+            if Es_Cero (Dc) or else Cima (Dc) < M - 900 then
+               return 0;
+            elsif Cima (Dc) < M - Tol then
+               return 1;
+            else
+               return 2;
+            end if;
+         end Nivel;
+         L : constant Natural :=
+           Natural'Max (Nivel (D.Re, X.E.Re, Y.E.Re), Nivel (D.Im, X.E.Im, Y.E.Im));
+      begin
+         return (case L is when 0 => "iguales", when 1 => "casi", when others => "distintos");
+      end;
+   end Compara;
+
    Semilla : Long_Long_Integer := 198_683;
 
    function Azar return Num is
@@ -723,7 +791,16 @@ begin
          I : Positive;
          S : Natural;
       begin
-         if T (T'First) = '?' then
+         if T (T'First) = 'e' then
+            --  diagnóstico: tamaño (2^Cima) de Re E e Im E
+            I := Evalua (T (3 .. T'Last));
+            Put_Line
+              ("re 2^" & Entero'Image (Cima (V (I).E.Re)) & " im 2^"
+               & Entero'Image (Cima (V (I).E.Im)) & " " & Tipo'Image (V (I).T));
+         elsif T (T'First) = '=' then
+            S := Ada.Strings.Fixed.Index (T (3 .. T'Last), " ");
+            Put_Line (Compara (T (3 .. S - 1), T (S + 1 .. T'Last)) & " 0");
+         elsif T (T'First) = '?' then
             S := Ada.Strings.Fixed.Index (T (3 .. T'Last), " ");
             Put_Line (Identidad (T (3 .. S - 1), T (S + 1 .. T'Last)) & " 0");
          else

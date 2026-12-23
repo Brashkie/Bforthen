@@ -67,6 +67,17 @@ impl Trits {
     }
 }
 
+/// Σ c_i·b_i (mod 3).
+fn dot(c: &Trits, b: &Trits) -> u8 {
+    let mut s = 0u32;
+    for i in 0..c.p.len() {
+        let (cp, cn, bp, bn) = (c.p[i], c.n[i], b.p[i], b.n[i]);
+        s += (cp & bp).count_ones() + (cn & bn).count_ones(); // 1·1, 2·2 ≡ 1
+        s += 2 * ((cp & bn).count_ones() + (cn & bp).count_ones()); // 1·2 ≡ 2
+    }
+    (s % 3) as u8
+}
+
 /// J·y = b sobre GF(3) por eliminación de Gauss, guardando las operaciones de fila para aplicarlas
 /// a cada lado derecho sin repetir la eliminación.
 struct Gf3Solver {
@@ -135,24 +146,19 @@ impl Gf3Solver {
         }
     }
 
+    /// Combinaciones de ecuaciones que no se cumplen con el lado derecho b (0: hay solución).
+    fn fallos(&self, b: &Trits) -> usize {
+        self.zeros.iter().filter(|z| dot(z, b) != 0).count()
+    }
+
     /// Una solución con las variables libres a 0, o `None` si el sistema no tiene.
     fn solve(&self, b: &Trits) -> Option<Trits> {
-        let dot = |c: &Trits| -> u8 {
-            let mut s = 0u32;
-            for i in 0..c.p.len() {
-                // Σ c_i·b_i con c, b ∈ {0, 1, 2}
-                let (cp, cn, bp, bn) = (c.p[i], c.n[i], b.p[i], b.n[i]);
-                s += (cp & bp).count_ones() + (cn & bn).count_ones(); // 1·1, 2·2 ≡ 1
-                s += 2 * ((cp & bn).count_ones() + (cn & bp).count_ones()); // 1·2 ≡ 2
-            }
-            (s % 3) as u8
-        };
-        if self.zeros.iter().any(|z| dot(z) != 0) {
+        if self.fallos(b) > 0 {
             return None;
         }
         let mut y = Trits::zero(self.vars);
         for ((col, _), c) in self.pivots.iter().zip(&self.combo) {
-            y.set(*col, dot(c));
+            y.set(*col, dot(c, b));
         }
         Some(y)
     }
@@ -183,70 +189,101 @@ fn reconstruct(x: u64, modulus: u64) -> Option<Q> {
     Q::new(num, den).ok()
 }
 
-/// Levanta un esquema correcto **módulo 3** a los racionales. Prueba `tries` elecciones de las
-/// variables libres (la primera, el valor de partida −1, 0, 1; las demás, enteros pequeños
-/// congruentes al azar) y devuelve el levantamiento correcto de coeficientes más simples.
-pub fn hensel3(s: &Scheme, tries: usize, seed: u64) -> Option<QScheme> {
-    if !s.is_correct_mod(3) {
-        return None;
-    }
-    let (n, m, p) = (s.n, s.m, s.p);
-    let dims = [n * m, m * p, n * p];
-    let per = dims[0] + dims[1] + dims[2];
-    let off = [0, dims[0], dims[0] + dims[1]];
-    let r = s.rank();
-    let vars = r * per;
-    let idx = |t: usize, f: usize, j: usize| t * per + off[f] + j;
-    let modulus = 3u64.pow(K);
-    let md = |x: i128| x.rem_euclid(modulus as i128) as u64;
-    let x0: Vec<i128> = s
-        .terms
-        .iter()
-        .flat_map(|t| t.iter().flat_map(|f| f.iter().map(|&c| i128::from(c))))
-        .collect();
-    // jacobiano módulo 3 en x0
-    let mut rows = vec![];
-    for a in 0..dims[0] {
-        for b in 0..dims[1] {
-            for c in 0..dims[2] {
-                let mut row = Trits::zero(vars);
-                for t in 0..r {
-                    let (u, v, w) = (x0[idx(t, 0, a)], x0[idx(t, 1, b)], x0[idx(t, 2, c)]);
-                    for (val, var) in [
-                        (v * w, idx(t, 0, a)),
-                        (u * w, idx(t, 1, b)),
-                        (u * v, idx(t, 2, c)),
-                    ] {
-                        let cur = i128::from(row.get(var));
-                        row.set(var, (cur + val).rem_euclid(3) as u8);
+/// Levantamiento de un esquema concreto: el jacobiano módulo 3 se elimina una sola vez y cada
+/// elección de las variables libres se prueba en milisegundos.
+pub struct Levantador<'a> {
+    s: &'a Scheme,
+    dims: [usize; 3],
+    per: usize,
+    off: [usize; 3],
+    x0: Vec<i128>,
+    solver: Gf3Solver,
+    /// Variables libres (sin pivote) del primer paso.
+    pub libres: Vec<usize>,
+}
+
+/// Hasta dónde llegó un intento de levantamiento.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Avance {
+    /// Pasos superados: el esquema se levantó hasta módulo 3^(pasos + 1).
+    pub pasos: u32,
+    /// Ecuaciones (combinaciones) que fallan en el paso siguiente; 0 si se llegó al final.
+    pub fallos: usize,
+}
+
+impl<'a> Levantador<'a> {
+    /// `None` si el esquema no multiplica bien módulo 3.
+    pub fn new(s: &'a Scheme) -> Option<Levantador<'a>> {
+        if !s.is_correct_mod(3) {
+            return None;
+        }
+        let (n, m, p) = (s.n, s.m, s.p);
+        let dims = [n * m, m * p, n * p];
+        let per = dims[0] + dims[1] + dims[2];
+        let off = [0, dims[0], dims[0] + dims[1]];
+        let r = s.rank();
+        let vars = r * per;
+        let idx = |t: usize, f: usize, j: usize| t * per + off[f] + j;
+        let x0: Vec<i128> = s
+            .terms
+            .iter()
+            .flat_map(|t| t.iter().flat_map(|f| f.iter().map(|&c| i128::from(c))))
+            .collect();
+        let mut rows = vec![];
+        for a in 0..dims[0] {
+            for b in 0..dims[1] {
+                for c in 0..dims[2] {
+                    let mut row = Trits::zero(vars);
+                    for t in 0..r {
+                        let (u, v, w) = (x0[idx(t, 0, a)], x0[idx(t, 1, b)], x0[idx(t, 2, c)]);
+                        for (val, var) in [
+                            (v * w, idx(t, 0, a)),
+                            (u * w, idx(t, 1, b)),
+                            (u * v, idx(t, 2, c)),
+                        ] {
+                            let cur = i128::from(row.get(var));
+                            row.set(var, (cur + val).rem_euclid(3) as u8);
+                        }
                     }
+                    rows.push(row);
                 }
-                rows.push(row);
             }
         }
+        let solver = Gf3Solver::new(rows, vars);
+        let piv = solver.pivot_cols();
+        let libres = (0..vars).filter(|&v| !piv[v]).collect();
+        Some(Levantador {
+            s,
+            dims,
+            per,
+            off,
+            x0,
+            solver,
+            libres,
+        })
     }
-    let solver = Gf3Solver::new(rows, vars);
-    let piv = solver.pivot_cols();
-    let mut rng = Rng::new(seed);
-    let mut best: Option<QScheme> = None;
-    for attempt in 0..tries.max(1) {
-        // valores de partida: las libres, enteros pequeños ≡ x0 (mod 3)
-        let mut x: Vec<u64> = x0
-            .iter()
-            .enumerate()
-            .map(|(v, &c)| {
-                if attempt == 0 || piv[v] {
-                    md(c)
-                } else {
-                    md(c + 3 * (rng.below(3) as i128 - 1))
-                }
-            })
-            .collect();
-        let mut ok = true;
-        let mut pot = 1u64; // 3^k
-        for _ in 1..K {
+
+    fn idx(&self, t: usize, f: usize, j: usize) -> usize {
+        t * self.per + self.off[f] + j
+    }
+
+    /// Levanta con las libres en x₀ + 3·z (z ∈ {−1, 0, 1}, una por libre) y las correcciones
+    /// libres de los pasos siguientes a 0. Devuelve hasta dónde llega y, si llega al final, el
+    /// algoritmo racional (comprobado con Brent exacto).
+    pub fn correr(&self, z: &[i8]) -> (Avance, Option<QScheme>) {
+        let s = self.s;
+        let (n, m, p) = (s.n, s.m, s.p);
+        let dims = self.dims;
+        let r = s.rank();
+        let modulus = 3u64.pow(K);
+        let md = |x: i128| x.rem_euclid(modulus as i128) as u64;
+        let mut x: Vec<u64> = self.x0.iter().map(|&c| md(c)).collect();
+        for (&v, &d) in self.libres.iter().zip(z) {
+            x[v] = md(self.x0[v] + 3 * i128::from(d));
+        }
+        let mut pot = 1u64;
+        for paso in 0..K - 1 {
             pot *= 3;
-            // F(x) mod 3^K; debe ser ≡ 0 mod 3^k: su cifra k da el lado derecho
             let mut b = Trits::zero(dims[0] * dims[1] * dims[2]);
             let mut e = 0;
             for a in 0..dims[0] {
@@ -254,9 +291,10 @@ pub fn hensel3(s: &Scheme, tries: usize, seed: u64) -> Option<QScheme> {
                     for c in 0..dims[2] {
                         let mut f: u128 = 0;
                         for t in 0..r {
-                            let uv = u128::from(x[idx(t, 0, a)]) * u128::from(x[idx(t, 1, bb)])
+                            let uv = u128::from(x[self.idx(t, 0, a)])
+                                * u128::from(x[self.idx(t, 1, bb)])
                                 % u128::from(modulus);
-                            f = (f + uv * u128::from(x[idx(t, 2, c)])) % u128::from(modulus);
+                            f = (f + uv * u128::from(x[self.idx(t, 2, c)])) % u128::from(modulus);
                         }
                         let (i, kk) = (a / m, a % m);
                         let (k2, j) = (bb / p, bb % p);
@@ -270,10 +308,17 @@ pub fn hensel3(s: &Scheme, tries: usize, seed: u64) -> Option<QScheme> {
                     }
                 }
             }
-            let Some(y) = solver.solve(&b) else {
-                ok = false;
-                break;
-            };
+            let fallos = self.solver.fallos(&b);
+            if fallos > 0 {
+                return (
+                    Avance {
+                        pasos: paso,
+                        fallos,
+                    },
+                    None,
+                );
+            }
+            let y = self.solver.solve(&b).expect("sin fallos hay solución");
             for (v, xv) in x.iter_mut().enumerate() {
                 let yv = u64::from(y.get(v));
                 if yv != 0 {
@@ -281,26 +326,107 @@ pub fn hensel3(s: &Scheme, tries: usize, seed: u64) -> Option<QScheme> {
                 }
             }
         }
-        if !ok {
-            continue;
-        }
+        let fin = Avance {
+            pasos: K - 1,
+            fallos: 0,
+        };
         let Some(qs) = x
             .iter()
             .map(|&v| reconstruct(v, modulus))
             .collect::<Option<Vec<Q>>>()
         else {
-            continue;
+            return (fin, None);
         };
         let terms: Vec<QTerm> = (0..r)
-            .map(|t| std::array::from_fn(|f| (0..dims[f]).map(|j| qs[idx(t, f, j)]).collect()))
+            .map(|t| std::array::from_fn(|f| (0..dims[f]).map(|j| qs[self.idx(t, f, j)]).collect()))
             .collect();
-        if !is_correct_q(n, m, p, &terms) {
-            continue;
-        }
-        let q = QScheme { n, m, p, terms };
-        if best.as_ref().is_none_or(|b| q.height() < b.height()) {
+        let ok = is_correct_q(n, m, p, &terms);
+        (fin, ok.then_some(QScheme { n, m, p, terms }))
+    }
+}
+
+/// Levanta un esquema correcto **módulo 3** a los racionales. Prueba `tries` elecciones de las
+/// variables libres (la primera, el valor de partida −1, 0, 1; las demás, enteros pequeños
+/// congruentes al azar) y devuelve el levantamiento correcto de coeficientes más simples.
+pub fn hensel3(s: &Scheme, tries: usize, seed: u64) -> Option<QScheme> {
+    let lev = Levantador::new(s)?;
+    let mut rng = Rng::new(seed);
+    let mut best: Option<QScheme> = None;
+    for attempt in 0..tries.max(1) {
+        let z: Vec<i8> = (0..lev.libres.len())
+            .map(|_| {
+                if attempt == 0 {
+                    0
+                } else {
+                    rng.below(3) as i8 - 1
+                }
+            })
+            .collect();
+        if let (_, Some(q)) = lev.correr(&z)
+            && best.as_ref().is_none_or(|b| q.height() < b.height())
+        {
             best = Some(q);
         }
     }
     best
+}
+
+/// Como [`hensel3`], pero buscando la elección de las libres: subida de colina sobre z (cada libre
+/// en x₀ − 3, x₀ o x₀ + 3) maximizando el avance (pasos superados y, a igualdad, menos fallos), con
+/// reinicios al azar, hasta `deadline`. Devuelve el mejor avance y el algoritmo si lo encuentra.
+pub fn hensel3_escalada(
+    s: &Scheme,
+    seed: u64,
+    deadline: std::time::Instant,
+) -> (Option<Avance>, Option<QScheme>) {
+    let Some(lev) = Levantador::new(s) else {
+        return (None, None);
+    };
+    let f = lev.libres.len();
+    let mut rng = Rng::new(seed);
+    let puntua = |a: &Avance| (a.pasos, std::cmp::Reverse(a.fallos));
+    let mut mejor: Option<Avance> = None;
+    let mut primero = true;
+    while std::time::Instant::now() < deadline {
+        let mut z: Vec<i8> = (0..f)
+            .map(|_| if primero { 0 } else { rng.below(3) as i8 - 1 })
+            .collect();
+        primero = false;
+        let (mut av, q) = lev.correr(&z);
+        if q.is_some() {
+            return (Some(av), q);
+        }
+        loop {
+            let mut mejoro = false;
+            for v in 0..f {
+                if std::time::Instant::now() >= deadline {
+                    break;
+                }
+                let antes = z[v];
+                for d in [-1i8, 0, 1] {
+                    if d == antes {
+                        continue;
+                    }
+                    z[v] = d;
+                    let (a2, q2) = lev.correr(&z);
+                    if q2.is_some() {
+                        return (Some(a2), q2);
+                    }
+                    if puntua(&a2) > puntua(&av) {
+                        av = a2;
+                        mejoro = true;
+                        break;
+                    }
+                    z[v] = antes;
+                }
+            }
+            if !mejoro {
+                break;
+            }
+        }
+        if mejor.as_ref().is_none_or(|m| puntua(&av) > puntua(m)) {
+            mejor = Some(av);
+        }
+    }
+    (mejor, None)
 }

@@ -85,6 +85,10 @@ pub struct Termino {
     /// Pares de monstruos separados por un entero de rama no nulo (ver
     /// [`Formas::distintos_por_rama`]).
     pub por_rama: usize,
+    /// Representantes de las clases (solo con [`EXPORTAR`]): torre, tipo y, si es normal, E aproximado.
+    pub representantes: Vec<Representante>,
+    /// Pares de valores normales sorteados para contrastarlos fuera (ver [`crate::ada::pruebas`]).
+    pub muestras: Muestras,
     /// Todos los candidatos no normales de este nivel: torre en notación prefija (`^zw`) y clase
     /// (índice de su representante). Es lo que se contrasta con Ada ([`crate::ada`]).
     pub candidatos_monstruo: Vec<(String, usize)>,
@@ -1011,6 +1015,54 @@ fn torre(orig: &[(usize, usize)], i: usize) -> String {
     format!("({}^{})", torre(orig, z), torre(orig, w))
 }
 
+/// Una clase exportada: torre (notación prefija), tipo y, si es normal, (Re E, Im E) aproximado.
+pub type Representante = (String, &'static str, Option<(f64, f64)>);
+
+/// Si está activo, cada [`Termino`] guarda sus representantes (para `torres … exportar=`).
+pub static EXPORTAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Pares de torres (notación prefija) sorteados en un nivel.
+#[derive(Clone, Debug, Default)]
+pub struct Muestras {
+    /// Candidato y representante fusionados por forma exacta (deben valer lo mismo).
+    pub fusiones: Vec<(String, String)>,
+    /// Clase nueva y la anterior más cercana en Im E (deben ser distintas).
+    pub vecinas: Vec<(String, String)>,
+    /// Casi-igualdades que solo separaron más bits o la partición E₀ + δ.
+    pub casi: Vec<(String, String)>,
+}
+
+/// Muestreo por reservorio: `cap` elementos al azar de una secuencia de longitud desconocida, y el
+/// texto solo se construye para los que entran.
+struct Reserva {
+    cap: usize,
+    vistos: usize,
+    items: Vec<(String, String)>,
+    rng: crate::rng::Rng,
+}
+
+impl Reserva {
+    fn new(cap: usize, seed: u64) -> Reserva {
+        Reserva {
+            cap,
+            vistos: 0,
+            items: vec![],
+            rng: crate::rng::Rng::new(seed),
+        }
+    }
+    fn push(&mut self, f: impl FnOnce() -> (String, String)) {
+        self.vistos += 1;
+        if self.items.len() < self.cap {
+            self.items.push(f());
+        } else {
+            let j = self.rng.below(self.vistos as u64) as usize;
+            if j < self.cap {
+                self.items[j] = f();
+            }
+        }
+    }
+}
+
 /// La torre en notación prefija: `^zw` es z^w.
 fn prefija(orig: &[(usize, usize)], i: usize) -> String {
     if i == 0 {
@@ -1103,6 +1155,8 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         cota: 1,
         sospechosas: vec![],
         candidatos_monstruo: vec![],
+        muestras: Muestras::default(),
+        representantes: vec![],
         por_rama: 0,
         tipos: vec![],
         supuestos: vec![],
@@ -1165,10 +1219,15 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         let mut start = 0;
         let mut pares: Vec<(usize, usize)> = vec![]; // normales que nada separa
         let mut anchos: Vec<usize> = vec![]; // posiciones en uniq con Im E imprecisa
+        // muestras al azar (reproducibles) para el contraste en Ada
+        let mut m_fus = Reserva::new(1000, 0xF05 ^ n as u64);
+        let mut m_vec = Reserva::new(1000, 0xBEC ^ n as u64);
+        let mut m_casi = Reserva::new(1000, 0xCA5 ^ n as u64);
         for c in fin {
             let key = key_of(&mut formas, c);
             // 1) misma forma exacta: igualdad demostrada (y las bolas deben estar de acuerdo)
             if let Some(&u) = key.and_then(|k| keys.get(&k)) {
+                m_fus.push(|| (prefija(&orig, c), prefija(&orig, u)));
                 demostradas += 1;
                 if cmp_fin(vals_fin(&vals, c), vals_fin(&vals, u), p) == Cmp::Distinto {
                     contradicciones += 1;
@@ -1205,11 +1264,19 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                         || casi_cmp(&mut formas, fc, fu, pmax) == Cmp::Distinto
                         || escalate_far(&formas, fc, fu) == Cmp::Distinto)
                 {
+                    m_casi.push(|| (prefija(&orig, c), prefija(&orig, u)));
                     separadas += 1;
                     continue;
                 }
                 // nada lo separa ni lo iguala (formas distintas): nunca se fusiona sin demostración
                 pares.push((c, u));
+            }
+            // el vecino más cercano en Im E: la separación más ajustada
+            // (solo si lo separan las bolas: los separados con más bits van en las casi-iguales)
+            if let Some(&u) = uniq.last()
+                && cmp_fin(vals_fin(&vals, c), vals_fin(&vals, u), p) == Cmp::Distinto
+            {
+                m_vec.push(|| (prefija(&orig, c), prefija(&orig, u)));
             }
             if let Some(k) = key {
                 keys.insert(k, c);
@@ -1329,6 +1396,24 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             indecisos,
             sospechosas,
             candidatos_monstruo,
+            representantes: if EXPORTAR.load(std::sync::atomic::Ordering::Relaxed) {
+                uniq.iter()
+                    .map(|&i| {
+                        let e = match &vals[i] {
+                            Val::Fin(x) => Some((x.re.to_f64(), x.im.to_f64())),
+                            _ => None,
+                        };
+                        (prefija(&orig, i), kind(&vals[i]), e)
+                    })
+                    .collect()
+            } else {
+                vec![]
+            },
+            muestras: Muestras {
+                fusiones: m_fus.items,
+                vecinas: m_vec.items,
+                casi: m_casi.items,
+            },
             por_rama,
             cota: cota_inferior(uniq.len() - dudas.len() - numericas, &dudas),
             tipos,
