@@ -43,6 +43,13 @@ se escribe en el proyecto.
   límite del hardware; el ASM se queda como estaba.
 - Más adelante: rutas AVX2 para evaluar 4 puntos de huella a la vez.
 
+- `bf_addmul_1` (2026-12-23): r += a·v sobre n cifras de 64 bits, con BMI2 + ADX: `mulx` no toca las
+  banderas y `adcx`/`adox` llevan dos cadenas de acarreo a la vez; desenrollado de 4 en 4, con el
+  contador en `lea` + `jrcxz` para no romperlas. Es el bucle interior del producto escolar de
+  `kernels/zig/bignum.zig` (base de Karatsuba), que lo llama si Rust ha detectado BMI2 y ADX.
+  Producto: 1,10–1,25× frente al bucle de Zig; la primera versión, sin desenrollar, perdía. Se
+  comprueba contra Zig y contra el escolar de Rust (`tests/fase22.rs`).
+
 ### Zig: precisión alta y kernels numéricos
 - `kernels/zig/zk.zig` (prefijo `zk_`): evaluación de fracciones continuas polinómicas en `f64`
   (búsqueda masiva) y `f128` (confirmación, ~34 cifras), con aceleración de convergencia

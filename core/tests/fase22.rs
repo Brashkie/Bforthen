@@ -189,3 +189,33 @@ fn producto_ntt_igual_a_karatsuba() {
         );
     }
 }
+
+/// El bucle ASM del producto escolar (`bf_addmul_1`, BMI2 + ADX) da lo mismo que el de Zig y que el
+/// escolar de Rust; también con todo unos (acarreos máximos en las dos cadenas) y longitudes que no
+/// son múltiplo de 4 (el resto del bucle desenrollado).
+#[test]
+fn producto_asm_igual_al_zig() {
+    use bforthen::bigint::{Alg, usar_asm};
+    let mut r = Rng::new(2223);
+    for na in [1, 2, 3, 4, 5, 7, 8, 9, 47, 48, 49, 50, 97, 333] {
+        for nb in [1, 3, 4, 6, 48, 51, 200] {
+            let a = from_limbs(&limbs(&mut r, na));
+            let b = from_limbs(&limbs(&mut r, nb));
+            usar_asm(true);
+            let x = a.mul_zig(&b, Alg::Karatsuba);
+            usar_asm(false);
+            let y = a.mul_zig(&b, Alg::Karatsuba);
+            usar_asm(true);
+            assert_eq!(x, y, "na = {na}, nb = {nb}");
+            assert_eq!(x, a.mul_school(&b), "na = {na}, nb = {nb}");
+        }
+    }
+    for n in [1u64, 5, 31, 32, 33, 100, 1000] {
+        let u = Nat::one().shl(64 * n).sub(&Nat::one());
+        let esperado = Nat::one()
+            .shl(128 * n)
+            .sub(&Nat::one().shl(64 * n + 1))
+            .add(&Nat::one());
+        assert_eq!(u.mul_zig(&u, Alg::Karatsuba), esperado, "unos, n = {n}");
+    }
+}

@@ -168,12 +168,17 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
       Ada iguales; 40 minutos y 4 GB.
     - a(18): cerca de 1 700 000 candidatos. Con las pasadas una tras otra (2026-12-22, −56 % de
       memoria en n = 16) cabría en unos 5 GB, pero el tiempo crece mucho por nivel (n = 16 → 17: unas
-      9 veces). Antes de lanzarlo: perfilar n = 17 y ver qué parte crece así.
+      9 veces). Antes de lanzarlo: perfilar n = 17 y ver qué parte crece así. Hecho (2026-12-23): separar normales
+      (sobre todo la evaluación lejana) y comparar monstruos; los dos, optimizados.
   - ~~Otras sucesiones de la misma familia: A003018/A003019~~: hecho (2026-12-12, `potencias.rs`).
     Las ocho sucesiones de bases 2 a 9 se reproducen exactas, pero ningún término nuevo está al
     alcance: el más barato pide 62 GB. Descartado como terreno: el límite es la memoria.
 - ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
 - **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
+- **Matrices: EN PAUSA (2026-12-22).** Sin récord nuevo tras varias líneas (módulo 2 con
+  levantamiento, simetría Z₃, restricción, módulo 3). Para retomarla: una idea nueva que se pueda medir
+  en minutos (coeficientes ±2 en el paseo, formas poco estudiadas). Todo el código sigue en uso y
+  probado.
 - **Matrices módulo 3** (2026-12-20): el paseo y el levantamiento 3-ádico funcionan, pero en 2×5·5×5
   ninguno de los 40 módulo 3 (70) se levanta con las variables libres probadas: pasan a módulo 9 y
   fallan en 27. Buscar la elección de las libres (2026-12-22) tampoco: ~440 condiciones con 141

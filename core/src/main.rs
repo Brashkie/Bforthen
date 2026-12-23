@@ -1259,6 +1259,28 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             println!("  sin separar en n = {} ({} bits): {s}", x.n, 2 * p);
         }
     }
+    if std::env::var_os("BF_PERFIL").is_some() {
+        use std::sync::atomic::Ordering::Relaxed;
+        for (i, nombre) in ["más bits", "partición E₀ + δ", "evaluación lejana"]
+            .iter()
+            .enumerate()
+        {
+            let c = &bforthen::torres::PERFIL[i];
+            println!(
+                "  perfil {nombre}: {} llamadas, {} separan, {:.1} s",
+                c[0].load(Relaxed),
+                c[1].load(Relaxed),
+                c[2].load(Relaxed) as f64 / 1e9
+            );
+        }
+    }
+    for x in a.iter().filter(|x| x.n >= 12) {
+        let [g, nn, m] = x.segundos;
+        println!(
+            "  tiempo en n = {} ({p} bits): generar {g:.1} s, normales {nn:.1} s, monstruos {m:.1} s",
+            x.n
+        );
+    }
     for x in &a {
         if !x.tipos.is_empty() {
             let mut cuenta: std::collections::BTreeMap<&str, usize> = Default::default();

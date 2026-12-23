@@ -69,3 +69,70 @@ bf_gcd_u64:
 .Lgcd_ret_a:
     mov     rax, rdi
     ret
+
+// ---------------------------------------------------------------------------------
+// u64 bf_addmul_1(u64 *r, const u64 *a, u64 n, u64 v)
+//
+// r[0..n] += a[0..n]·v y devuelve el acarreo (la cifra n). Es el bucle interior del producto
+// escolar de enteros grandes (kernels/zig/bignum.zig, base de Karatsuba).
+//
+// BMI2 + ADX: `mulx` multiplica sin tocar las banderas, y `adcx` / `adox` suman con dos cadenas de
+// acarreo independientes (CF y OF): una para la parte alta del producto anterior, otra para r[i].
+// Así las dos sumas de cada cifra no esperan la una a la otra. El contador va con `lea` y `jrcxz`,
+// que no tocan las banderas. Solo se llama si la CPU tiene BMI2 y ADX (lo comprueba Rust).
+//
+//   rdi = r, rsi = a, rdx = n, rcx = v
+// ---------------------------------------------------------------------------------
+    .globl  bf_addmul_1
+    .p2align 4
+bf_addmul_1:
+    mov     r8, rdx             // n
+    mov     rdx, rcx            // v, el multiplicando implícito de mulx
+    xor     r9d, r9d            // parte alta pendiente = 0; además pone CF = OF = 0
+    mov     rcx, r8
+    shr     rcx, 2              // bloques de 4 (shr toca las banderas: antes del primer adcx)
+    and     r8, 3               // resto
+    xor     eax, eax            // CF = OF = 0 otra vez, rax = 0
+    jrcxz   .Lam_resto
+.Lam_cuatro:
+    mulx    r11, r10, [rsi]
+    adcx    r10, r9
+    adox    r10, [rdi]
+    mov     [rdi], r10
+    mulx    r9, r10, [rsi + 8]
+    adcx    r10, r11
+    adox    r10, [rdi + 8]
+    mov     [rdi + 8], r10
+    mulx    r11, r10, [rsi + 16]
+    adcx    r10, r9
+    adox    r10, [rdi + 16]
+    mov     [rdi + 16], r10
+    mulx    r9, r10, [rsi + 24]
+    adcx    r10, r11
+    adox    r10, [rdi + 24]
+    mov     [rdi + 24], r10
+    lea     rsi, [rsi + 32]
+    lea     rdi, [rdi + 32]
+    lea     rcx, [rcx - 1]
+    jrcxz   .Lam_resto
+    jmp     .Lam_cuatro
+.Lam_resto:
+    mov     rcx, r8
+    jrcxz   .Lam_fin
+.Lam_uno:
+    mulx    r11, r10, [rsi]
+    adcx    r10, r9
+    adox    r10, [rdi]
+    mov     [rdi], r10
+    mov     r9, r11
+    lea     rsi, [rsi + 8]
+    lea     rdi, [rdi + 8]
+    lea     rcx, [rcx - 1]
+    jrcxz   .Lam_fin
+    jmp     .Lam_uno
+.Lam_fin:
+    mov     eax, 0              // mov no toca las banderas
+    adcx    r9, rax             // + CF pendiente
+    adox    r9, rax             // + OF pendiente
+    mov     rax, r9
+    ret

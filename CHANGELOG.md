@@ -4,6 +4,42 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Cambiado: A198683 más rápido en n = 17 (franja de monstruos, evaluación lejana, ASM)
+
+- **Perfil por fases** (`Termino::segundos`, línea «tiempo en n = …» de `torres`) y contadores de las
+  herramientas de separación (`BF_PERFIL`). En n = 17 (pasada de 256 bits): generar 91 s, separar
+  normales 1333 s y comparar monstruos 834 s.
+- **Franja de monstruos** (`franja_normales`): cada monstruo se compara solo con los normales cuyo
+  Im E podría chocar con él (las colas para un astronómico, Im E ≈ 0 para un mini, la ventana de E₀
+  para un casi, la franja de un opaco), buscados por bisección. Más todos los de Im E imprecisa.
+  - n = 17: monstruos **834 s → 265 s**; n = 16: 76 s → 23 s. Mismos resultados.
+  - `BF_COMPROBAR_FRANJA` comprueba normal a normal que todo lo que queda fuera es distinto. Así
+    apareció un error de la primera versión (margen relativo sin mínimo absoluto, cota 136002 en vez
+    de 136001), corregido antes de dar ningún resultado.
+  - Pruebas `tests/fase25.rs`: n ≤ 15, y n = 16 con `--ignored` (la que detecta ese error).
+- **Evaluación lejana** (`escalate_far`): primero se calcula lo barato, los bits que hacen falta.
+  Hasta 2^16 bits usa la caché de evaluaciones compartida, en vez de rehacer cada forma desde cero.
+  En n = 17, **2249 s → 1139 s**, con 18 712 llamadas.
+- **ASM** (`bf_addmul_1`, kernels/asm/bf_x86_64.S): el bucle interior del producto escolar con
+  `mulx`, `adcx` y `adox` (dos cadenas de acarreo), desenrollado de 4 en 4. Zig lo usa en la base
+  de Karatsuba si Rust detecta BMI2 y ADX; `BF_SIN_ASM` lo desactiva.
+  - Producto de 48 a 8192 limbs: 1,10–1,25× (la primera versión, sin desenrollar, era más lenta:
+    0,77–1,04×).
+  - exp + sen/cos a 8192–65 536 bits: 1,08–1,12×.
+  - `torres 15 256 contrastar`: sin diferencia medible (101–105 s en los dos casos, dos rondas
+    intercaladas). A esa escala el producto pesa poco.
+  - Umbral de Karatsuba: 32 limbs frente a 24 sin diferencia clara, así que se queda en 24.
+  - Prueba `producto_asm_igual_al_zig` (fase22): ASM, Zig y escolar de Rust coinciden, incluidos todo
+    unos y longitudes que no son múltiplo de 4.
+- **C**: no está en el camino de A198683 (solo el catálogo de sucesiones), así que no se tocó.
+- 147 pruebas en verde.
+
+### Cambiado: matrices en pausa
+
+- La búsqueda de algoritmos de matrices queda **en pausa**: iguala muchos récords pero no bate ninguno,
+  y la línea módulo 3 no dio algoritmos reales. El código sigue entero y con sus pruebas. Motivo y
+  cómo retomarla, en el README y en `docs/ROADMAP.md`.
+
 ### Añadido: pasadas una tras otra para n ≥ 18 (o con `secuencial`)
 
 - `torres` ejecuta las dos precisiones y el contraste en paralelo hasta n = 17. Desde n = 18, o con

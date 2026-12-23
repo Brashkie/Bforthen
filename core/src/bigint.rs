@@ -17,6 +17,7 @@ use crate::rational::{Error, Q};
 
 unsafe extern "C" {
     fn zk_nat_mul_scratch(na: usize, nb: usize, alg: u32) -> usize;
+    fn zk_bignum_asm(on: u32);
     fn zk_nat_mul(
         a: *const u32,
         na: usize,
@@ -36,6 +37,27 @@ unsafe extern "C" {
         r: *mut u32,
         w: *mut u32,
     );
+}
+
+/// Usa (o no) el bucle ASM del producto escolar (`bf_addmul_1`: BMI2 + ADX). Por defecto se activa
+/// solo si la CPU tiene las dos extensiones; desactivarlo sirve para medir y comparar.
+pub fn usar_asm(on: bool) {
+    #[cfg(target_arch = "x86_64")]
+    let on = on
+        && std::arch::is_x86_feature_detected!("bmi2")
+        && std::arch::is_x86_feature_detected!("adx");
+    #[cfg(not(target_arch = "x86_64"))]
+    let on = false;
+    // SAFETY: solo cambia una variable global del kernel; los productos en curso en otros hilos
+    // usan una u otra versión, y las dos dan el mismo resultado
+    unsafe { zk_bignum_asm(u32::from(on)) };
+}
+
+/// Activa el bucle ASM la primera vez que se multiplica (si la CPU lo admite).
+fn asm_por_defecto() {
+    static INICIO: std::sync::Once = std::sync::Once::new();
+    // `BF_SIN_ASM` lo desactiva (para medir el kernel Zig solo)
+    INICIO.call_once(|| usar_asm(std::env::var_os("BF_SIN_ASM").is_none()));
 }
 
 /// Algoritmo del producto en el kernel Zig.
@@ -185,6 +207,7 @@ impl Nat {
     /// Producto en el kernel Zig: limbs u64 con productos u128, Karatsuba o NTT según el tamaño
     /// (o el algoritmo forzado, para las pruebas y las medidas).
     pub fn mul_zig(&self, o: &Nat, alg: Alg) -> Nat {
+        asm_por_defecto();
         if self.is_zero() || o.is_zero() {
             return Nat::zero();
         }

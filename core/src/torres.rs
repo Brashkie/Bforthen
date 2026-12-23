@@ -87,6 +87,9 @@ pub struct Termino {
     pub por_rama: usize,
     /// Representantes de las clases (solo con [`EXPORTAR`]): torre, tipo y, si es normal, E aproximado.
     pub representantes: Vec<Representante>,
+    /// Segundos de cada fase del nivel: generar los candidatos, separar los normales y comparar
+    /// los monstruos.
+    pub segundos: [f64; 3],
     /// Pares de valores normales sorteados para contrastarlos fuera (ver [`crate::ada::pruebas`]).
     pub muestras: Muestras,
     /// Todos los candidatos no normales de este nivel: torre en notación prefija (`^zw`) y clase
@@ -787,6 +790,135 @@ fn ast_far(lg: Option<(Ordering, Real)>, e: &Complex, p: u64) -> bool {
     })
 }
 
+/// Contadores de tiempo de las herramientas de separación (con `BF_PERFIL`): llamadas, éxitos y
+/// nanosegundos de escalar con más bits (0), la partición E₀ + δ (1) y la evaluación lejana (2).
+pub static PERFIL: [[std::sync::atomic::AtomicU64; 3]; 3] =
+    [const { [const { std::sync::atomic::AtomicU64::new(0) }; 3] }; 3];
+
+fn perfil(i: usize, f: impl FnOnce() -> Cmp) -> Cmp {
+    use std::sync::atomic::Ordering::Relaxed;
+    let t = std::time::Instant::now();
+    let r = f();
+    PERFIL[i][0].fetch_add(1, Relaxed);
+    PERFIL[i][1].fetch_add(u64::from(r == Cmp::Distinto), Relaxed);
+    PERFIL[i][2].fetch_add(t.elapsed().as_nanos() as u64, Relaxed);
+    r
+}
+
+/// Índices (en `im`, ordenado) de los normales que podrían no ser distintos del monstruo `c`; `None`
+/// si hay que mirarlos todos. Es un superconjunto de los que [`compare`] no da por distintos: fuera de
+/// la franja, Im E ya separa los valores (mismas condiciones que `compare`, con margen).
+fn franja_normales(cx: &mut Ctx, c: usize, im: &[f64], especiales: &[usize]) -> Option<Vec<usize>> {
+    let p = cx.p;
+    let v = cx.vals[c].clone();
+    // intervalos cerrados de Im E (en f64) que pueden chocar
+    let mut tramos: Vec<(f64, f64)> = vec![];
+    // el mismo margen que la ventana de los normales, 1e-9·(1 + |x|): una bola con radio menor que
+    // 2^−40 no cuenta como imprecisa (ver `im_imprecisa`), así que cabe en él
+    let cerca = |x: f64| (1.0 + x.abs()) * 1e-9;
+    match &v {
+        Val::Casi { c: k, .. } if !moderado(k) => return None,
+        Val::Ast(l) => {
+            let (_, lim) = im_log_c(cx, c, l)?;
+            // ast_far: distinto si ln|Im E_ast| > top(|Im E|) + 2, con top ≤ log₂|Im E| + 1
+            let t = lim.to_f64() - 4.0;
+            if !t.is_finite() {
+                return None;
+            }
+            let umbral = if t > 1100.0 {
+                f64::INFINITY
+            } else {
+                2f64.powf(t)
+            };
+            tramos.push((f64::NEG_INFINITY, -umbral));
+            tramos.push((umbral, f64::INFINITY));
+        }
+        Val::Mini(_) => tramos.push((-cerca(0.0), cerca(0.0))),
+        Val::Casi { e0, .. } => {
+            if im_imprecisa(e0) {
+                return None;
+            }
+            let x = e0.im.to_f64();
+            if !x.is_finite() {
+                return None;
+            }
+            tramos.push((x - cerca(x), x + cerca(x)));
+        }
+        Val::Opaco { lo, hi, .. } => {
+            let (a, b) = (lo.to_f64(), hi.to_f64());
+            if !(a.is_finite() && b.is_finite()) {
+                return None;
+            }
+            tramos.push((a - cerca(a), b + cerca(b)));
+        }
+        _ => return None,
+    }
+    let mut out: Vec<usize> = especiales.to_vec();
+    for (a, b) in tramos {
+        if a > b {
+            continue;
+        }
+        let i0 = im.partition_point(|&x| x.total_cmp(&a).is_lt());
+        let i1 = im.partition_point(|&x| x.total_cmp(&b).is_le());
+        out.extend(i0..i1);
+    }
+    out.sort_unstable();
+    out.dedup();
+    let _ = p;
+    Some(out)
+}
+
+/// Con `BF_COMPROBAR_FRANJA`, cada franja se contrasta con la comparación completa (lento: para
+/// pruebas).
+fn comprobar_franja() -> bool {
+    static SI: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SI.get_or_init(|| std::env::var_os("BF_COMPROBAR_FRANJA").is_some())
+}
+
+/// Todo normal fuera de `revisar` debe salir distinto de `c` con [`compare`].
+#[allow(clippy::too_many_arguments)]
+fn comprobar_franja_contra_todos(
+    vals: &[Val],
+    fid: &[Option<u32>],
+    formas: &mut Formas,
+    p: u64,
+    pmax: u64,
+    imlog: &mut std::collections::HashMap<usize, Option<(Ordering, Real)>>,
+    c: usize,
+    normales: &[usize],
+    revisar: &[usize],
+) {
+    let dentro: std::collections::HashSet<usize> = revisar.iter().copied().collect();
+    for (i, &u) in normales.iter().enumerate() {
+        if dentro.contains(&i) {
+            continue;
+        }
+        let mut cx = Ctx {
+            vals,
+            fid,
+            formas,
+            p,
+            pmax,
+            imlog,
+        };
+        assert_eq!(
+            compare(&mut cx, c, u),
+            Cmp::Distinto,
+            "franja: el normal {u} (Im {:e}, {:?}) quedó fuera y no es distinto del monstruo {c} ({}, {:?})",
+            vals_fin(vals, u).im.to_f64(),
+            vals_fin(vals, u).im.rad().top(),
+            kind(&vals[c]),
+            match &vals[c] {
+                Val::Casi { e0, .. } =>
+                    format!("e0 im {:e} rad {}", e0.im.to_f64(), e0.im.rad().top()),
+                Val::Opaco { lo, hi, .. } => format!("lo {:e} hi {:e}", lo.to_f64(), hi.to_f64()),
+                Val::Ast(l) => format!("ln {:e}", l.re.to_f64()),
+                _ => String::new(),
+            }
+        );
+    }
+}
+
 /// Compara dos valores.
 fn compare(cx: &mut Ctx, a: usize, b: usize) -> Cmp {
     use Val::*;
@@ -1156,6 +1288,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         sospechosas: vec![],
         candidatos_monstruo: vec![],
         muestras: Muestras::default(),
+        segundos: [0.0; 3],
         representantes: vec![],
         por_rama: 0,
         tipos: vec![],
@@ -1167,6 +1300,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
         separadas_con_mas_bits: 0,
     }];
     for n in 2..=nmax {
+        let t_nivel = std::time::Instant::now();
         let mut cand: Vec<usize> = vec![];
         let mut motivos: std::collections::BTreeMap<String, usize> = Default::default();
         for k in 1..n {
@@ -1202,6 +1336,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 }
             }
         }
+        let t_gen = t_nivel.elapsed().as_secs_f64();
         let total = cand.len();
         let mut keys: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
         let key_of = |formas: &mut Formas, i: usize| fid[i].map(|f| formas.value_key(f));
@@ -1260,9 +1395,9 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 }
                 // formas distintas: puede ser una casi-igualdad (p. ej. 1 − 10^−1299)
                 if let (Some(fc), Some(fu)) = (fid[c], fid[u])
-                    && (escalate(&formas, fc, fu, pmax) == Cmp::Distinto
-                        || casi_cmp(&mut formas, fc, fu, pmax) == Cmp::Distinto
-                        || escalate_far(&formas, fc, fu) == Cmp::Distinto)
+                    && (perfil(0, || escalate(&formas, fc, fu, pmax)) == Cmp::Distinto
+                        || perfil(1, || casi_cmp(&mut formas, fc, fu, pmax)) == Cmp::Distinto
+                        || perfil(2, || escalate_far(&formas, fc, fu)) == Cmp::Distinto)
                 {
                     m_casi.push(|| (prefija(&orig, c), prefija(&orig, u)));
                     separadas += 1;
@@ -1293,7 +1428,14 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 format!("{} (de {k} valores)", prefija(&orig, a))
             })
             .collect();
+        let t_norm = t_nivel.elapsed().as_secs_f64() - t_gen;
         // monstruos: contra todo lo anterior
+        // Im E de los normales en el orden de uniq (ordenados por Im E) y los que hay que mirar siempre:
+        // Im E imprecisa o fuera del rango de f64
+        let im_normales: Vec<f64> = uniq.iter().map(|&u| im(u)).collect();
+        let especiales: Vec<usize> = (0..uniq.len())
+            .filter(|&i| !im_normales[i].is_finite() || im_imprecisa(vals_fin(&vals, uniq[i])))
+            .collect();
         let mut supuestos = vec![];
         let mut monstruos = 0;
         let mut tipos = vec![];
@@ -1322,7 +1464,39 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             }
             let mut sup = 0usize;
             let mut duda = Some(vec![]);
-            for (iu, &u) in uniq.iter().enumerate() {
+            // normales que pueden no ser distintos de c (el resto lo son por Im E) y todos los
+            // monstruos anteriores
+            let franja = {
+                let mut cx = Ctx {
+                    vals: &vals,
+                    fid: &fid,
+                    formas: &mut formas,
+                    p,
+                    pmax,
+                    imlog: &mut imlog,
+                };
+                franja_normales(&mut cx, c, &im_normales, &especiales)
+            };
+            let todos = || (0..uniq.len()).collect::<Vec<usize>>();
+            let revisar: Vec<usize> = match &franja {
+                None => todos(),
+                Some(v) => v.iter().copied().chain(normales..uniq.len()).collect(),
+            };
+            if comprobar_franja() && franja.is_some() {
+                comprobar_franja_contra_todos(
+                    &vals,
+                    &fid,
+                    &mut formas,
+                    p,
+                    pmax,
+                    &mut imlog,
+                    c,
+                    &uniq[..normales],
+                    &revisar,
+                );
+            }
+            for iu in revisar {
+                let u = uniq[iu];
                 let r = {
                     let mut cx = Ctx {
                         vals: &vals,
@@ -1385,6 +1559,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             tipos.push(kind(&vals[c]));
             uniq.push(c);
         }
+        let t_mon = t_nivel.elapsed().as_secs_f64() - t_gen - t_norm;
         for (m, k) in motivos {
             supuestos.push(format!("{k} candidatos libres ({m})"));
         }
@@ -1409,6 +1584,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
             } else {
                 vec![]
             },
+            segundos: [t_gen, t_norm, t_mon],
             muestras: Muestras {
                 fusiones: m_fus.items,
                 vecinas: m_vec.items,
@@ -1521,6 +1697,19 @@ static FAR: std::sync::LazyLock<std::sync::Mutex<Veredictos>> =
     std::sync::LazyLock::new(Default::default);
 
 fn escalate_far(formas: &Formas, a: u32, b: u32) -> Cmp {
+    // primero, lo barato: los bits que hacen falta (bolas ya en caché); si no caben, no hay nada que
+    // calcular ni que guardar
+    let Some(p) = bits_lejanos(formas, a, b) else {
+        return Cmp::Igual;
+    };
+    // hasta 2^16 bits, con la caché de evaluaciones compartida: las formas comparten subexpresiones y
+    // en n = 17 hay miles de pares a esta escala
+    if p <= 1 << 16 {
+        return match (eval_cached(formas, a, p), eval_cached(formas, b, p)) {
+            (Some(x), Some(y)) => cmp_fin(&x, &y, p),
+            _ => Cmp::Igual,
+        };
+    }
     let (sa, sb) = (formas.show(a), formas.show(b));
     let key = if sa <= sb { (sa, sb) } else { (sb, sa) };
     let celda = FAR
@@ -1529,24 +1718,23 @@ fn escalate_far(formas: &Formas, a: u32, b: u32) -> Cmp {
         .entry(key)
         .or_default()
         .clone();
-    *celda.get_or_init(|| escalate_far_raw(formas, a, b))
+    *celda.get_or_init(|| escalate_far_raw(formas, a, b, p))
 }
 
-fn escalate_far_raw(formas: &Formas, a: u32, b: u32) -> Cmp {
+/// Bits con los que [`escalate_far`] evaluaría el par, o `None` si no caben en `PFAR`.
+fn bits_lejanos(formas: &Formas, a: u32, b: u32) -> Option<u64> {
     let top = |id| {
         eval_cached(formas, id, 1024).map(|e: Complex| {
             let t = |r: &Real| r.top().unwrap_or(0).max(r.rad().top());
             t(&e.re).max(t(&e.im))
         })
     };
-    let (Some(ta), Some(tb)) = (top(a), top(b)) else {
-        return Cmp::Igual;
-    };
+    let (ta, tb) = (top(a)?, top(b)?);
     let need = (ta.max(tb).max(0) as u64 + 256).next_power_of_two();
-    if need > PFAR {
-        return Cmp::Igual;
-    }
-    let p = need.max(2048);
+    (need <= PFAR).then_some(need.max(2048))
+}
+
+fn escalate_far_raw(formas: &Formas, a: u32, b: u32, p: u64) -> Cmp {
     match (
         eval_form(formas, a, p, &mut Default::default()),
         eval_form(formas, b, p, &mut Default::default()),

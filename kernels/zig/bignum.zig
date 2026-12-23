@@ -12,9 +12,28 @@ const ntt = @import("ntt.zig");
 
 const KARA: usize = 24;
 
+const builtin = @import("builtin");
+
+/// Bucle interior del producto escolar en ASM (`bf_addmul_1`, kernels/asm/bf_x86_64.S): r += a·v
+/// con BMI2 y ADX. Solo en x86-64 y si Rust ha visto esas extensiones (`zk_bignum_asm`).
+const hay_asm = builtin.cpu.arch == .x86_64;
+extern fn bf_addmul_1(r: [*]u64, a: [*]const u64, n: usize, v: u64) callconv(.{ .x86_64_sysv = .{} }) u64;
+var usar_asm: bool = false;
+
+/// 1: usar el bucle ASM (la CPU tiene BMI2 y ADX); 0: el de Zig.
+export fn zk_bignum_asm(on: u32) void {
+    usar_asm = hay_asm and on != 0;
+}
+
 /// r[0..na+nb] = a·b (r se sobrescribe entero).
 fn school(a: []const u64, b: []const u64, r: []u64) void {
     @memset(r[0 .. a.len + b.len], 0);
+    if (hay_asm and usar_asm) {
+        for (a, 0..) |x, i| {
+            r[i + b.len] = bf_addmul_1(r[i..].ptr, b.ptr, b.len, x);
+        }
+        return;
+    }
     for (a, 0..) |x, i| {
         var carry: u64 = 0;
         for (b, 0..) |y, j| {

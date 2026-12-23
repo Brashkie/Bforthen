@@ -129,6 +129,13 @@ Bforthen/
   simétrica): 169/169 comprobaciones, sin justificaciones. Los kernels ASM y Zig, comparados con
   esa referencia en millones de casos, dan 0 discrepancias.
 
+- **Matrices: en pausa (2026-12-22).** Bforthen iguala el mejor conocido en muchas formas y se queda a
+  un producto en seis, pero no ha batido ningún récord. La última idea, buscar módulo 3 para alcanzar
+  coeficientes como ½, bajó 2×5·5×5 a 40, aunque esos esquemas no se levantan a algoritmos reales.
+  El motor sigue entero y funcionando (`matrices`, `simetrica`, `restringir`, modo autónomo). Se
+  retomará con una idea nueva que se pueda medir en minutos, como coeficientes ±2 o formas poco
+  estudiadas. Mientras tanto, el esfuerzo va a OEIS A198683, donde cada término es nuevo.
+
 - **Fase 0.8 ✅:** descubrimiento de algoritmos. Partiendo del método escolar, el motor redescubre
   la multiplicación de matrices 2×2 con 7 productos (Strassen) y la de 3×3 con 23 (Laderman, el
   mejor resultado conocido), y las redes de ordenación de tamaño óptimo hasta n = 9. Todo queda
@@ -352,6 +359,11 @@ Bforthen/
       80 s, y a 61 s con las mejoras de precisión.
       Desde n = 18 (o con `secuencial`) van una tras otra para ahorrar memoria: en n = 16 el pico baja
       de 1319 MB a 581 MB, a cambio de tardar 2,2 veces más (593 s).
+    - **Perfil y optimización de n = 17** (2026-12-23): los monstruos se comparan solo con los
+      normales de su franja de Im E (834 s → 265 s), y la evaluación lejana reutiliza la caché
+      compartida (2249 s → 1139 s). El bucle del producto escolar está ahora en ASM (`mulx`, `adcx`,
+      `adox`): 1,10–1,25× en el producto y 1,08–1,12× en exp y sen/cos a alta precisión. En n = 15 no
+      se nota.
     - La caché compartida de evaluaciones de formas lo hizo 2,4 veces más rápido en n = 14 (262 s
       → 108 s con contraste).
     - El producto y la división de enteros grandes en **Zig** (Karatsuba y Knuth) lo hicieron
