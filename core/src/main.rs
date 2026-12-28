@@ -1568,7 +1568,12 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         }
         ok &= same;
         let estado = match (same, x.supuestos.is_empty(), known) {
-            (false, _, _) => "INESTABLE (cambia con la precisión)".to_string(),
+            // las dos cuentas son cotas superiores (solo se funde lo demostrado): vale la menor
+            (false, _, _) => format!(
+                "INESTABLE: entre {} y {} (cambia con la precisión)",
+                x.cota.max(y.cota),
+                x.valor.min(y.valor)
+            ),
             (true, true, Some(k)) if k == x.valor => "coincide".to_string(),
             (true, true, Some(_)) => "DIFIERE de OEIS".to_string(),
             (true, true, None) => "NUEVO (iguales a la precisión usada)".to_string(),
@@ -1691,35 +1696,49 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         }
         None => println!("\ntercera vía (Fortran): no disponible (falta gfortran)"),
     }
-    // los monstruos, con reglas y aritmética independientes (Ada)
-    match bforthen::ada::contrastar(&a) {
-        Ok(cs) => {
-            for c in &cs {
-                println!(
-                    "monstruos en Ada, n = {}: {} candidatos, {} clases (Rust: {}), {} fusiones confirmadas por sustitución; {}",
-                    c.n,
-                    c.candidatos,
-                    c.clases_ada,
-                    c.clases_rust,
-                    c.por_sustitucion,
-                    if c.coincide() {
-                        "coinciden"
-                    } else {
-                        "DIFIEREN"
+    // los monstruos, con reglas y aritmética independientes (Ada); si alguna cuenta cambia con la
+    // precisión, también la pasada de 2p bits
+    let cambia = a.iter().zip(&b).any(|(x, y)| x.valor != y.valor);
+    let pasadas = if cambia {
+        vec![(p, &a), (2 * p, &b)]
+    } else {
+        vec![(p, &a)]
+    };
+    for (q, t) in pasadas {
+        let rotulo = if cambia {
+            format!(" ({q} bits)")
+        } else {
+            String::new()
+        };
+        match bforthen::ada::contrastar(t) {
+            Ok(cs) => {
+                for c in &cs {
+                    println!(
+                        "monstruos en Ada{rotulo}, n = {}: {} candidatos, {} clases (Rust: {}), {} fusiones confirmadas por sustitución; {}",
+                        c.n,
+                        c.candidatos,
+                        c.clases_ada,
+                        c.clases_rust,
+                        c.por_sustitucion,
+                        if c.coincide() {
+                            "coinciden"
+                        } else {
+                            "DIFIEREN"
+                        }
+                    );
+                    for (que, l) in [("Rust", &c.solo_rust), ("Ada", &c.solo_ada)] {
+                        for (x, y) in l.iter().take(12) {
+                            println!("    iguales solo para {que}: {x} y {y}");
+                        }
                     }
-                );
-                for (que, l) in [("Rust", &c.solo_rust), ("Ada", &c.solo_ada)] {
-                    for (x, y) in l.iter().take(12) {
-                        println!("    iguales solo para {que}: {x} y {y}");
+                    for t in c.evaluables.iter().take(12) {
+                        println!("    monstruo para Rust, normal para Ada: {t}");
                     }
+                    ok &= c.coincide();
                 }
-                for t in c.evaluables.iter().take(12) {
-                    println!("    monstruo para Rust, normal para Ada: {t}");
-                }
-                ok &= c.coincide();
             }
+            Err(e) => println!("monstruos en Ada: {e}"),
         }
-        Err(e) => println!("monstruos en Ada: {e}"),
     }
     // miles de pruebas: muestras de fusiones y separaciones de valores normales, en Ada
     match bforthen::ada::pruebas(&a) {

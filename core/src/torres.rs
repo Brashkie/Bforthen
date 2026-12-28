@@ -1766,10 +1766,16 @@ fn comparar_monstruos(
     let especiales: Vec<usize> = (0..normales)
         .filter(|&i| !im_normales[i].is_finite() || im_imprecisa(vals_fin(&e.vals, nv.uniq[i])))
         .collect();
+    let mut es_especial = vec![false; normales];
+    for &i in &especiales {
+        es_especial[i] = true;
+    }
     while nv.i_rest < nv.rest.len() {
         let c = nv.rest[nv.i_rest];
         nv.i_rest += 1;
         avance(e.n, 3, nv.i_rest, nv.rest.len());
+        let t_c = std::time::Instant::now();
+        let mut traza = (0usize, false);
         let (formas, vals, fid, orig) = (&mut e.formas, &e.vals, &e.fid, &e.orig);
         let key = fid[c].map(|f| formas.value_key(f));
         let igual = key.and_then(|k| nv.keys.get(&k).copied());
@@ -1797,6 +1803,7 @@ fn comparar_monstruos(
                 None => (0..nv.uniq.len()).collect(),
                 Some(v) => v.iter().copied().chain(normales..nv.uniq.len()).collect(),
             };
+            traza = (revisar.len(), franja.is_none());
             if comprobar_franja() && franja.is_some() {
                 comprobar_franja_contra_todos(
                     vals,
@@ -1810,6 +1817,26 @@ fn comparar_monstruos(
                     &revisar,
                 );
             }
+            // un opaco solo se separa de un normal si Im E cae fuera de [lo, hi]: los normales de
+            // bola estrecha claramente dentro (con el margen de la franja) salen siempre «sin
+            // decidir» y se cuentan sin compararlos uno a uno (n = 18: 960 000 por opaco, 2 s)
+            // (con lo/hi fuera del rango de f64 se compara con todos, y la cota se recorta a ±10^300:
+            // un normal por encima sigue comparándose uno a uno)
+            let dentro = match &vals[c] {
+                Val::Opaco { lo, hi, .. } => {
+                    let tope = |x: f64| x.clamp(-1e300, 1e300);
+                    let (a, b) = (tope(lo.to_f64()), tope(hi.to_f64()));
+                    let (a, b) = (a + (1.0 + a.abs()) * 1e-9, b - (1.0 + b.abs()) * 1e-9);
+                    if a.is_finite() && b.is_finite() && a <= b {
+                        let i0 = im_normales.partition_point(|&x| x.total_cmp(&a).is_lt());
+                        let i1 = im_normales.partition_point(|&x| x.total_cmp(&b).is_le());
+                        i0..i1
+                    } else {
+                        0..0
+                    }
+                }
+                _ => 0..0,
+            };
             for iu in revisar {
                 let u = nv.uniq[iu];
                 let r = {
@@ -1821,7 +1848,18 @@ fn comparar_monstruos(
                         pmax,
                         imlog,
                     };
-                    compare(&mut cx, c, u)
+                    if dentro.contains(&iu) && !es_especial[iu] {
+                        if comprobar_franja() {
+                            assert_ne!(
+                                compare(&mut cx, c, u),
+                                Cmp::Distinto,
+                                "opaco: un normal de dentro salió distinto"
+                            );
+                        }
+                        Cmp::Supuesto
+                    } else {
+                        compare(&mut cx, c, u)
+                    }
                 };
                 // dos monstruos con formas que difieren en un entero de rama: distintos
                 let r = if r != Cmp::Distinto
@@ -1873,6 +1911,13 @@ fn comparar_monstruos(
             nv.tipos.push(kind(&vals[c]));
             nv.uniq.push(c);
         }
+        trazar_monstruo(
+            &e.vals[c],
+            traza,
+            nv.uniq.len() - normales,
+            especiales.len(),
+            t_c,
+        );
         if guardador.g.is_some()
             && (pausa() || guardador.ultimo.elapsed() >= guardador.g.unwrap().cada)
         {
@@ -1887,6 +1932,40 @@ fn comparar_monstruos(
     }
     nv.t_mon += t.elapsed().as_secs_f64();
     Ok(())
+}
+
+/// Con `BF_TRAZA_MONSTRUOS=archivo`, una línea por monstruo: tipo, valores revisados (y si fue sin
+/// franja, contra todos), monstruos anteriores, normales especiales y milisegundos.
+fn trazar_monstruo(
+    v: &Val,
+    (revisados, sin_franja): (usize, bool),
+    previos: usize,
+    especiales: usize,
+    t: std::time::Instant,
+) {
+    use std::io::Write;
+    static F: std::sync::OnceLock<Option<std::sync::Mutex<std::fs::File>>> =
+        std::sync::OnceLock::new();
+    let f = F.get_or_init(|| {
+        let r = std::env::var_os("BF_TRAZA_MONSTRUOS")?;
+        let f = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(r)
+            .ok()?;
+        Some(std::sync::Mutex::new(f))
+    });
+    if let Some(m) = f
+        && let Ok(mut f) = m.lock()
+    {
+        let _ = writeln!(
+            f,
+            "{}	{revisados}	{}	{previos}	{especiales}	{:.1}",
+            kind(v),
+            if sin_franja { "todos" } else { "franja" },
+            t.elapsed().as_secs_f64() * 1e3
+        );
+    }
 }
 
 /// Resultado del nivel n y paso al siguiente.

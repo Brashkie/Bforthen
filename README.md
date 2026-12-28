@@ -240,13 +240,34 @@ Bforthen/
   cota de error demostrada) y guarda cada valor por su exponente E (valor = exp(iπ/2·E)), de modo
   que los números con módulo e^(10³⁴) no desbordan:
 
-  | n | 1–10 | 11 | 12 | **13** | **14** | **15** | **16** | **17** |
-  |---|---|---|---|---|---|---|---|---|
-  | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido | desconocido |
-  | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — | — |
-  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19619** | **51491** | **136448** | **364049** |
-  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19606 – 19619 | 51429 – 51491 | 136001 – 136448 | 362017 – 364049 |
+  | n | 1–10 | 11 | 12 | **13** | **14** | **15** | **16** | **17** | **18** |
+  |---|---|---|---|---|---|---|---|---|---|
+  | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido | desconocido | desconocido |
+  | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — | — | — |
+  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19619** | **51491** | **136448** | **364048** (inestable) | **977841** (inestable) |
+  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19607 – 19619 | 51431 – 51491 | 136008 – 136448 | 362045 – 364048 | 969949 – 977841 |
 
+  - **Pasada de 1024 bits (2026-12-28, `bforthen torres 18 512 guardar=…`, 1 h 54 min): a(17) también
+    baja, de 364 049 a 364 048, y a(18) a 977 841.** Horquillas: **362 045 ≤ a(17) ≤ 364 048** y
+    **969 949 ≤ a(18) ≤ 977 841**; las cotas inferiores de n = 14..16 también suben (19 607, 51 431,
+    136 008). Todas las fusiones nuevas son de la misma familia: (i^i)^W = (i^W)^i, (i^(i^i))^W =
+    (i^W)^(i^i) y ((i^i)^i)^W = ((i^i)^W)^i, que se cumplen exactamente cuando la rama del logaritmo de
+    la base es 0. Con más bits Rust decide esa rama en más casos. Ada no confirma estas (1 en n = 17 y
+    6 en n = 18; trabaja hasta 1024 bits) pero tampoco las contradice; sus pruebas por muestreo siguen
+    sin contradicciones. **Conclusión: a(17) y a(18) aún no son estables con la precisión**; el
+    siguiente paso es decidir esas ramas con los bits que pidan, en vez de subir la precisión de todo.
+  - **a(18) (2026-12-28, `bforthen torres 18 256 guardar=…`): horquilla demostrada 969 848 – 977 847.**
+    1 702 479 candidatos; 977 852 clases a 256 bits y 977 847 a 512 bits, así que el valor aún no es
+    estable con la precisión y queda como horquilla, no como conjetura. Las dos cuentas son cotas
+    superiores (solo se funde lo demostrado) y vale la menor. Las 5 clases de diferencia son pares
+    (i^i)^W = (i^W)^i, que solo son iguales si la rama del logaritmo de i^W es 0: a 256 bits esa rama
+    no se decide y a 512 sí. **Ada los confirma**: a 256 bits marca justo esos 5 pares como «iguales
+    solo para Ada» y a 512 desaparecen. Queda 1 par de la misma familia que Rust funde y Ada no puede
+    confirmar con sus reglas; no lo contradice. Pruebas en Ada: 1000 fusiones iguales, 996 vecinas distintas (4 sin
+    evaluar), 0 contradicciones. Sin contraste independiente (se hará otro día). Hizo falta guardar el
+    avance para sobrevivir a los apagones (el adaptador de corriente, ya cambiado), una barra con pausa,
+    y dos arreglos de velocidad: el último normal de n = 18 pasó de más de 4 h a menos de 1 min y cada
+    monstruo opaco de 1,7 s a 0 ms.
   - **a(17) = 364049 y nueva corrección (2026-12-19, `bforthen torres 17`):** 635 338 candidatos y
     271 289 igualdades demostradas, en 40 minutos con contraste (4 GB). Al llegar a n = 17 el
     contraste en Ada y la comparación entre precisiones destaparon más repetidos: a(14), a(15) y
@@ -371,6 +392,8 @@ Bforthen/
       El estado se escribe por partes (n = 16: pico de 539 MB → 415 MB) y en orden fijo.
       Un valor de bola muy ancha se afina una vez desde su forma antes de compararlo con los
       anteriores: en n = 18, el último normal pasó de más de 4 horas a menos de un minuto.
+      Los monstruos opacos (solo se sabe Im E ∈ [lo, hi]) cuentan sin compararlos los normales que
+      caen claramente dentro: en n = 18, de 1,7 s a 0 ms por opaco, con el mismo resultado.
     - **Perfil y optimización de n = 17** (2026-12-23): los monstruos se comparan solo con los
       normales de su franja de Im E (834 s → 265 s), y la evaluación lejana reutiliza la caché
       compartida (2249 s → 1139 s). El bucle del producto escolar está ahora en ASM (`mulx`, `adcx`,

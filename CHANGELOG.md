@@ -4,6 +4,29 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Resultado: a(18) entre 969 949 y 977 841; a(17) baja a 364 048 como mucho
+
+- **Pasada de 1024 bits** (`bforthen torres 18 512 guardar=…`, 1 h 54 min; la de 512 se cargó del
+  avance guardado): **a(17) pasa de 364 049 a 364 048 y a(18) de 977 847 a 977 841**. Horquillas:
+  362 045 ≤ a(17) ≤ 364 048 y 969 949 ≤ a(18) ≤ 977 841; suben también las cotas inferiores de
+  n = 14..16 (19 607, 51 431, 136 008). Se retira 364 049 como valor de a(17).
+- Las fusiones nuevas son todas de la familia (i^i)^W = (i^W)^i, (i^(i^i))^W = (i^W)^(i^i) y
+  ((i^i)^i)^W = ((i^i)^W)^i: exactas cuando la rama del logaritmo de la base es 0, que con más bits
+  se decide en más casos. Ada (hasta 1024 bits) no confirma estas 7 (1 en n = 17, 6 en n = 18) ni
+  las contradice; sus pruebas por muestreo siguen sin contradicciones.
+- Primera vuelta (256 y 512 bits):
+- `bforthen torres 18 256 guardar=…`: 1 702 479 candidatos; **977 852 clases a 256 bits y 977 847 a
+  512 bits**. Como la cuenta cambia con la precisión, a(18) queda como horquilla demostrada
+  **[969 848, 977 847]**: las dos cuentas son cotas superiores y vale la menor.
+- Las 5 clases de diferencia son pares (i^i)^W = (i^W)^i, iguales solo si la rama del logaritmo de
+  i^W es 0; esa rama se decide a 512 bits y no a 256. **Ada ya los había fundido por sustitución**: a
+  256 bits salen como «iguales solo para Ada» y a 512 desaparecen. Queda 1 par de la misma familia
+  que Rust funde y Ada no confirma (no lo contradice).
+- Pruebas en Ada en n = 18: 1000 fusiones iguales, 996 vecinas distintas y 4 sin evaluar, sin
+  contradicciones. Sin contraste independiente todavía.
+- La tabla dice ahora la horquilla también en los términos inestables («INESTABLE: entre … y …»), y si
+  la cuenta cambia entre las dos pasadas, el contraste de monstruos en Ada se hace con las dos.
+
 ### Arreglado: un valor de bola ancha ya no compara a mano con todo lo anterior
 
 - **n = 18 se atascó más de 4 horas en el último valor de la fase de normales** (el 1 691 940): su
@@ -16,6 +39,13 @@ Cada versión lista lo añadido, cambiado y corregido.
   (`dbghelp` de Windows), fuera del proyecto.
 - La barra usa el ancho de la ventana y pone «quedan» antes que «lleva» (antes se cortaba a 119
   caracteres y no se veía lo que quedaba).
+- **Monstruos opacos:** de un opaco solo se sabe que Im E está en [lo, hi], así que con cada normal
+  de dentro la comparación sale siempre «sin decidir». En n = 18 cada opaco miraba unos 960 000
+  normales (1,7 s con franja; 0,8–0,9 s sin franja, cuando lo/hi no caben en un f64). Ahora los
+  normales claramente dentro se cuentan sin compararlos: **1,7 s → 0 ms por opaco**; la fase de
+  monstruos de n = 18 iba al 60 % del tiempo en ellos. Mismo resultado: n = 15 y n = 16 idénticos, y
+  con `BF_COMPROBAR_FRANJA` se compara igualmente cada normal «de dentro» para vigilarlo.
+- `BF_TRAZA_MONSTRUOS=archivo`: una línea por monstruo (tipo, valores revisados, tiempo).
 
 ### Cambiado: el guardado escribe por partes y en orden fijo
 

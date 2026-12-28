@@ -34,7 +34,10 @@ pub fn torres(n: usize) -> Option<(Vec<usize>, f64, usize)> {
     if v.len() != n + 2 {
         return None;
     }
-    let terms = v[..n].iter().map(|x| x.parse().ok()).collect::<Option<Vec<usize>>>()?;
+    let terms = v[..n]
+        .iter()
+        .map(|x| x.parse().ok())
+        .collect::<Option<Vec<usize>>>()?;
     Some((terms, v[n].parse().ok()?, v[n + 1].parse().ok()?))
 }
 

@@ -50,6 +50,7 @@
 //! - [`autonomo`]: ejecución autónoma continua de todos los motores, con registro auditable.
 //! - [`registro`]: registros de hallazgos en `discoveries/` (solo se añade, sin duplicados).
 
+pub mod ada;
 pub mod arch;
 pub mod autonomo;
 pub mod barra;
@@ -66,9 +67,9 @@ pub mod expr;
 pub mod fingerprint;
 pub mod fit;
 pub mod formas;
-pub mod guardado;
 pub mod fortran;
 pub mod gp;
+pub mod guardado;
 pub mod latex;
 pub mod lift;
 pub mod lift3;
@@ -88,7 +89,6 @@ pub mod selftest_fp;
 pub mod sistema;
 pub mod sortnet;
 pub mod spark;
-pub mod ada;
 pub mod tensor;
 pub mod testgen;
 pub mod torres;

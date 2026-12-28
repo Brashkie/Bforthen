@@ -236,7 +236,13 @@ fn build_spark(manifest: &std::path::Path, out: &std::path::Path) {
         "cargo:rerun-if-changed={}",
         ada.join("bforthen_torres.adb").display()
     );
-    gnatmake(out, &src, "bforthen_spark.adb", "BFORTHEN_SPARK", "referencia SPARK");
+    gnatmake(
+        out,
+        &src,
+        "bforthen_spark.adb",
+        "BFORTHEN_SPARK",
+        "referencia SPARK",
+    );
     gnatmake(
         out,
         &ada,

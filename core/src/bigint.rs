@@ -13,7 +13,6 @@
 use std::cmp::Ordering;
 use std::fmt;
 
-
 use crate::rational::{Error, Q};
 
 unsafe extern "C" {
