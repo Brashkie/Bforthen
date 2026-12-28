@@ -4,8 +4,78 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Arreglado: un valor de bola ancha ya no compara a mano con todo lo anterior
+
+- **n = 18 se atascó más de 4 horas en el último valor de la fase de normales** (el 1 691 940): su
+  bola era tan ancha que chocaba con casi todos los valores anteriores, y cada par se separaba
+  reevaluando las dos formas (unos 16 pares por segundo; quedaban del orden de 10 horas). Ahora ese
+  valor se afina una sola vez desde su forma y se compara con esa bola estrecha: **el mismo valor pasó
+  en menos de un minuto, sin ninguna comparación a mano**. Los pares que separa son los mismos que
+  separaba la subida de precisión y se cuentan igual; n = 15 y n = 16 dan resultados idénticos.
+- Diagnosticado sin parar el cálculo, con un muestreador de pila y un lector de contadores en C
+  (`dbghelp` de Windows), fuera del proyecto.
+- La barra usa el ancho de la ventana y pone «quedan» antes que «lleva» (antes se cortaba a 119
+  caracteres y no se veía lo que quedaba).
+
+### Cambiado: el guardado escribe por partes y en orden fijo
+
+- El estado se escribe en bloques de 8 MB en vez de montarlo entero en memoria antes (en n = 18
+  ocupa 567 MB). **n = 16 con `guardar=`: pico de 539 MB → 415 MB (−23 %)**, mismos resultados. Mismo
+  formato: la versión nueva retoma archivos de la anterior.
+- Las tablas y los conjuntos se escriben ordenados: dos ejecuciones dan el mismo archivo salvo los
+  segundos de cada fase (antes cambiaba el orden de recorrido de un proceso a otro).
+- Los apagones del 2026-12-24 al 27 eran de un adaptador de corriente flojo, ya cambiado.
+
+### Añadido: barra de avance y pausa con Ctrl+C en `torres … guardar=`
+
+- **Barra:** pasada, nivel, fase (generar, separar normales, comparar monstruos), porcentaje de
+  candidatos, tiempo en la fase y lo que queda, aproximado. Va en la ventana y en `avance.txt` de la
+  carpeta del guardado (cada 10 s; al salir dice «en pausa» o «terminado»).
+- **El trabajo no va parejo.** En n = 16, un único par de normales gigantes (|E| ≈ 2^500 000, hay que
+  evaluarlo a 524 288 bits) se lleva 99 de los 110 s de separar normales. Por eso lo que queda se
+  estima con lo que tardó cada fase en el nivel anterior (por 6) y solo con el ritmo actual pasada la
+  mitad, y la barra avisa cuando está en uno de esos pares («par gigante a … bits»).
+- **Ctrl+C o cerrar la ventana pausa:** guarda el avance y sale. Probado con un Ctrl+Pausa real de
+  Windows (un programa en C de prueba, `GenerateConsoleCtrlEvent`), dos veces en n = 16: sale en
+  16–109 ms, y al seguir da lo mismo que sin cortes (valores, cotas, pruebas en Ada). Un segundo
+  Ctrl+C corta sin guardar. La pausa durante la generación de un nivel no guarda esa generación.
+- Motivo: el 25 a las 17:51 y el 27 a las 12:17, la ventana negra sin información se cerró (`^C`) y
+  a(18) se paró.
+- **Pruebas:** `fase27.rs` (pausas cada vez más tardías hasta n = 12, mismo resultado que sin
+  cortes). 151 pruebas en verde, más 2 lentas aparte, y clippy sin avisos.
+
+### Añadido: guardar el avance de A198683 y retomarlo tras un corte
+
+- `torres n bits guardar=carpeta` guarda el estado completo de cada pasada (formas, valores, clases,
+  muestras y el nivel a medias) cada 10 minutos (`BF_GUARDAR_CADA`) y al acabar cada nivel, con
+  escritura atómica (archivo temporal y renombrado). Al relanzar, retoma desde ahí. Motivo: el equipo
+  se apagó de golpe 12 veces el 2026-12-24 (Kernel-Power 41, sin pantalla azul), y a(18) no llegaba al
+  final de la primera pasada.
+- Formato binario propio (`guardado.rs`), sin dependencias. El estado lleva una marca de versión y la
+  precisión: uno de otra precisión o estropeado se rechaza.
+- `calcular_hasta` reorganizado en fases (generar, separar normales, comparar monstruos, cerrar nivel)
+  que se pueden cortar y retomar; la lógica de comparación es la misma.
+- **Pruebas** (`fase26.rs`): cortes tras cada 1, 7 y 97 guardados hasta n = 10, y por tiempo hasta
+  n = 12; todas exigen el mismo resultado que sin cortes. Detectan dos mutaciones (no guardar las
+  claves de forma, o perder el sorteo de las muestras). Además, a mano: n = 15 matando el proceso
+  tres veces da los mismos valores, cotas y pruebas en Ada.
+- **Medido en n = 15:** 66 s guardando frente a 68 s sin guardar; pico 213 MB frente a 176 MB; estado
+  de 28 MB (256 bits) y 37 MB (512 bits).
+
+### Cambiado: cada pasada de `torres` se escribe al terminar
+
+- Con las pasadas una tras otra (n ≥ 18), el resultado de cada una (a(n), cota demostrada, candidatos
+  y monstruos) sale en cuanto termina, en vez de esperar a la siguiente. El primer intento de a(18)
+  se cortó a los 225 minutos, en la segunda pasada, sin escribir nada, aunque la primera había
+  acabado en el minuto 78.
+- Las ejecuciones largas van a `resultados/`, ignorada por git, como proceso independiente de la
+  sesión.
+
 ### Cambiado: A198683 más rápido en n = 17 (franja de monstruos, evaluación lejana, ASM)
 
+- **Total, con el equipo libre:** `torres 17 256 contrastar` 2503 s → **1151 s (2,2×)**, 4,2 GB de pico,
+  mismos valores y cotas. Pruebas en Ada de n = 17: 998 fusiones iguales, 998 vecinas distintas,
+  0 conflictos.
 - **Perfil por fases** (`Termino::segundos`, línea «tiempo en n = …» de `torres`) y contadores de las
   herramientas de separación (`BF_PERFIL`). En n = 17 (pasada de 256 bits): generar 91 s, separar
   normales 1333 s y comparar monstruos 834 s.

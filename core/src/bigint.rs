@@ -13,6 +13,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 
+
 use crate::rational::{Error, Q};
 
 unsafe extern "C" {
@@ -739,5 +740,25 @@ impl fmt::Display for BigQ {
         } else {
             write!(f, "{}/{}", self.n, self.d)
         }
+    }
+}
+
+impl crate::guardado::Bin for Nat {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.0.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        Some(Nat(Vec::<u32>::get(r)?).trim())
+    }
+}
+
+impl crate::guardado::Bin for Int {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.neg.put(w);
+        self.mag.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        let neg = bool::get(r)?;
+        Some(Int::make(neg, Nat::get(r)?))
     }
 }

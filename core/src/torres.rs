@@ -13,6 +13,7 @@
 //! como SUPUESTO: se cuenta como distinto y se lista, para que el resultado diga de qué depende.
 
 use std::cmp::Ordering;
+use std::sync::atomic::AtomicUsize;
 
 use crate::bigint::Int;
 use crate::bola::{Complex, Rad, Real};
@@ -1153,6 +1154,35 @@ pub type Representante = (String, &'static str, Option<(f64, f64)>);
 /// Si está activo, cada [`Termino`] guarda sus representantes (para `torres … exportar=`).
 pub static EXPORTAR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Avance del cálculo en curso, para la barra de `torres`: nivel, fase (1 generar, 2 separar
+/// normales, 3 comparar monstruos) y cuántos de cuántos van hechos en esa fase.
+pub static AV_N: AtomicUsize = AtomicUsize::new(0);
+pub static AV_FASE: AtomicUsize = AtomicUsize::new(0);
+pub static AV_HECHO: AtomicUsize = AtomicUsize::new(0);
+pub static AV_TOTAL: AtomicUsize = AtomicUsize::new(0);
+/// Bits de la evaluación lejana en curso (0 si no hay): un solo par gigante puede tardar minutos.
+pub static AV_LEJANA: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Segundos de cada fase en el nivel anterior (bits de f64), para estimar lo que queda.
+pub static AV_PREVIO: [std::sync::atomic::AtomicU64; 3] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+/// Pausa pedida (Ctrl+C): con guardado, se guarda en cuanto se puede y [`calcular_guardando`] acaba
+/// con `Err(PAUSADO)`.
+pub static PAUSA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// El error de [`calcular_guardando`] cuando se pausa.
+pub const PAUSADO: &str = "pausado";
+
+fn avance(n: usize, fase: usize, hecho: usize, total: usize) {
+    use std::sync::atomic::Ordering::Relaxed;
+    AV_N.store(n, Relaxed);
+    AV_FASE.store(fase, Relaxed);
+    AV_TOTAL.store(total, Relaxed);
+    AV_HECHO.store(hecho, Relaxed);
+}
+
+fn pausa() -> bool {
+    PAUSA.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Pares de torres (notación prefija) sorteados en un nivel.
 #[derive(Clone, Debug, Default)]
 pub struct Muestras {
@@ -1171,6 +1201,12 @@ struct Reserva {
     vistos: usize,
     items: Vec<(String, String)>,
     rng: crate::rng::Rng,
+}
+
+impl Default for Reserva {
+    fn default() -> Reserva {
+        Reserva::new(0, 0)
+    }
 }
 
 impl Reserva {
@@ -1271,240 +1307,519 @@ pub fn calcular(nmax: usize, p: u64) -> (Vec<Termino>, Option<String>) {
 
 /// Como [`calcular`], con `pmax` bits como máximo al reevaluar casi-igualdades desde las formas.
 pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<String>) {
-    evals_clear();
-    let mut imlog = std::collections::HashMap::new();
-    let mut formas = Formas::new();
-    let mut vals: Vec<Val> = vec![Val::Fin(Complex::from_i64(1, 0))];
-    let mut fid: Vec<Option<u32>> = vec![Some(formas.intern(Form::constant((1, 0))))];
-    let mut sets: Vec<Vec<usize>> = vec![vec![], vec![0]];
-    let mut orig = vec![(0, 0)];
-    let mut out = vec![Termino {
-        n: 1,
-        valor: 1,
-        candidatos: 1,
-        monstruos: 0,
-        indecisos: 0,
-        cota: 1,
-        sospechosas: vec![],
-        candidatos_monstruo: vec![],
-        muestras: Muestras::default(),
-        segundos: [0.0; 3],
-        representantes: vec![],
-        por_rama: 0,
-        tipos: vec![],
-        supuestos: vec![],
-        iguales_demostradas: 0,
-        iguales_numericas: 0,
-        sin_separar: vec![],
-        contradicciones: 0,
-        separadas_con_mas_bits: 0,
-    }];
-    for n in 2..=nmax {
-        let t_nivel = std::time::Instant::now();
-        let mut cand: Vec<usize> = vec![];
-        let mut motivos: std::collections::BTreeMap<String, usize> = Default::default();
-        for k in 1..n {
-            for &z in &sets[k] {
-                for &w in &sets[n - k] {
-                    let r = {
-                        let mut cx = Ctx {
-                            vals: &vals,
-                            fid: &fid,
-                            formas: &mut formas,
-                            p,
-                            pmax,
-                            imlog: &mut imlog,
-                        };
-                        power(&mut cx, z, w)
-                    };
-                    let (v, f) = match r {
-                        Ok(v) => (v, form_of(&mut formas, &vals, &fid, z, w, p, pmax)),
-                        Err(e) => {
-                            // fuera del método: valor libre (no afirma nada, siempre indeciso)
-                            *motivos.entry(e).or_default() += 1;
-                            (
-                                Val::Libre { z, w },
-                                form_of(&mut formas, &vals, &fid, z, w, p, pmax),
-                            )
-                        }
-                    };
-                    let v = afinar(v, f, &mut formas, p, pmax);
-                    orig.push((z, w));
-                    vals.push(v);
-                    fid.push(f);
-                    cand.push(vals.len() - 1);
-                }
-            }
+    match calcular_guardando(nmax, p, pmax, None) {
+        Ok(r) => r,
+        Err(e) => (vec![], Some(e)),
+    }
+}
+
+/// Dónde y cada cuánto guardar el avance de [`calcular_guardando`].
+pub struct Guardado {
+    /// Archivo del estado. Si existe al empezar, se retoma desde él.
+    pub ruta: std::path::PathBuf,
+    /// Tiempo mínimo entre dos guardados dentro de un nivel.
+    pub cada: std::time::Duration,
+    /// Solo para pruebas: tras este número de guardados, se interrumpe como si se cortara la luz.
+    pub parar_tras: Option<usize>,
+}
+
+/// Estado completo del cálculo: lo que hace falta para retomarlo exactamente donde se quedó.
+struct Estado {
+    p: u64,
+    pmax: u64,
+    formas: Formas,
+    vals: Vec<Val>,
+    fid: Vec<Option<u32>>,
+    orig: Vec<(usize, usize)>,
+    sets: Vec<Vec<usize>>,
+    out: Vec<Termino>,
+    /// Nivel en curso (o el siguiente, si `nivel` es `None`).
+    n: usize,
+    nivel: Option<Nivel>,
+}
+
+/// Trabajo de un nivel a medias. `fase` 1: separando normales (siguiente: `fin[i_fin]`); 2:
+/// comparando monstruos (siguiente: `rest[i_rest]`).
+#[derive(Default)]
+struct Nivel {
+    fase: u8,
+    t_gen: f64,
+    t_norm: f64,
+    t_mon: f64,
+    total: usize,
+    motivos: std::collections::BTreeMap<String, usize>,
+    fin: Vec<usize>,
+    i_fin: usize,
+    rest: Vec<usize>,
+    i_rest: usize,
+    keys: std::collections::HashMap<u32, usize>,
+    uniq: Vec<usize>,
+    start: usize,
+    pares: Vec<(usize, usize)>,
+    anchos: Vec<usize>,
+    m_fus: Reserva,
+    m_vec: Reserva,
+    m_casi: Reserva,
+    demostradas: usize,
+    contradicciones: usize,
+    separadas: usize,
+    // fase 2
+    apartados: std::collections::BTreeSet<usize>,
+    numericas: usize,
+    sin_separar: Vec<String>,
+    normales: usize,
+    supuestos: Vec<String>,
+    monstruos: usize,
+    tipos: Vec<&'static str>,
+    dudas: Vec<Option<Vec<usize>>>,
+    sospechosas: Vec<String>,
+    candidatos_monstruo: Vec<(String, usize)>,
+    por_rama: usize,
+    indecisos: usize,
+}
+
+const MARCA: &str = "bforthen-a198683-estado-1";
+
+impl Estado {
+    fn nuevo(p: u64, pmax: u64) -> Estado {
+        let mut formas = Formas::new();
+        let uno = formas.intern(Form::constant((1, 0)));
+        Estado {
+            p,
+            pmax,
+            formas,
+            vals: vec![Val::Fin(Complex::from_i64(1, 0))],
+            fid: vec![Some(uno)],
+            orig: vec![(0, 0)],
+            sets: vec![vec![], vec![0]],
+            out: vec![Termino {
+                n: 1,
+                valor: 1,
+                candidatos: 1,
+                monstruos: 0,
+                indecisos: 0,
+                cota: 1,
+                sospechosas: vec![],
+                candidatos_monstruo: vec![],
+                muestras: Muestras::default(),
+                segundos: [0.0; 3],
+                representantes: vec![],
+                por_rama: 0,
+                tipos: vec![],
+                supuestos: vec![],
+                iguales_demostradas: 0,
+                iguales_numericas: 0,
+                sin_separar: vec![],
+                contradicciones: 0,
+                separadas_con_mas_bits: 0,
+            }],
+            n: 2,
+            nivel: None,
         }
-        let t_gen = t_nivel.elapsed().as_secs_f64();
-        let total = cand.len();
-        let mut keys: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
-        let key_of = |formas: &mut Formas, i: usize| fid[i].map(|f| formas.value_key(f));
-        let (mut demostradas, mut contradicciones, mut separadas) = (0, 0, 0);
-        // normales: ordenados por Im E y comparados con los cercanos
-        let (mut fin, rest): (Vec<usize>, Vec<usize>) = cand
-            .into_iter()
-            .partition(|&i| matches!(vals[i], Val::Fin(_)));
-        let im = |i: usize| match &vals[i] {
-            Val::Fin(e) => e.im.to_f64(),
-            _ => 0.0,
-        };
-        fin.sort_by(|&a, &b| im(a).total_cmp(&im(b)));
-        let mut uniq: Vec<usize> = vec![];
-        let mut start = 0;
-        let mut pares: Vec<(usize, usize)> = vec![]; // normales que nada separa
-        let mut anchos: Vec<usize> = vec![]; // posiciones en uniq con Im E imprecisa
-        // muestras al azar (reproducibles) para el contraste en Ada
-        let mut m_fus = Reserva::new(1000, 0xF05 ^ n as u64);
-        let mut m_vec = Reserva::new(1000, 0xBEC ^ n as u64);
-        let mut m_casi = Reserva::new(1000, 0xCA5 ^ n as u64);
-        for c in fin {
-            let key = key_of(&mut formas, c);
-            // 1) misma forma exacta: igualdad demostrada (y las bolas deben estar de acuerdo)
-            if let Some(&u) = key.and_then(|k| keys.get(&k)) {
-                m_fus.push(|| (prefija(&orig, c), prefija(&orig, u)));
-                demostradas += 1;
-                if cmp_fin(vals_fin(&vals, c), vals_fin(&vals, u), p) == Cmp::Distinto {
-                    contradicciones += 1;
-                }
-                continue;
-            }
-            // 2) bolas
-            let ci = im(c);
-            while start < uniq.len() && im(uniq[start]) < ci - 1e-9 * (1.0 + ci.abs()) {
-                start += 1;
-            }
-            // fuera de la ventana Im E ya los separa, salvo que una de las dos sea imprecisa
-            let todo = im_imprecisa(vals_fin(&vals, c));
-            let lejos: Vec<usize> = if todo {
-                uniq[..start].to_vec()
-            } else {
-                anchos
-                    .iter()
-                    .copied()
-                    .filter(|&i| i < start)
-                    .map(|i| uniq[i])
-                    .collect()
-            };
-            if todo {
-                anchos.push(uniq.len());
-            }
-            for &u in lejos.iter().chain(&uniq[start..]) {
-                if cmp_fin(vals_fin(&vals, c), vals_fin(&vals, u), p) != Cmp::Igual {
-                    continue;
-                }
-                // formas distintas: puede ser una casi-igualdad (p. ej. 1 − 10^−1299)
-                if let (Some(fc), Some(fu)) = (fid[c], fid[u])
-                    && (perfil(0, || escalate(&formas, fc, fu, pmax)) == Cmp::Distinto
-                        || perfil(1, || casi_cmp(&mut formas, fc, fu, pmax)) == Cmp::Distinto
-                        || perfil(2, || escalate_far(&formas, fc, fu)) == Cmp::Distinto)
-                {
-                    m_casi.push(|| (prefija(&orig, c), prefija(&orig, u)));
-                    separadas += 1;
-                    continue;
-                }
-                // nada lo separa ni lo iguala (formas distintas): nunca se fusiona sin demostración
-                pares.push((c, u));
-            }
-            // el vecino más cercano en Im E: la separación más ajustada
-            // (solo si lo separan las bolas: los separados con más bits van en las casi-iguales)
-            if let Some(&u) = uniq.last()
-                && cmp_fin(vals_fin(&vals, c), vals_fin(&vals, u), p) == Cmp::Distinto
-            {
-                m_vec.push(|| (prefija(&orig, c), prefija(&orig, u)));
-            }
-            if let Some(k) = key {
-                keys.insert(k, c);
-            }
-            uniq.push(c);
+    }
+
+    /// Escribe el estado por partes (mismo formato que lee [`Estado::leer`]).
+    fn volcar<W: std::io::Write>(
+        &self,
+        v: &mut crate::guardado::Volcado<W>,
+    ) -> std::io::Result<()> {
+        v.put(&MARCA.to_string())?;
+        v.put(&self.p)?;
+        v.put(&self.pmax)?;
+        self.formas.volcar(v)?;
+        v.put_vec(&self.vals)?;
+        v.put_vec(&self.fid)?;
+        v.put_vec(&self.orig)?;
+        v.put_vec(&self.sets)?;
+        v.put_vec(&self.out)?;
+        v.put(&self.n)?;
+        v.put(&self.nivel)
+    }
+
+    fn leer(datos: &[u8], p: u64, pmax: u64) -> Result<Estado, String> {
+        use crate::guardado::Bin;
+        let r = &mut &datos[..];
+        let mal = || "estado guardado ilegible o de otra versión".to_string();
+        if String::get(r).ok_or_else(mal)? != MARCA {
+            return Err(mal());
         }
-        // apartando estos pocos valores, los demás normales quedan separados dos a dos
-        let apartados = apartar(&pares);
-        let numericas = apartados.len();
-        let sin_separar: Vec<String> = apartados
-            .iter()
-            .map(|&a| {
-                let k = pares.iter().filter(|x| x.0 == a || x.1 == a).count();
-                format!("{} (de {k} valores)", prefija(&orig, a))
-            })
-            .collect();
-        let t_norm = t_nivel.elapsed().as_secs_f64() - t_gen;
-        // monstruos: contra todo lo anterior
-        // Im E de los normales en el orden de uniq (ordenados por Im E) y los que hay que mirar siempre:
-        // Im E imprecisa o fuera del rango de f64
-        let im_normales: Vec<f64> = uniq.iter().map(|&u| im(u)).collect();
-        let especiales: Vec<usize> = (0..uniq.len())
-            .filter(|&i| !im_normales[i].is_finite() || im_imprecisa(vals_fin(&vals, uniq[i])))
-            .collect();
-        let mut supuestos = vec![];
-        let mut monstruos = 0;
-        let mut tipos = vec![];
-        // por monstruo: None si no está separado de todos los normales; si lo está, los monstruos
-        // anteriores (por orden) de los que no se sabe separar
-        let normales = uniq.len();
-        let mut dudas: Vec<Option<Vec<usize>>> = vec![];
-        let mut sospechosas = vec![];
-        let mut candidatos_monstruo = vec![];
-        let mut por_rama = 0usize;
-        // cada normal sin separar puede coincidir, como mucho, con una clase
-        let mut indecisos = numericas;
-        if numericas > 0 {
-            supuestos.push(format!(
-                "{numericas} valores normales que nada separa de otros (formas distintas, sin \
-                 igualdad demostrada): contados como distintos"
+        let (pp, pm) = (u64::get(r).ok_or_else(mal)?, u64::get(r).ok_or_else(mal)?);
+        if (pp, pm) != (p, pmax) {
+            return Err(format!(
+                "el estado guardado es de {pp} bits (máx. {pm}), no de {p} (máx. {pmax})"
             ));
         }
-        for c in rest {
-            let key = key_of(&mut formas, c);
-            let igual = key.and_then(|k| keys.get(&k).copied());
-            candidatos_monstruo.push((prefija(&orig, c), igual.unwrap_or(c)));
-            if igual.is_some() {
-                demostradas += 1;
-                continue;
+        Ok(Estado {
+            p,
+            pmax,
+            formas: Bin::get(r).ok_or_else(mal)?,
+            vals: Bin::get(r).ok_or_else(mal)?,
+            fid: Bin::get(r).ok_or_else(mal)?,
+            orig: Bin::get(r).ok_or_else(mal)?,
+            sets: Bin::get(r).ok_or_else(mal)?,
+            out: Bin::get(r).ok_or_else(mal)?,
+            n: Bin::get(r).ok_or_else(mal)?,
+            nivel: Bin::get(r).ok_or_else(mal)?,
+        })
+    }
+}
+
+/// Lleva la cuenta de los guardados (y del tiempo desde el último).
+struct Guardador<'a> {
+    g: Option<&'a Guardado>,
+    ultimo: std::time::Instant,
+    hechos: usize,
+}
+
+impl Guardador<'_> {
+    /// Guarda si toca (o si `ya`); `Err` si hay que interrumpir (pruebas) o no se pudo escribir.
+    fn quizas(&mut self, e: &Estado, ya: bool) -> Result<(), String> {
+        let Some(g) = self.g else {
+            return Ok(());
+        };
+        if !ya && !pausa() && self.ultimo.elapsed() < g.cada {
+            return Ok(());
+        }
+        crate::guardado::escribir_atomico_con(&g.ruta, |v| e.volcar(v))
+            .map_err(|x| format!("no se pudo guardar el avance en {}: {x}", g.ruta.display()))?;
+        self.ultimo = std::time::Instant::now();
+        self.hechos += 1;
+        if g.parar_tras.is_some_and(|k| self.hechos >= k) {
+            return Err("interrumpido (prueba)".into());
+        }
+        if pausa() {
+            return Err(PAUSADO.into());
+        }
+        Ok(())
+    }
+}
+
+/// [`calcular_hasta`] guardando el avance en `g` (si se da) cada `g.cada` y al acabar cada nivel. Si
+/// el archivo ya existe, retoma desde él: el resultado es el mismo que sin cortes.
+pub fn calcular_guardando(
+    nmax: usize,
+    p: u64,
+    pmax: u64,
+    g: Option<&Guardado>,
+) -> Result<(Vec<Termino>, Option<String>), String> {
+    evals_clear();
+    let mut e = match g.filter(|g| g.ruta.exists()) {
+        Some(g) => {
+            let datos = std::fs::read(&g.ruta).map_err(|x| x.to_string())?;
+            Estado::leer(&datos, p, pmax)?
+        }
+        None => Estado::nuevo(p, pmax),
+    };
+    let mut guardador = Guardador {
+        g,
+        ultimo: std::time::Instant::now(),
+        hechos: 0,
+    };
+    let mut imlog = std::collections::HashMap::new();
+    while e.n <= nmax {
+        let n = e.n;
+        if let Some(t) = e.out.last() {
+            for (a, s) in AV_PREVIO.iter().zip(t.segundos) {
+                a.store(s.to_bits(), std::sync::atomic::Ordering::Relaxed);
             }
+        }
+        let mut nv = match e.nivel.take() {
+            Some(nv) => nv,
+            None => generar_nivel(&mut e, n, &mut imlog, g.is_some())?,
+        };
+        if nv.fase == 1 {
+            separar_normales(&mut e, &mut nv, &mut guardador)?;
+        }
+        comparar_monstruos(&mut e, &mut nv, &mut imlog, &mut guardador)?;
+        cerrar_nivel(&mut e, n, nv);
+        guardador.quizas(&e, true)?;
+    }
+    Ok((e.out.into_iter().take(nmax.max(1)).collect(), None))
+}
+
+fn im_de(vals: &[Val], i: usize) -> f64 {
+    match &vals[i] {
+        Val::Fin(e) => e.im.to_f64(),
+        _ => 0.0,
+    }
+}
+
+/// Fase 0: los candidatos z^w del nivel n, ya clasificados (normales ordenados por Im E).
+fn generar_nivel(
+    e: &mut Estado,
+    n: usize,
+    imlog: &mut std::collections::HashMap<usize, Option<(Ordering, Real)>>,
+    pausable: bool,
+) -> Result<Nivel, String> {
+    let (p, pmax) = (e.p, e.pmax);
+    let t = std::time::Instant::now();
+    let esperados: usize = (1..n).map(|k| e.sets[k].len() * e.sets[n - k].len()).sum();
+    avance(n, 1, 0, esperados);
+    let mut cand: Vec<usize> = vec![];
+    let mut motivos: std::collections::BTreeMap<String, usize> = Default::default();
+    for k in 1..n {
+        for zi in 0..e.sets[k].len() {
+            for wi in 0..e.sets[n - k].len() {
+                let (z, w) = (e.sets[k][zi], e.sets[n - k][wi]);
+                let r = {
+                    let mut cx = Ctx {
+                        vals: &e.vals,
+                        fid: &e.fid,
+                        formas: &mut e.formas,
+                        p,
+                        pmax,
+                        imlog,
+                    };
+                    power(&mut cx, z, w)
+                };
+                let (v, f) = match r {
+                    Ok(v) => (v, form_of(&mut e.formas, &e.vals, &e.fid, z, w, p, pmax)),
+                    Err(m) => {
+                        // fuera del método: valor libre (no afirma nada, siempre indeciso)
+                        *motivos.entry(m).or_default() += 1;
+                        (
+                            Val::Libre { z, w },
+                            form_of(&mut e.formas, &e.vals, &e.fid, z, w, p, pmax),
+                        )
+                    }
+                };
+                let v = afinar(v, f, &mut e.formas, p, pmax);
+                e.orig.push((z, w));
+                e.vals.push(v);
+                e.fid.push(f);
+                cand.push(e.vals.len() - 1);
+                avance(n, 1, cand.len(), esperados);
+                // la generación no se guarda a medias: al pausar se pierde solo la de este nivel
+                if pausable && pausa() {
+                    return Err(PAUSADO.into());
+                }
+            }
+        }
+    }
+    let total = cand.len();
+    let (mut fin, rest): (Vec<usize>, Vec<usize>) = cand
+        .into_iter()
+        .partition(|&i| matches!(e.vals[i], Val::Fin(_)));
+    fin.sort_by(|&a, &b| im_de(&e.vals, a).total_cmp(&im_de(&e.vals, b)));
+    Ok(Nivel {
+        fase: 1,
+        t_gen: t.elapsed().as_secs_f64(),
+        total,
+        motivos,
+        fin,
+        rest,
+        // muestras al azar (reproducibles) para el contraste en Ada
+        m_fus: Reserva::new(1000, 0xF05 ^ n as u64),
+        m_vec: Reserva::new(1000, 0xBEC ^ n as u64),
+        m_casi: Reserva::new(1000, 0xCA5 ^ n as u64),
+        ..Default::default()
+    })
+}
+
+/// Fase 1: normales, en orden de Im E, contra los cercanos.
+fn separar_normales(
+    e: &mut Estado,
+    nv: &mut Nivel,
+    guardador: &mut Guardador,
+) -> Result<(), String> {
+    let (p, pmax) = (e.p, e.pmax);
+    let t = std::time::Instant::now();
+    while nv.i_fin < nv.fin.len() {
+        let c = nv.fin[nv.i_fin];
+        {
+            let (formas, vals, fid, orig) = (&mut e.formas, &e.vals, &e.fid, &e.orig);
+            let im = |i: usize| im_de(vals, i);
+            let key = fid[c].map(|f| formas.value_key(f));
+            // 1) misma forma exacta: igualdad demostrada (y las bolas deben estar de acuerdo)
+            if let Some(&u) = key.and_then(|k| nv.keys.get(&k)) {
+                nv.m_fus.push(|| (prefija(orig, c), prefija(orig, u)));
+                nv.demostradas += 1;
+                if cmp_fin(vals_fin(vals, c), vals_fin(vals, u), p) == Cmp::Distinto {
+                    nv.contradicciones += 1;
+                }
+            } else {
+                // 2) bolas
+                let ci = im(c);
+                while nv.start < nv.uniq.len()
+                    && im(nv.uniq[nv.start]) < ci - 1e-9 * (1.0 + ci.abs())
+                {
+                    nv.start += 1;
+                }
+                // fuera de la ventana Im E ya los separa, salvo que una de las dos sea imprecisa
+                let todo = im_imprecisa(vals_fin(vals, c));
+                let lejos: Vec<usize> = if todo {
+                    nv.uniq[..nv.start].to_vec()
+                } else {
+                    nv.anchos
+                        .iter()
+                        .copied()
+                        .filter(|&i| i < nv.start)
+                        .map(|i| nv.uniq[i])
+                        .collect()
+                };
+                if todo {
+                    nv.anchos.push(nv.uniq.len());
+                }
+                // una bola ancha choca con casi todo lo anterior, y separar cada par a mano cuesta
+                // dos evaluaciones (n = 18: más de un millón de pares, unas 20 h). Se afina c una
+                // sola vez desde su forma: lo que esa bola separe es justo lo que `escalate`
+                // separaría (con más bits la bola solo encoge), y se cuenta igual
+                let fina = match (todo, fid[c]) {
+                    (true, Some(fc)) => bola_fina(formas, fc, pmax),
+                    _ => None,
+                };
+                for &u in lejos.iter().chain(&nv.uniq[nv.start..]) {
+                    if cmp_fin(vals_fin(vals, c), vals_fin(vals, u), p) != Cmp::Igual {
+                        continue;
+                    }
+                    if let Some(x) = &fina
+                        && fid[u].is_some()
+                        && cmp_fin(x, vals_fin(vals, u), p) == Cmp::Distinto
+                    {
+                        nv.m_casi.push(|| (prefija(orig, c), prefija(orig, u)));
+                        nv.separadas += 1;
+                        continue;
+                    }
+                    // formas distintas: puede ser una casi-igualdad (p. ej. 1 − 10^−1299)
+                    if let (Some(fc), Some(fu)) = (fid[c], fid[u])
+                        && (perfil(0, || escalate(formas, fc, fu, pmax)) == Cmp::Distinto
+                            || perfil(1, || casi_cmp(formas, fc, fu, pmax)) == Cmp::Distinto
+                            || perfil(2, || escalate_far(formas, fc, fu)) == Cmp::Distinto)
+                    {
+                        nv.m_casi.push(|| (prefija(orig, c), prefija(orig, u)));
+                        nv.separadas += 1;
+                        continue;
+                    }
+                    // nada lo separa ni lo iguala (formas distintas): nunca se fusiona sin
+                    // demostración
+                    nv.pares.push((c, u));
+                }
+                // el vecino más cercano en Im E: la separación más ajustada (solo si lo separan las
+                // bolas: los separados con más bits van en las casi-iguales)
+                if let Some(&u) = nv.uniq.last()
+                    && cmp_fin(vals_fin(vals, c), vals_fin(vals, u), p) == Cmp::Distinto
+                {
+                    nv.m_vec.push(|| (prefija(orig, c), prefija(orig, u)));
+                }
+                if let Some(k) = key {
+                    nv.keys.insert(k, c);
+                }
+                nv.uniq.push(c);
+            }
+        }
+        nv.i_fin += 1;
+        avance(e.n, 2, nv.i_fin, nv.fin.len());
+        if guardador.g.is_some()
+            && (pausa() || guardador.ultimo.elapsed() >= guardador.g.unwrap().cada)
+        {
+            nv.t_norm += t.elapsed().as_secs_f64();
+            let tt = std::time::Instant::now();
+            e.nivel = Some(std::mem::take(nv));
+            let r = guardador.quizas(e, false);
+            *nv = e.nivel.take().expect("nivel en curso");
+            r?;
+            nv.t_norm -= tt.elapsed().as_secs_f64();
+        }
+    }
+    nv.t_norm += t.elapsed().as_secs_f64();
+    // apartando estos pocos valores, los demás normales quedan separados dos a dos
+    nv.apartados = apartar(&nv.pares);
+    nv.numericas = nv.apartados.len();
+    nv.sin_separar = nv
+        .apartados
+        .iter()
+        .map(|&a| {
+            let k = nv.pares.iter().filter(|x| x.0 == a || x.1 == a).count();
+            format!("{} (de {k} valores)", prefija(&e.orig, a))
+        })
+        .collect();
+    nv.normales = nv.uniq.len();
+    // cada normal sin separar puede coincidir, como mucho, con una clase
+    nv.indecisos = nv.numericas;
+    if nv.numericas > 0 {
+        nv.supuestos.push(format!(
+            "{} valores normales que nada separa de otros (formas distintas, sin igualdad \
+             demostrada): contados como distintos",
+            nv.numericas
+        ));
+    }
+    nv.fase = 2;
+    Ok(())
+}
+
+/// Fase 2: monstruos, contra los normales de su franja y contra los monstruos anteriores.
+fn comparar_monstruos(
+    e: &mut Estado,
+    nv: &mut Nivel,
+    imlog: &mut std::collections::HashMap<usize, Option<(Ordering, Real)>>,
+    guardador: &mut Guardador,
+) -> Result<(), String> {
+    let (p, pmax) = (e.p, e.pmax);
+    let t = std::time::Instant::now();
+    let normales = nv.normales;
+    // Im E de los normales en el orden de uniq (ordenados por Im E) y los que hay que mirar siempre:
+    // Im E imprecisa o fuera del rango de f64 (se recalculan al retomar)
+    let im_normales: Vec<f64> = nv.uniq[..normales]
+        .iter()
+        .map(|&u| im_de(&e.vals, u))
+        .collect();
+    let especiales: Vec<usize> = (0..normales)
+        .filter(|&i| !im_normales[i].is_finite() || im_imprecisa(vals_fin(&e.vals, nv.uniq[i])))
+        .collect();
+    while nv.i_rest < nv.rest.len() {
+        let c = nv.rest[nv.i_rest];
+        nv.i_rest += 1;
+        avance(e.n, 3, nv.i_rest, nv.rest.len());
+        let (formas, vals, fid, orig) = (&mut e.formas, &e.vals, &e.fid, &e.orig);
+        let key = fid[c].map(|f| formas.value_key(f));
+        let igual = key.and_then(|k| nv.keys.get(&k).copied());
+        nv.candidatos_monstruo
+            .push((prefija(orig, c), igual.unwrap_or(c)));
+        if igual.is_some() {
+            nv.demostradas += 1;
+        } else {
             let mut sup = 0usize;
             let mut duda = Some(vec![]);
             // normales que pueden no ser distintos de c (el resto lo son por Im E) y todos los
             // monstruos anteriores
             let franja = {
                 let mut cx = Ctx {
-                    vals: &vals,
-                    fid: &fid,
-                    formas: &mut formas,
+                    vals,
+                    fid,
+                    formas,
                     p,
                     pmax,
-                    imlog: &mut imlog,
+                    imlog,
                 };
                 franja_normales(&mut cx, c, &im_normales, &especiales)
             };
-            let todos = || (0..uniq.len()).collect::<Vec<usize>>();
             let revisar: Vec<usize> = match &franja {
-                None => todos(),
-                Some(v) => v.iter().copied().chain(normales..uniq.len()).collect(),
+                None => (0..nv.uniq.len()).collect(),
+                Some(v) => v.iter().copied().chain(normales..nv.uniq.len()).collect(),
             };
             if comprobar_franja() && franja.is_some() {
                 comprobar_franja_contra_todos(
-                    &vals,
-                    &fid,
-                    &mut formas,
+                    vals,
+                    fid,
+                    formas,
                     p,
                     pmax,
-                    &mut imlog,
+                    imlog,
                     c,
-                    &uniq[..normales],
+                    &nv.uniq[..normales],
                     &revisar,
                 );
             }
             for iu in revisar {
-                let u = uniq[iu];
+                let u = nv.uniq[iu];
                 let r = {
                     let mut cx = Ctx {
-                        vals: &vals,
-                        fid: &fid,
-                        formas: &mut formas,
+                        vals,
+                        fid,
+                        formas,
                         p,
                         pmax,
-                        imlog: &mut imlog,
+                        imlog,
                     };
                     compare(&mut cx, c, u)
                 };
@@ -1518,7 +1833,7 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                         r == Cmp::Igual
                             && matches!((&vals[c], &vals[u]), (Val::Casi { .. }, Val::Casi { .. })),
                     ) {
-                    por_rama += 1;
+                    nv.por_rama += 1;
                     Cmp::Distinto
                 } else {
                     r
@@ -1528,13 +1843,12 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                     r @ (Cmp::Igual | Cmp::Supuesto) => {
                         sup += 1;
                         if r == Cmp::Igual {
-                            let ver =
-                                |i: usize| format!("{} [{}]", torre(&orig, i), kind(&vals[i]));
-                            sospechosas.push(format!("{} y {}", ver(u), ver(c)));
+                            let ver = |i: usize| format!("{} [{}]", torre(orig, i), kind(&vals[i]));
+                            nv.sospechosas.push(format!("{} y {}", ver(u), ver(c)));
                         }
                         if iu < normales {
                             // la duda con un normal apartado no impide añadir el monstruo
-                            if !apartados.contains(&u) {
+                            if !nv.apartados.contains(&u) {
                                 duda = None;
                             }
                         } else if let Some(d) = &mut duda {
@@ -1545,64 +1859,365 @@ pub fn calcular_hasta(nmax: usize, p: u64, pmax: u64) -> (Vec<Termino>, Option<S
                 }
             }
             if sup > 0 {
-                indecisos += 1;
-                supuestos.push(format!(
+                nv.indecisos += 1;
+                nv.supuestos.push(format!(
                     "valor {} nuevo: {sup} comparaciones sin decidir, contadas como distintas",
                     kind(&vals[c])
                 ));
             }
             if let Some(k) = key {
-                keys.insert(k, c);
+                nv.keys.insert(k, c);
             }
-            dudas.push(duda);
-            monstruos += 1;
-            tipos.push(kind(&vals[c]));
-            uniq.push(c);
+            nv.dudas.push(duda);
+            nv.monstruos += 1;
+            nv.tipos.push(kind(&vals[c]));
+            nv.uniq.push(c);
         }
-        let t_mon = t_nivel.elapsed().as_secs_f64() - t_gen - t_norm;
-        for (m, k) in motivos {
-            supuestos.push(format!("{k} candidatos libres ({m})"));
+        if guardador.g.is_some()
+            && (pausa() || guardador.ultimo.elapsed() >= guardador.g.unwrap().cada)
+        {
+            nv.t_mon += t.elapsed().as_secs_f64();
+            let tt = std::time::Instant::now();
+            e.nivel = Some(std::mem::take(nv));
+            let r = guardador.quizas(e, false);
+            *nv = e.nivel.take().expect("nivel en curso");
+            r?;
+            nv.t_mon -= tt.elapsed().as_secs_f64();
         }
-        out.push(Termino {
-            n,
-            valor: uniq.len(),
-            candidatos: total,
-            monstruos,
-            indecisos,
-            sospechosas,
-            candidatos_monstruo,
-            representantes: if EXPORTAR.load(std::sync::atomic::Ordering::Relaxed) {
-                uniq.iter()
-                    .map(|&i| {
-                        let e = match &vals[i] {
-                            Val::Fin(x) => Some((x.re.to_f64(), x.im.to_f64())),
-                            _ => None,
-                        };
-                        (prefija(&orig, i), kind(&vals[i]), e)
-                    })
-                    .collect()
-            } else {
-                vec![]
-            },
-            segundos: [t_gen, t_norm, t_mon],
-            muestras: Muestras {
-                fusiones: m_fus.items,
-                vecinas: m_vec.items,
-                casi: m_casi.items,
-            },
-            por_rama,
-            cota: cota_inferior(uniq.len() - dudas.len() - numericas, &dudas),
-            tipos,
-            supuestos,
-            iguales_demostradas: demostradas,
-            iguales_numericas: numericas,
-            sin_separar,
-            contradicciones,
-            separadas_con_mas_bits: separadas,
-        });
-        sets.push(uniq);
     }
-    (out, None)
+    nv.t_mon += t.elapsed().as_secs_f64();
+    Ok(())
+}
+
+/// Resultado del nivel n y paso al siguiente.
+fn cerrar_nivel(e: &mut Estado, n: usize, nv: Nivel) {
+    let mut supuestos = nv.supuestos;
+    for (m, k) in &nv.motivos {
+        supuestos.push(format!("{k} candidatos libres ({m})"));
+    }
+    let representantes = if EXPORTAR.load(std::sync::atomic::Ordering::Relaxed) {
+        nv.uniq
+            .iter()
+            .map(|&i| {
+                let x = match &e.vals[i] {
+                    Val::Fin(x) => Some((x.re.to_f64(), x.im.to_f64())),
+                    _ => None,
+                };
+                (prefija(&e.orig, i), kind(&e.vals[i]), x)
+            })
+            .collect()
+    } else {
+        vec![]
+    };
+    e.out.push(Termino {
+        n,
+        valor: nv.uniq.len(),
+        candidatos: nv.total,
+        monstruos: nv.monstruos,
+        indecisos: nv.indecisos,
+        sospechosas: nv.sospechosas,
+        candidatos_monstruo: nv.candidatos_monstruo,
+        representantes,
+        segundos: [nv.t_gen, nv.t_norm, nv.t_mon],
+        muestras: Muestras {
+            fusiones: nv.m_fus.items,
+            vecinas: nv.m_vec.items,
+            casi: nv.m_casi.items,
+        },
+        por_rama: nv.por_rama,
+        cota: cota_inferior(nv.uniq.len() - nv.dudas.len() - nv.numericas, &nv.dudas),
+        tipos: nv.tipos,
+        supuestos,
+        iguales_demostradas: nv.demostradas,
+        iguales_numericas: nv.numericas,
+        sin_separar: nv.sin_separar,
+        contradicciones: nv.contradicciones,
+        separadas_con_mas_bits: nv.separadas,
+    });
+    e.sets.push(nv.uniq);
+    e.n = n + 1;
+    e.nivel = None;
+}
+
+/// Los tipos de valor, para leerlos de un estado guardado.
+const TIPOS: [&str; 8] = [
+    "normal",
+    "astronómico",
+    "casi 1 (mini)",
+    "opaco",
+    "casi 1",
+    "casi normal",
+    "doble",
+    "libre",
+];
+
+fn tipo_estatico(s: &str) -> Option<&'static str> {
+    TIPOS.iter().copied().find(|t| *t == s)
+}
+
+impl crate::guardado::Bin for Val {
+    fn put(&self, w: &mut Vec<u8>) {
+        match self {
+            Val::Fin(x) => {
+                0u8.put(w);
+                x.put(w);
+            }
+            Val::Ast(x) => {
+                1u8.put(w);
+                x.put(w);
+            }
+            Val::Mini(x) => {
+                2u8.put(w);
+                x.put(w);
+            }
+            Val::Opaco { lo, hi, z, w: ww } => {
+                3u8.put(w);
+                lo.put(w);
+                hi.put(w);
+                z.put(w);
+                ww.put(w);
+            }
+            Val::Casi {
+                e0,
+                f0,
+                base,
+                c,
+                kappa,
+                z,
+                w: ww,
+            } => {
+                4u8.put(w);
+                e0.put(w);
+                f0.put(w);
+                base.put(w);
+                c.put(w);
+                kappa.put(w);
+                z.put(w);
+                ww.put(w);
+            }
+            Val::Doble { z, w: ww } => {
+                5u8.put(w);
+                z.put(w);
+                ww.put(w);
+            }
+            Val::Libre { z, w: ww } => {
+                6u8.put(w);
+                z.put(w);
+                ww.put(w);
+            }
+        }
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        use crate::guardado::Bin;
+        Some(match u8::get(r)? {
+            0 => Val::Fin(Bin::get(r)?),
+            1 => Val::Ast(Bin::get(r)?),
+            2 => Val::Mini(Bin::get(r)?),
+            3 => Val::Opaco {
+                lo: Bin::get(r)?,
+                hi: Bin::get(r)?,
+                z: Bin::get(r)?,
+                w: Bin::get(r)?,
+            },
+            4 => Val::Casi {
+                e0: Bin::get(r)?,
+                f0: Bin::get(r)?,
+                base: Bin::get(r)?,
+                c: Bin::get(r)?,
+                kappa: Bin::get(r)?,
+                z: Bin::get(r)?,
+                w: Bin::get(r)?,
+            },
+            5 => Val::Doble {
+                z: Bin::get(r)?,
+                w: Bin::get(r)?,
+            },
+            6 => Val::Libre {
+                z: Bin::get(r)?,
+                w: Bin::get(r)?,
+            },
+            _ => return None,
+        })
+    }
+}
+
+impl crate::guardado::Bin for Muestras {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.fusiones.put(w);
+        self.vecinas.put(w);
+        self.casi.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        use crate::guardado::Bin;
+        Some(Muestras {
+            fusiones: Bin::get(r)?,
+            vecinas: Bin::get(r)?,
+            casi: Bin::get(r)?,
+        })
+    }
+}
+
+impl crate::guardado::Bin for Reserva {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.cap.put(w);
+        self.vistos.put(w);
+        self.items.put(w);
+        self.rng.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        use crate::guardado::Bin;
+        Some(Reserva {
+            cap: Bin::get(r)?,
+            vistos: Bin::get(r)?,
+            items: Bin::get(r)?,
+            rng: Bin::get(r)?,
+        })
+    }
+}
+
+/// Los tipos de valor se guardan por nombre.
+fn put_tipos(t: &[&'static str], w: &mut Vec<u8>) {
+    use crate::guardado::Bin;
+    t.iter().map(|s| s.to_string()).collect::<Vec<_>>().put(w);
+}
+
+fn get_tipos(r: &mut crate::guardado::Lector) -> Option<Vec<&'static str>> {
+    use crate::guardado::Bin;
+    Vec::<String>::get(r)?
+        .iter()
+        .map(|s| tipo_estatico(s))
+        .collect()
+}
+
+impl crate::guardado::Bin for Termino {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.n.put(w);
+        self.valor.put(w);
+        self.candidatos.put(w);
+        self.monstruos.put(w);
+        self.indecisos.put(w);
+        self.cota.put(w);
+        self.por_rama.put(w);
+        self.representantes
+            .iter()
+            .map(|(a, b, c)| (a.clone(), b.to_string(), *c))
+            .collect::<Vec<_>>()
+            .put(w);
+        self.segundos.put(w);
+        self.muestras.put(w);
+        self.candidatos_monstruo.put(w);
+        self.sospechosas.put(w);
+        put_tipos(&self.tipos, w);
+        self.supuestos.put(w);
+        self.iguales_demostradas.put(w);
+        self.iguales_numericas.put(w);
+        self.sin_separar.put(w);
+        self.contradicciones.put(w);
+        self.separadas_con_mas_bits.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        use crate::guardado::Bin;
+        Some(Termino {
+            n: Bin::get(r)?,
+            valor: Bin::get(r)?,
+            candidatos: Bin::get(r)?,
+            monstruos: Bin::get(r)?,
+            indecisos: Bin::get(r)?,
+            cota: Bin::get(r)?,
+            por_rama: Bin::get(r)?,
+            representantes: Vec::<(String, String, Option<(f64, f64)>)>::get(r)?
+                .into_iter()
+                .map(|(a, b, c)| Some((a, tipo_estatico(&b)?, c)))
+                .collect::<Option<Vec<_>>>()?,
+            segundos: Bin::get(r)?,
+            muestras: Bin::get(r)?,
+            candidatos_monstruo: Bin::get(r)?,
+            sospechosas: Bin::get(r)?,
+            tipos: get_tipos(r)?,
+            supuestos: Bin::get(r)?,
+            iguales_demostradas: Bin::get(r)?,
+            iguales_numericas: Bin::get(r)?,
+            sin_separar: Bin::get(r)?,
+            contradicciones: Bin::get(r)?,
+            separadas_con_mas_bits: Bin::get(r)?,
+        })
+    }
+}
+
+impl crate::guardado::Bin for Nivel {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.fase.put(w);
+        self.t_gen.put(w);
+        self.t_norm.put(w);
+        self.t_mon.put(w);
+        self.total.put(w);
+        self.motivos.put(w);
+        self.fin.put(w);
+        self.i_fin.put(w);
+        self.rest.put(w);
+        self.i_rest.put(w);
+        self.keys.put(w);
+        self.uniq.put(w);
+        self.start.put(w);
+        self.pares.put(w);
+        self.anchos.put(w);
+        self.m_fus.put(w);
+        self.m_vec.put(w);
+        self.m_casi.put(w);
+        self.demostradas.put(w);
+        self.contradicciones.put(w);
+        self.separadas.put(w);
+        self.apartados.put(w);
+        self.numericas.put(w);
+        self.sin_separar.put(w);
+        self.normales.put(w);
+        self.supuestos.put(w);
+        self.monstruos.put(w);
+        put_tipos(&self.tipos, w);
+        self.dudas.put(w);
+        self.sospechosas.put(w);
+        self.candidatos_monstruo.put(w);
+        self.por_rama.put(w);
+        self.indecisos.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        use crate::guardado::Bin;
+        Some(Nivel {
+            fase: Bin::get(r)?,
+            t_gen: Bin::get(r)?,
+            t_norm: Bin::get(r)?,
+            t_mon: Bin::get(r)?,
+            total: Bin::get(r)?,
+            motivos: Bin::get(r)?,
+            fin: Bin::get(r)?,
+            i_fin: Bin::get(r)?,
+            rest: Bin::get(r)?,
+            i_rest: Bin::get(r)?,
+            keys: Bin::get(r)?,
+            uniq: Bin::get(r)?,
+            start: Bin::get(r)?,
+            pares: Bin::get(r)?,
+            anchos: Bin::get(r)?,
+            m_fus: Bin::get(r)?,
+            m_vec: Bin::get(r)?,
+            m_casi: Bin::get(r)?,
+            demostradas: Bin::get(r)?,
+            contradicciones: Bin::get(r)?,
+            separadas: Bin::get(r)?,
+            apartados: Bin::get(r)?,
+            numericas: Bin::get(r)?,
+            sin_separar: Bin::get(r)?,
+            normales: Bin::get(r)?,
+            supuestos: Bin::get(r)?,
+            monstruos: Bin::get(r)?,
+            tipos: get_tipos(r)?,
+            dudas: Bin::get(r)?,
+            sospechosas: Bin::get(r)?,
+            candidatos_monstruo: Bin::get(r)?,
+            por_rama: Bin::get(r)?,
+            indecisos: Bin::get(r)?,
+        })
+    }
 }
 
 fn vals_fin(vals: &[Val], i: usize) -> &Complex {
@@ -1681,6 +2296,24 @@ fn escalate(formas: &Formas, a: u32, b: u32, pmax: u64) -> Cmp {
     Cmp::Igual
 }
 
+/// La bola de E más estrecha que dan las precisiones de [`escalate`] (hasta `pmax` bits), o `None`
+/// si la forma no se puede evaluar. Se para en cuanto Im E deja de ser imprecisa.
+fn bola_fina(formas: &Formas, id: u32, pmax: u64) -> Option<Complex> {
+    let mut mejor = None;
+    let mut q = 1024;
+    while q <= pmax {
+        if let Some(x) = eval_cached(formas, id, q) {
+            let listo = !im_imprecisa(&x);
+            mejor = Some(x);
+            if listo {
+                break;
+            }
+        }
+        q *= 2;
+    }
+    mejor
+}
+
 /// Último recurso para dos normales gigantes (|E| ≈ 2^t, con t de cientos de miles) que ni
 /// `pmax` bits ni la partición separan: decidir Re(E₁ − E₂) mod 4 pide unos t + 256 bits. Se
 /// evalúan las dos formas una vez con esa precisión si cabe en `PFAR` bits.
@@ -1718,7 +2351,12 @@ fn escalate_far(formas: &Formas, a: u32, b: u32) -> Cmp {
         .entry(key)
         .or_default()
         .clone();
-    *celda.get_or_init(|| escalate_far_raw(formas, a, b, p))
+    *celda.get_or_init(|| {
+        AV_LEJANA.store(p, std::sync::atomic::Ordering::Relaxed);
+        let r = escalate_far_raw(formas, a, b, p);
+        AV_LEJANA.store(0, std::sync::atomic::Ordering::Relaxed);
+        r
+    })
 }
 
 /// Bits con los que [`escalate_far`] evaluaría el par, o `None` si no caben en `PFAR`.

@@ -359,11 +359,25 @@ Bforthen/
       80 s, y a 61 s con las mejoras de precisión.
       Desde n = 18 (o con `secuencial`) van una tras otra para ahorrar memoria: en n = 16 el pico baja
       de 1319 MB a 581 MB, a cambio de tardar 2,2 veces más (593 s).
+      Con `guardar=carpeta`, cada pasada guarda su avance cada 10 minutos (`BF_GUARDAR_CADA`, en
+      segundos) y al acabar cada nivel, y al relanzar retoma desde ahí con el mismo resultado: probado
+      matando el proceso tres veces en n = 15, y con cortes tras cada candidato hasta n = 10. En n = 15
+      no cuesta tiempo (66 s frente a 68 s); el pico sube 37 MB y el estado ocupa 28 MB.
+      Con `guardar=`, la ventana muestra una **barra de avance** (pasada, nivel, fase, porcentaje,
+      tiempo en la fase y lo que queda, aproximado) y la escribe en `avance.txt` de esa carpeta cada
+      10 s. **Ctrl+C o cerrar la ventana pausa**: guarda el avance y sale (en 16–109 ms en las pruebas);
+      un segundo Ctrl+C corta sin guardar. Si la pausa cae mientras se generan los candidatos de un
+      nivel, esa generación se repite al seguir.
+      El estado se escribe por partes (n = 16: pico de 539 MB → 415 MB) y en orden fijo.
+      Un valor de bola muy ancha se afina una vez desde su forma antes de compararlo con los
+      anteriores: en n = 18, el último normal pasó de más de 4 horas a menos de un minuto.
     - **Perfil y optimización de n = 17** (2026-12-23): los monstruos se comparan solo con los
       normales de su franja de Im E (834 s → 265 s), y la evaluación lejana reutiliza la caché
       compartida (2249 s → 1139 s). El bucle del producto escolar está ahora en ASM (`mulx`, `adcx`,
       `adox`): 1,10–1,25× en el producto y 1,08–1,12× en exp y sen/cos a alta precisión. En n = 15 no
       se nota.
+      Medido con el equipo libre: `torres 17 256 contrastar` pasa de 42 minutos a **19 minutos**
+      (2503 s → 1151 s), con 4,2 GB de pico y los mismos resultados.
     - La caché compartida de evaluaciones de formas lo hizo 2,4 veces más rápido en n = 14 (262 s
       → 108 s con contraste).
     - El producto y la división de enteros grandes en **Zig** (Karatsuba y Knuth) lo hicieron

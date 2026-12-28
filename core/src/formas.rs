@@ -19,6 +19,8 @@
 
 use std::collections::HashMap;
 
+use crate::guardado::Bin;
+
 use crate::bigint::{Int, Nat};
 
 /// Entero gaussiano a + bi (enteros grandes: en n = 13 hay exponentes de 10⁶⁰).
@@ -422,5 +424,58 @@ impl Formas {
             });
         }
         parts.join(" + ")
+    }
+}
+
+impl crate::guardado::Bin for Form {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.c0.put(w);
+        self.t.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        Some(Form {
+            c0: G::get(r)?,
+            t: Vec::<(u32, G)>::get(r)?,
+        })
+    }
+}
+
+/// Se guardan las formas, en orden (sus números no cambian), y los símbolos K; el índice de
+/// búsqueda se reconstruye al leer y la caché de conjugados se recalcula cuando haga falta.
+impl Formas {
+    /// Como `Bin::put`, por partes.
+    pub fn volcar<W: std::io::Write>(
+        &self,
+        v: &mut crate::guardado::Volcado<W>,
+    ) -> std::io::Result<()> {
+        v.put_vec(&self.forms)?;
+        v.put(&self.enteros)?;
+        v.put(&self.ks)?;
+        v.put(&self.no_nulos)
+    }
+}
+
+impl crate::guardado::Bin for Formas {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.forms.put(w);
+        self.enteros.put(w);
+        self.ks.put(w);
+        self.no_nulos.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        let forms = Vec::<Form>::get(r)?;
+        let map = forms
+            .iter()
+            .enumerate()
+            .map(|(i, f)| (f.clone(), i as u32))
+            .collect();
+        Some(Formas {
+            forms,
+            map,
+            enteros: Bin::get(r)?,
+            ks: Bin::get(r)?,
+            conjugados: HashMap::new(),
+            no_nulos: Bin::get(r)?,
+        })
     }
 }

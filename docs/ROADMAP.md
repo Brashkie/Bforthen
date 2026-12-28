@@ -169,7 +169,8 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
     - a(18): cerca de 1 700 000 candidatos. Con las pasadas una tras otra (2026-12-22, −56 % de
       memoria en n = 16) cabría en unos 5 GB, pero el tiempo crece mucho por nivel (n = 16 → 17: unas
       9 veces). Antes de lanzarlo: perfilar n = 17 y ver qué parte crece así. Hecho (2026-12-23): separar normales
-      (sobre todo la evaluación lejana) y comparar monstruos; los dos, optimizados.
+      (sobre todo la evaluación lejana) y comparar monstruos; los dos, optimizados. n = 17 completo: 19 minutos. Estimación para a(18), una pasada tras otra:
+      unos 5 GB y 3–4 horas (2,5 sin el contraste). Dos intentos perdidos por apagones (2026-12-24); con `guardar=` (2026-12-25) el cálculo retoma desde el último guardado. Pendiente (2026-12-27): en n = 16, un solo par de normales gigantes cuesta 99 s (evaluación a 524 288 bits), y la pasada de 512 bits y cada retomada lo repiten. Guardar esos veredictos en el estado (no dependen de la pasada) ahorraría ese tiempo. Arreglado (2026-12-27): en n = 18 el último normal tenía una bola tan ancha que se comparaba a mano con casi todos los anteriores (más de 4 h, unas 10 más por delante); ahora se afina una vez desde su forma y pasa en menos de un minuto.
   - ~~Otras sucesiones de la misma familia: A003018/A003019~~: hecho (2026-12-12, `potencias.rs`).
     Las ocho sucesiones de bases 2 a 9 se reproducen exactas, pero ningún término nuevo está al
     alcance: el más barato pide 62 GB. Descartado como terreno: el límite es la memoria.

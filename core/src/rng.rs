@@ -30,3 +30,12 @@ impl Rng {
         lo + self.below((hi - lo + 1) as u64) as i64
     }
 }
+
+impl crate::guardado::Bin for Rng {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.0.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        Some(Rng(u64::get(r)?))
+    }
+}

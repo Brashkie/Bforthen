@@ -871,3 +871,44 @@ impl Complex {
         Some(Complex::new(lm.round(p), arg.round(p)))
     }
 }
+
+impl crate::guardado::Bin for Rad {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.m.put(w);
+        self.e.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        Some(Rad {
+            m: u64::get(r)?,
+            e: i64::get(r)?,
+        })
+    }
+}
+
+impl crate::guardado::Bin for Real {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.m.put(w);
+        self.e.put(w);
+        self.r.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        Some(Real {
+            m: Int::get(r)?,
+            e: i64::get(r)?,
+            r: Rad::get(r)?,
+        })
+    }
+}
+
+impl crate::guardado::Bin for Complex {
+    fn put(&self, w: &mut Vec<u8>) {
+        self.re.put(w);
+        self.im.put(w);
+    }
+    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+        Some(Complex {
+            re: Real::get(r)?,
+            im: Real::get(r)?,
+        })
+    }
+}

@@ -33,8 +33,8 @@ const USO: &str = "uso:
   bforthen simetrica <n> [s] [objetivo] [sem]    lo mismo para n×n con simetría cíclica Z₃ (Moosbauer–Poole)
   bforthen restringir <n m p> [s] [sem] [compuesto|k] parte de un récord mayor restringido (Kauers–Wood)
   bforthen variantes <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
-  bforthen torres [n] [bits] [contrastar] [secuencial] [exportar=archivo]
-                                                 OEIS A198683: valores distintos de i^i^…^i (bolas de precisión arbitraria)
+  bforthen torres [n] [bits] [contrastar] [secuencial] [exportar=archivo] [guardar=carpeta]
+                                                 OEIS A198683: valores distintos de i^i^…^i (guardar: retoma tras un corte)
   bforthen torre <prefija> [bits]                clasifica una torre de i y sus subtorres (^zw es z^w), para diagnosticar
   bforthen potencias <base> [n]                  A002845, A003018, A003019, A145545…: valores de a^a^…^a (formas exactas)
   bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
@@ -1096,6 +1096,273 @@ fn cmd_torre(args: &[String]) -> Result<bool, String> {
     Ok(true)
 }
 
+// ---- barra de avance y pausa de `torres` -------------------------------------------------------
+
+/// Pasada en curso (1 o 2) y su precisión, para la barra.
+static AV_PASADA: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static AV_BITS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// La pasada pausada ya guardó su avance: el proceso puede acabar.
+static PAUSA_GUARDADA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// `true` si la barra está dibujada en la línea actual (hay que borrarla antes de escribir).
+static BARRA_EN_PANTALLA: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
+
+/// Ctrl+C (o cerrar la ventana) pide una pausa: el cálculo guarda su avance y acaba. Un segundo
+/// Ctrl+C lo corta sin esperar.
+#[cfg(windows)]
+fn instalar_pausa() {
+    unsafe extern "system" fn manejador(tipo: u32) -> i32 {
+        use std::sync::atomic::Ordering::Relaxed;
+        let ya = bforthen::torres::PAUSA.swap(true, Relaxed);
+        match tipo {
+            // Ctrl+C, Ctrl+Pausa
+            0 | 1 => i32::from(!ya),
+            // cerrar la ventana, cerrar sesión, apagar: Windows da unos 5 s
+            _ => {
+                for _ in 0..48 {
+                    if PAUSA_GUARDADA.load(Relaxed) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                1
+            }
+        }
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetConsoleCtrlHandler(h: Option<unsafe extern "system" fn(u32) -> i32>, add: i32)
+        -> i32;
+    }
+    // SAFETY: registra una función sin estado que solo toca atómicos.
+    unsafe {
+        SetConsoleCtrlHandler(Some(manejador), 1);
+    }
+}
+
+#[cfg(not(windows))]
+fn instalar_pausa() {}
+
+/// Columnas de la ventana de la consola (stderr), o `None` si no es una consola.
+#[cfg(windows)]
+fn ancho_consola() -> Option<usize> {
+    #[repr(C)]
+    struct Info {
+        tam: [i16; 2],
+        cursor: [i16; 2],
+        atrib: u16,
+        ventana: [i16; 4],
+        max: [i16; 2],
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetStdHandle(n: u32) -> isize;
+        fn GetConsoleScreenBufferInfo(h: isize, info: *mut Info) -> i32;
+    }
+    // SAFETY: consulta de solo lectura sobre el manejador de stderr, con una estructura del tamaño
+    // que pide Windows (CONSOLE_SCREEN_BUFFER_INFO).
+    unsafe {
+        let h = GetStdHandle(-12i32 as u32);
+        let mut i = std::mem::zeroed::<Info>();
+        if GetConsoleScreenBufferInfo(h, &mut i) == 0 {
+            return None;
+        }
+        let w = i.ventana[2] as i32 - i.ventana[0] as i32 + 1;
+        (w > 20).then_some(w as usize)
+    }
+}
+
+#[cfg(not(windows))]
+fn ancho_consola() -> Option<usize> {
+    None
+}
+
+fn duracion(s: f64) -> String {
+    let s = s.max(0.0).round() as u64;
+    match s {
+        0..60 => format!("{s} s"),
+        60..3600 => format!("{} min", (s + 30) / 60),
+        _ => format!("{} h {:02} min", s / 3600, (s % 3600 + 30) / 60),
+    }
+}
+
+/// Estimación del tiempo que queda. El trabajo no va parejo entre candidatos (en n = 16, un solo par
+/// gigante se lleva 99 de los 110 s de separar normales), así que se combina:
+/// - lo que tardó cada fase en el nivel anterior, por 6 (lo que creció cada nivel hasta n = 17);
+/// - el ritmo de la fase en curso, solo cuando ya va por la mitad.
+///
+/// La pasada de 512 bits tarda unas 1,6 veces la de 256, y el último nivel es el 82 % de la pasada.
+struct Estimador {
+    clave: (usize, usize, usize),
+    desde: std::time::Instant,
+    hecho0: usize,
+}
+
+impl Estimador {
+    const CRECE: f64 = 6.0;
+
+    /// (lo que lleva la fase, lo que queda en total), si se puede estimar.
+    #[allow(clippy::too_many_arguments)]
+    fn estimar(
+        &mut self,
+        pasada: usize,
+        n: usize,
+        nmax: usize,
+        fase: usize,
+        hecho: usize,
+        total: usize,
+        previo: [f64; 3],
+    ) -> (f64, Option<f64>) {
+        if self.clave != (pasada, n, fase) || hecho < self.hecho0 {
+            self.clave = (pasada, n, fase);
+            self.desde = std::time::Instant::now();
+            self.hecho0 = hecho;
+        }
+        let lleva = self.desde.elapsed().as_secs_f64();
+        if !(1..=3).contains(&fase) || previo.iter().sum::<f64>() <= 0.0 {
+            return (lleva, None);
+        }
+        // lo previsto para cada fase de este nivel
+        let prevista = previo.map(|s| s * Self::CRECE);
+        let frac = hecho as f64 / total.max(1) as f64;
+        let hechos = (hecho - self.hecho0) as f64;
+        let por_ritmo = (frac >= 0.5 && hechos > 0.0 && lleva > 15.0)
+            .then(|| (total - hecho) as f64 * lleva / hechos);
+        let fase_resto = por_ritmo.unwrap_or((prevista[fase - 1] - lleva).max(0.0));
+        let mut resto = fase_resto + prevista[fase..].iter().sum::<f64>();
+        let mut nivel: f64 = prevista.iter().sum();
+        for _ in n + 1..=nmax {
+            nivel *= Self::CRECE;
+            resto += nivel;
+        }
+        if pasada == 1 {
+            resto += 1.6 * nivel / 0.82;
+        }
+        (lleva, Some(resto))
+    }
+}
+
+/// Dibuja la barra en la consola (si la hay) y la escribe en `avance.txt` de la carpeta del guardado,
+/// hasta que `fin` se pone a `true`.
+fn barra(nmax: usize, dir: Option<std::path::PathBuf>, fin: &std::sync::atomic::AtomicBool) {
+    use std::io::{IsTerminal, Write};
+    use std::sync::atomic::Ordering::Relaxed;
+    let consola = std::io::stderr().is_terminal();
+    let t0 = std::time::Instant::now();
+    let mut est = Estimador {
+        clave: (0, 0, 0),
+        desde: t0,
+        hecho0: 0,
+    };
+    let mut ultimo_archivo = t0 - std::time::Duration::from_secs(60);
+    let mut lejana_desde: Option<std::time::Instant> = None;
+    while !fin.load(Relaxed) {
+        let pasada = AV_PASADA.load(Relaxed);
+        let bits = AV_BITS.load(Relaxed);
+        let n = bforthen::torres::AV_N.load(Relaxed);
+        let fase = bforthen::torres::AV_FASE.load(Relaxed);
+        let total = bforthen::torres::AV_TOTAL.load(Relaxed).max(1);
+        let hecho = bforthen::torres::AV_HECHO.load(Relaxed).min(total);
+        let previo = bforthen::torres::AV_PREVIO
+            .each_ref()
+            .map(|a| f64::from_bits(a.load(Relaxed)));
+        let lejana = bforthen::torres::AV_LEJANA.load(Relaxed);
+        lejana_desde = match (lejana, lejana_desde) {
+            (0, _) => None,
+            (_, None) => Some(std::time::Instant::now()),
+            (_, d) => d,
+        };
+        let linea = if bforthen::torres::PAUSA.load(Relaxed) {
+            "pausando: guardando el avance… (otro Ctrl+C corta sin guardar)".to_string()
+        } else if fase == 0 || pasada == 0 {
+            "preparando (o leyendo el avance guardado)…".to_string()
+        } else {
+            let frac = hecho as f64 / total as f64;
+            let llenos = ((frac * 20.0).floor() as usize).min(20);
+            let nombre = ["generando", "normales", "monstruos"][fase - 1];
+            let (lleva, resto) = est.estimar(pasada, n, nmax, fase, hecho, total, previo);
+            let resto = resto.map_or(String::new(), |t| format!(" · quedan ≈ {}", duracion(t)));
+            let gigante = match lejana_desde {
+                Some(d) if d.elapsed().as_secs() >= 5 => format!(
+                    " · par gigante a {lejana} bits ({})",
+                    duracion(d.elapsed().as_secs_f64())
+                ),
+                _ => String::new(),
+            };
+            format!(
+                "pasada {pasada}/2 ({bits} bits) · n = {n} de {nmax} · fase {fase}/3 {nombre} [{}{}] {} %{resto} · lleva {}{gigante}",
+                "█".repeat(llenos),
+                "░".repeat(20 - llenos),
+                format!("{:.1}", 100.0 * frac).replace('.', ","),
+                duracion(lleva)
+            )
+        };
+        if consola && let Ok(mut en) = BARRA_EN_PANTALLA.lock() {
+            // una sola línea, del ancho de la ventana (una columna menos, para que no salte de
+            // línea): lo que no quepa se corta, y lo importante va delante
+            let ancho = ancho_consola().map_or(119, |w| w - 1);
+            let corta: String = linea.chars().take(ancho).collect();
+            eprint!("\r{corta:<ancho$}");
+            let _ = std::io::stderr().flush();
+            *en = true;
+        }
+        if let Some(d) = &dir
+            && ultimo_archivo.elapsed().as_secs() >= 10
+        {
+            let texto = format!(
+                "{linea}\n(en marcha desde hace {}; se actualiza cada 10 s)\n",
+                duracion(t0.elapsed().as_secs_f64())
+            );
+            let _ = std::fs::write(d.join("avance.txt"), texto);
+            ultimo_archivo = std::time::Instant::now();
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+    if let Some(d) = &dir {
+        let estado = if bforthen::torres::PAUSA.load(Relaxed) {
+            "en pausa: el avance está guardado; para seguir, el mismo comando"
+        } else {
+            "terminado"
+        };
+        let _ = std::fs::write(
+            d.join("avance.txt"),
+            format!("{estado} (tras {})\n", duracion(t0.elapsed().as_secs_f64())),
+        );
+    }
+    borrar_barra();
+}
+
+/// Quita la barra de la línea actual, para escribir otra cosa.
+fn borrar_barra() {
+    if let Ok(mut en) = BARRA_EN_PANTALLA.lock()
+        && *en
+    {
+        eprint!("\r{:119}\r", "");
+        *en = false;
+    }
+}
+
+/// Resultado de una pasada (n ≥ 13), escrito y volcado en cuanto termina.
+fn avance_de_pasada(t: &[bforthen::torres::Termino], p: u64, segundos: f64) {
+    // con la barra parada mientras se escribe
+    let mut en = BARRA_EN_PANTALLA.lock().unwrap_or_else(|e| e.into_inner());
+    if *en {
+        eprint!("\r{:119}\r", "");
+        *en = false;
+    }
+    use std::io::Write;
+    println!(
+        "pasada de {p} bits terminada a los {:.0} min:",
+        segundos / 60.0
+    );
+    for x in t.iter().filter(|x| x.n >= 13) {
+        println!(
+            "  n = {}: {} clases (cota demostrada {}), {} candidatos, {} monstruos",
+            x.n, x.valor, x.cota, x.candidatos, x.monstruos
+        );
+    }
+    let _ = std::io::stdout().flush();
+}
+
 /// Escribe las clases de cada nivel para que se puedan comprobar con otro programa: por nivel, a(n) y
 /// su horquilla; por clase, el tipo, la torre en notación prefija y E aproximado (los normales).
 fn exportar_clases(ruta: &str, t: &[bforthen::torres::Termino], p: u64) -> std::io::Result<usize> {
@@ -1173,14 +1440,93 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     }
     // las dos precisiones y el contraste son independientes: un hilo para cada uno, o uno tras otro
     // (un tercio de la memoria) desde n = 18 o con «secuencial»
-    let secuencial = nmax >= 18 || args.iter().skip(2).any(|a| a == "secuencial");
+    // guardar=carpeta: el avance de cada pasada en un archivo, para retomarla si se corta
+    let guardar = args
+        .iter()
+        .skip(2)
+        .find_map(|a| a.strip_prefix("guardar="))
+        .map(std::path::PathBuf::from);
+    let secuencial =
+        nmax >= 18 || guardar.is_some() || args.iter().skip(2).any(|a| a == "secuencial");
+    let bits0 = p;
+    let pasada = |p: u64| -> Result<(Vec<bforthen::torres::Termino>, Option<String>), String> {
+        let Some(dir) = &guardar else {
+            return Ok(bforthen::torres::calcular(nmax, p));
+        };
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let g = bforthen::torres::Guardado {
+            ruta: dir.join(format!("a198683-p{p}.estado")),
+            cada: std::time::Duration::from_secs(
+                std::env::var("BF_GUARDAR_CADA")
+                    .ok()
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(600),
+            ),
+            parar_tras: None,
+        };
+        if g.ruta.exists() {
+            borrar_barra();
+            let texto = format!(
+                "(retomando la pasada de {p} bits desde {})",
+                g.ruta.display()
+            );
+            println!("{texto}");
+            if std::io::IsTerminal::is_terminal(&std::io::stderr())
+                && !std::io::IsTerminal::is_terminal(&std::io::stdout())
+            {
+                eprintln!("{texto}");
+            }
+        }
+        AV_PASADA.store(
+            if p == bits0 { 1 } else { 2 },
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        AV_BITS.store(p, std::sync::atomic::Ordering::Relaxed);
+        bforthen::torres::AV_FASE.store(0, std::sync::atomic::Ordering::Relaxed);
+        bforthen::torres::calcular_guardando(nmax, p, 16384, Some(&g))
+    };
     if secuencial {
         println!("(pasadas una tras otra, para no triplicar la memoria)\n");
     }
+    // barra de avance (en la consola y en avance.txt) y Ctrl+C para pausar, si se guarda el avance
+    static BARRA_FIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let hilo_barra = guardar.clone().map(|dir| {
+        instalar_pausa();
+        let aviso = "(Ctrl+C o cerrar la ventana: pausa, guarda el avance y sale; para seguir, el mismo comando)";
+        println!("{aviso}\n");
+        if std::io::IsTerminal::is_terminal(&std::io::stderr()) && !std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+            eprintln!("{aviso}\n");
+        }
+        std::thread::spawn(move || barra(nmax, Some(dir), &BARRA_FIN))
+    });
+    let parar_barra = || {
+        BARRA_FIN.store(true, std::sync::atomic::Ordering::Relaxed);
+    };
+    let pasada = |p: u64| match pasada(p) {
+        Err(e) if e == bforthen::torres::PAUSADO => {
+            PAUSA_GUARDADA.store(true, std::sync::atomic::Ordering::Relaxed);
+            parar_barra();
+            borrar_barra();
+            Err(format!(
+                "en pausa: el avance está guardado en {}. Para seguir, lanza otra vez el mismo comando.",
+                guardar
+                    .as_ref()
+                    .map_or(String::new(), |d| d.display().to_string())
+            ))
+        }
+        r => r,
+    };
     let ((a, fa), t1, (b, _), contraste) = if secuencial {
-        let a = bforthen::torres::calcular(nmax, p);
+        let a = pasada(p)?;
         let t1 = t0.elapsed().as_secs_f64();
-        let b = bforthen::torres::calcular(nmax, 2 * p);
+        // en cuanto acaba una pasada, su resultado: si después se corta la ejecución, no se pierde
+        avance_de_pasada(&a.0, p, t1);
+        let b = pasada(2 * p)?;
+        avance_de_pasada(&b.0, 2 * p, t0.elapsed().as_secs_f64());
+        parar_barra();
+        if let Some(h) = hilo_barra {
+            let _ = h.join();
+        }
         let c = con_contraste.then(|| {
             let t = std::time::Instant::now();
             let r = bforthen::torres::contrastar(nmax, p, 16384);

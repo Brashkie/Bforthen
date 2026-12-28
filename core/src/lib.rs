@@ -66,6 +66,7 @@ pub mod expr;
 pub mod fingerprint;
 pub mod fit;
 pub mod formas;
+pub mod guardado;
 pub mod fortran;
 pub mod gp;
 pub mod latex;
