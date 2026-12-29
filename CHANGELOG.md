@@ -4,6 +4,18 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Resultado: a(18) = 977 801, igual a 256 y 512 bits
+
+- `bforthen torres 18 256 guardar=…` con las subtorres rehechas: 2 h 35 min (256 bits 91 min,
+  512 bits 64 min), 2,7 GB. **977 801 clases a 256 y a 512 bits**, de 1 702 461 candidatos; antes
+  977 852 / 977 847 / 977 841 según la precisión. 506 subtorres rehechas con más bits.
+- Horquilla demostrada: **969 949 ≤ a(18) ≤ 977 801** (la cota inferior es la de la pasada de 1024
+  bits; en esta, 969 876).
+- Ada: 443 fusiones de monstruos confirmadas por sustitución; 35 sin confirmar (7 en n = 17, 1 en
+  n = 16), todas (i^A)^W = (i^W)^A con rama 0, más allá de sus 1024 bits; ninguna contradicha.
+  Pruebas por muestreo en n = 18: 1000 fusiones iguales, 996 vecinas distintas (4 sin evaluar).
+- Pendiente: contraste independiente de n = 18.
+
 ### Arreglado: las subtorres con la fase perdida se rehacen con los bits que pidan
 
 - Si z^w sale «libre» porque un operando es tan grande que con los bits de la pasada su fase no se

@@ -244,8 +244,17 @@ Bforthen/
   |---|---|---|---|---|---|---|---|---|---|
   | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido | desconocido | desconocido |
   | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — | — | — |
-  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19619** | **51491** | **136447** | **364041** | ≤ 977841 (pendiente) |
-  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19607 – 19619 | 51431 – 51491 | 136008 – 136447 | 362045 – 364041 | 969949 – 977841 |
+  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19619** | **51491** | **136447** | **364041** | **977801** |
+  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19607 – 19619 | 51431 – 51491 | 136008 – 136447 | 362045 – 364041 | 969949 – 977801 |
+
+  - **a(18) = 977801 (2026-12-28, `bforthen torres 18 256 guardar=…`, 2 h 35 min, 2,7 GB):** con las
+    subtorres rehechas, **las pasadas de 256 y 512 bits dan lo mismo**, 977 801 clases de 1 702 461
+    candidatos (antes 977 852, 977 847 y 977 841 según la precisión). Horquilla demostrada:
+    **969 949 ≤ a(18) ≤ 977 801**. En las dos pasadas se rehicieron 506 subtorres con más bits.
+    Ada confirma 443 fusiones de monstruos por sustitución y no llega a confirmar 35 (y 7 en n = 17,
+    1 en n = 16), todas de la familia (i^A)^W = (i^W)^A con rama 0, que pide más de 1024 bits; no
+    contradice ninguna. Pruebas en Ada en n = 18: 1000 fusiones iguales, 996 vecinas distintas (4 sin
+    evaluar), 0 contradicciones. Sin contraste independiente todavía.
 
   - **Subtorres rehechas con los bits que pidan (2026-12-28): a(16) = 136447 y a(17) = 364041.** Si
     z^w sale «libre» porque un operando es tan grande que la fase no se decide con los bits de la
@@ -256,7 +265,7 @@ Bforthen/
     ninguna pasada: el par nuevo es (i^i)^W = (i^W)^i con ln E_W ≈ 2^1735; con 2048, 4096 y 8192
     bits i^W sale siempre «casi 1», así que W es diminuto, la rama es 0 y la igualdad es exacta.
     Ni la pasada de 1024 bits ni Ada (que sube hasta 1024) llegaban. El contraste independiente, con
-    el mismo arreglo, da también 136447. a(18) hay que recalcularlo con esta versión. Las cotas
+    el mismo arreglo, da también 136447. Con esta versión a(18) = 977801 (ver arriba). Las cotas
     inferiores de la tabla son las mejores demostradas en cualquier pasada.
   - **Pasada de 1024 bits (2026-12-28, `bforthen torres 18 512 guardar=…`, 1 h 54 min): a(17) también
     baja, de 364 049 a 364 048, y a(18) a 977 841.** Horquillas: **362 045 ≤ a(17) ≤ 364 048** y
