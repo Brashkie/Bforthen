@@ -244,9 +244,20 @@ Bforthen/
   |---|---|---|---|---|---|---|---|---|---|
   | OEIS | 1 … 462 | 1152 | 2926 | desconocido | desconocido | desconocido | desconocido | desconocido | desconocido |
   | Prototipo con f64 | iguales | 1151 ✗ | 2914 ✗ | — | — | — | — | — | — |
-  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19619** | **51491** | **136448** | **364048** (inestable) | **977841** (inestable) |
-  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19607 – 19619 | 51431 – 51491 | 136008 – 136448 | 362045 – 364048 | 969949 – 977841 |
+  | **Bforthen** | iguales | 1152 | 2926 | **7541** | **19619** | **51491** | **136447** | **364041** | ≤ 977841 (pendiente) |
+  | Horquilla demostrada | — | — | — | 7540 – 7541 | 19607 – 19619 | 51431 – 51491 | 136008 – 136447 | 362045 – 364041 | 969949 – 977841 |
 
+  - **Subtorres rehechas con los bits que pidan (2026-12-28): a(16) = 136447 y a(17) = 364041.** Si
+    z^w sale «libre» porque un operando es tan grande que la fase no se decide con los bits de la
+    pasada (p. ej. ln E ≈ 2^1735: con 512 o 1024 bits el error es mayor que el número), se rehace
+    toda su subtorre desde la letra i con los bits que pide (log₂ del tamaño + 128, hasta 16384) y se
+    queda lo que salga; las bolas siguen siendo rigurosas. En n = 17 se deciden así 126 candidatos y
+    las dos pasadas, 256 y 512 bits, **vuelven a coincidir**. Baja a(16), que no había cambiado en
+    ninguna pasada: el par nuevo es (i^i)^W = (i^W)^i con ln E_W ≈ 2^1735; con 2048, 4096 y 8192
+    bits i^W sale siempre «casi 1», así que W es diminuto, la rama es 0 y la igualdad es exacta.
+    Ni la pasada de 1024 bits ni Ada (que sube hasta 1024) llegaban. El contraste independiente, con
+    el mismo arreglo, da también 136447. a(18) hay que recalcularlo con esta versión. Las cotas
+    inferiores de la tabla son las mejores demostradas en cualquier pasada.
   - **Pasada de 1024 bits (2026-12-28, `bforthen torres 18 512 guardar=…`, 1 h 54 min): a(17) también
     baja, de 364 049 a 364 048, y a(18) a 977 841.** Horquillas: **362 045 ≤ a(17) ≤ 364 048** y
     **969 949 ≤ a(18) ≤ 977 841**; las cotas inferiores de n = 14..16 también suben (19 607, 51 431,

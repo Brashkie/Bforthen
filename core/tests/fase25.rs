@@ -12,7 +12,7 @@ fn franja_de_monstruos_completa_hasta_15() {
     assert!(fallo.is_none());
     // los mismos valores y cotas que con la comparación completa
     let v: Vec<(usize, usize)> = t[12..].iter().map(|x| (x.valor, x.cota)).collect();
-    assert_eq!(v, [(7541, 7540), (19619, 19606), (51491, 51429)]);
+    assert_eq!(v, [(7541, 7540), (19619, 19606), (51491, 51430)]);
 }
 
 /// Lo mismo en n = 16, donde aparece el caso que se escapó a la primera versión: un «casi» con
@@ -25,5 +25,5 @@ fn franja_de_monstruos_completa_hasta_16() {
     unsafe { std::env::set_var("BF_COMPROBAR_FRANJA", "1") };
     let (t, fallo) = bforthen::torres::calcular(16, 256);
     assert!(fallo.is_none());
-    assert_eq!((t[15].valor, t[15].cota), (136448, 136001));
+    assert_eq!((t[15].valor, t[15].cota), (136447, 135994));
 }

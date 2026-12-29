@@ -793,6 +793,10 @@ fn ast_far(lg: Option<(Ordering, Real)>, e: &Complex, p: u64) -> bool {
 
 /// Contadores de tiempo de las herramientas de separación (con `BF_PERFIL`): llamadas, éxitos y
 /// nanosegundos de escalar con más bits (0), la partición E₀ + δ (1) y la evaluación lejana (2).
+/// Candidatos que con los bits de la pasada salían libres y se decidieron rehaciendo su subtorre con
+/// más bits (ver `recalcular`).
+pub static RECALCULADAS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub static PERFIL: [[std::sync::atomic::AtomicU64; 3]; 3] =
     [const { [const { std::sync::atomic::AtomicU64::new(0) }; 3] }; 3];
 
@@ -1544,6 +1548,79 @@ fn im_de(vals: &[Val], i: usize) -> f64 {
     }
 }
 
+/// Bits que pediría z^w para no perder la fase: con un operando astronómico de ln ≈ 2^m (o un
+/// exponente normal de ≈ 2^m), unos m + 128. `None` si ningún operando lo dice.
+fn bits_pedidos(vals: &[Val], z: usize, w: usize) -> Option<u64> {
+    let tam = |v: &Val| match v {
+        Val::Fin(x) | Val::Ast(x) => Some(x.re.top().max(x.im.top()).unwrap_or(0).max(0) as u64),
+        _ => None,
+    };
+    let m = tam(&vals[z]).into_iter().chain(tam(&vals[w])).max()?;
+    Some(m + 128)
+}
+
+/// z^w recalculado con `q` bits desde la letra i: rehace con `q` bits toda la subtorre de z y de w
+/// (por `orig`) y la potencia final. Para cuando con los bits de la pasada la fase no se decide;
+/// las bolas siguen siendo rigurosas, así que lo que salga vale.
+fn recalcular(
+    orig: &[(usize, usize)],
+    fid: &[Option<u32>],
+    formas: &mut Formas,
+    z: usize,
+    w: usize,
+    q: u64,
+    pmax: u64,
+) -> Result<Val, String> {
+    struct L<'a> {
+        orig: &'a [(usize, usize)],
+        fid0: &'a [Option<u32>],
+        vals: Vec<Val>,
+        fid: Vec<Option<u32>>,
+        idx: std::collections::HashMap<usize, usize>,
+        imlog: std::collections::HashMap<usize, Option<(Ordering, Real)>>,
+    }
+    fn pot(
+        l: &mut L,
+        formas: &mut Formas,
+        a: usize,
+        b: usize,
+        q: u64,
+        pmax: u64,
+    ) -> Result<Val, String> {
+        let (ja, jb) = (sub(l, formas, a, q, pmax)?, sub(l, formas, b, q, pmax)?);
+        let mut cx = Ctx {
+            vals: &l.vals,
+            fid: &l.fid,
+            formas,
+            p: q,
+            pmax,
+            imlog: &mut l.imlog,
+        };
+        power(&mut cx, ja, jb)
+    }
+    fn sub(l: &mut L, formas: &mut Formas, i: usize, q: u64, pmax: u64) -> Result<usize, String> {
+        if let Some(&j) = l.idx.get(&i) {
+            return Ok(j);
+        }
+        let (a, b) = l.orig[i];
+        let v = pot(l, formas, a, b, q, pmax)?;
+        let v = afinar(v, l.fid0[i], formas, q, pmax);
+        l.vals.push(v);
+        l.fid.push(l.fid0[i]);
+        l.idx.insert(i, l.vals.len() - 1);
+        Ok(l.vals.len() - 1)
+    }
+    let mut l = L {
+        orig,
+        fid0: fid,
+        vals: vec![Val::Fin(Complex::from_i64(1, 0))],
+        fid: vec![fid[0]],
+        idx: [(0, 0)].into(),
+        imlog: Default::default(),
+    };
+    pot(&mut l, formas, z, w, q, pmax)
+}
+
 /// Fase 0: los candidatos z^w del nivel n, ya clasificados (normales ordenados por Im E).
 fn generar_nivel(
     e: &mut Estado,
@@ -1571,6 +1648,19 @@ fn generar_nivel(
                         imlog,
                     };
                     power(&mut cx, z, w)
+                };
+                // fuera del método con estos bits: si un operando es tan grande que con más bits
+                // se decidiría, se rehace la subtorre con los que pida (hasta pmax)
+                let r = match (r, bits_pedidos(&e.vals, z, w)) {
+                    (Err(m), Some(b)) if b > p && b <= pmax => {
+                        let q = b.next_power_of_two();
+                        let r2 = recalcular(&e.orig, &e.fid, &mut e.formas, z, w, q, pmax);
+                        if r2.is_ok() {
+                            RECALCULADAS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        r2.map_err(|_| m)
+                    }
+                    (r, _) => r,
                 };
                 let (v, f) = match r {
                     Ok(v) => (v, form_of(&mut e.formas, &e.vals, &e.fid, z, w, p, pmax)),
@@ -2653,6 +2743,7 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
     let mut formas = Formas::new();
     let mut vals: Vec<Val> = vec![Val::Fin(Complex::from_i64(1, 0))];
     let mut fid: Vec<Option<u32>> = vec![Some(formas.intern(Form::constant((1, 0))))];
+    let mut orig: Vec<(usize, usize)> = vec![(0, 0)];
     let mut sets: Vec<Vec<usize>> = vec![vec![], vec![0]];
     let mut out = vec![];
     let pe = 1024;
@@ -2673,6 +2764,14 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
                         };
                         power(&mut cx, z, w)
                     };
+                    // como en el cálculo: si con más bits se decidiría, se rehace la subtorre
+                    let r = match (r, bits_pedidos(&vals, z, w)) {
+                        (Err(m), Some(b)) if b > p && b <= pmax => {
+                            recalcular(&orig, &fid, &mut formas, z, w, b.next_power_of_two(), pmax)
+                                .map_err(|_| m)
+                        }
+                        (r, _) => r,
+                    };
                     let (v, f) = match r {
                         Ok(v) => (v, form_of(&mut formas, &vals, &fid, z, w, p, pmax)),
                         Err(_) => (
@@ -2684,6 +2783,7 @@ pub fn contrastar(nmax: usize, p: u64, pmax: u64) -> (Vec<Contraste>, Option<Str
                     vals.push(v);
                     fid.push(f);
                     cand.push(vals.len() - 1);
+                    orig.push((z, w));
                 }
             }
         }

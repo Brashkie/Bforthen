@@ -293,15 +293,16 @@ fn a198683_a15_con_horquilla_rigurosa() {
     assert!(x.sospechosas.is_empty(), "{:?}", x.sospechosas);
     assert!(x.por_rama > 0);
     assert_eq!(x.valor - x.indecisos, 51356);
-    assert_eq!(x.cota, 51429);
+    assert_eq!(x.cota, 51430);
     // Ada, con reglas y aritmética independientes, da la misma partición de los monstruos
     if bforthen::ada::path().is_some() {
         let c = bforthen::ada::contrastar(&t).unwrap();
         assert!(c.iter().all(|x| x.coincide()), "{c:?}");
         assert_eq!(c.last().map(|x| x.clases_ada), Some(141));
     }
-    // candidatos libres (fuera del método): nada se afirma de ellos
-    assert_eq!(x.tipos.iter().filter(|&&k| k == "libre").count(), 12);
+    // candidatos libres (fuera del método): nada se afirma de ellos; 2 de los 12 de antes se
+    // deciden rehaciendo su subtorre con más bits
+    assert_eq!(x.tipos.iter().filter(|&&k| k == "libre").count(), 10);
 }
 
 /// Con el entero de rama k desconocido, Λ = E − 4K con K simbólico. K depende solo de Re E, y eso

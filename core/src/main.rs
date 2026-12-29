@@ -1624,6 +1624,10 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
                 c[2].load(Relaxed) as f64 / 1e9
             );
         }
+        println!(
+            "  perfil libres decididos con más bits: {}",
+            bforthen::torres::RECALCULADAS.load(Relaxed)
+        );
     }
     for x in a.iter().filter(|x| x.n >= 12) {
         let [g, nn, m] = x.segundos;
@@ -1721,9 +1725,15 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
                         c.clases_rust,
                         c.por_sustitucion,
                         if c.coincide() {
-                            "coinciden"
+                            "coinciden".to_string()
+                        } else if c.solo_ada.is_empty() && c.evaluables.is_empty() {
+                            // Ada solo sube hasta 1024 bits: no confirmar no es contradecir
+                            format!(
+                                "Ada no llega a confirmar {} fusiones de Rust (no las contradice)",
+                                c.solo_rust.len()
+                            )
                         } else {
-                            "DIFIEREN"
+                            "DIFIEREN".to_string()
                         }
                     );
                     for (que, l) in [("Rust", &c.solo_rust), ("Ada", &c.solo_ada)] {

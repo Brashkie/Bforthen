@@ -4,6 +4,27 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Arreglado: las subtorres con la fase perdida se rehacen con los bits que pidan
+
+- Si z^w sale «libre» porque un operando es tan grande que con los bits de la pasada su fase no se
+  decide (p. ej. ln E ≈ 2^1735), se rehace toda la subtorre desde la letra i con log₂ del tamaño + 128
+  bits (hasta 16384) y se queda lo que salga (`recalcular` en `torres.rs`; también en el contraste).
+- **a(16) baja de 136 448 a 136 447 y a(17) de 364 049 a 364 041**, y las pasadas de 256 y 512 bits
+  vuelven a coincidir en n ≤ 17. El par nuevo de n = 16, (i^i)^W = (i^W)^i, se comprobó a mano con
+  `bforthen torre` a 2048, 4096 y 8192 bits: i^W sale siempre «casi 1», la rama es 0 y la igualdad
+  es exacta. El contraste independiente también da 136 447. n = 15: mismas cuentas, cota inferior
+  51 429 → 51 430.
+- Tiempo: n = 15 48 s (antes 58 s); n = 17 completo 1863 s (antes 1890 s): rehacer las subtorres
+  apenas cuesta (126 en n = 17).
+- El veredicto de Ada dice «Ada no llega a confirmar N fusiones de Rust (no las contradice)» cuando
+  solo es eso: Ada sube hasta 1024 bits.
+- Probado y descartado: decidir la rama de una base monstruo evaluando su forma (sin efecto en
+  n = 15 ni n = 17).
+- Con `BF_PERFIL`: «perfil libres decididos con más bits».
+- Contrapartida: la cota inferior de n = 16 en la pasada de 256 bits sola baja de 136 001 a 135 994
+  (la cota es un reparto voraz de los indecisos y cambia con ellos). Sigue siendo una cota
+  demostrada, y la mejor conocida, 136 008, es la de la pasada de 1024 bits.
+
 ### Resultado: a(18) entre 969 949 y 977 841; a(17) baja a 364 048 como mucho
 
 - **Pasada de 1024 bits** (`bforthen torres 18 512 guardar=…`, 1 h 54 min; la de 512 se cargó del

@@ -166,7 +166,8 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
       partición en n = 12..16.
     - ~~a(17)~~: hecho (2026-12-19): **364049**, horquilla demostrada [362017, 364049], contraste y
       Ada iguales; 40 minutos y 4 GB.
-    - ~~a(18)~~: hecho (2026-12-28), como horquilla. Con 1024 bits: **969949 ≤ a(18) ≤ 977841**, y a(17)
+    - a(18): pendiente de recalcular con las subtorres rehechas con los bits que pidan (2026-12-28),
+      que bajan a(16) a 136447 y a(17) a 364041 y dejan iguales las pasadas de 256 y 512 bits. Antes, con 1024 bits: **969949 ≤ a(18) ≤ 977841**, y a(17)
       baja a **362045 ≤ a(17) ≤ 364048** (antes 364049). Siguiente: decidir las ramas de (i^i)^W = (i^W)^i
       con los bits que pidan. Primera pasada: **969848 ≤ a(18) ≤ 977847** (977852 clases a 256
       bits, 977847 a 512: aún cambia con la precisión). Las 5 de diferencia son pares (i^i)^W = (i^W)^i
