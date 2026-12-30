@@ -577,15 +577,26 @@ pub fn search(k: i64, threads: usize) -> SearchReport {
     let mut stats = Vec::new();
     let mut findings = Vec::new();
     for fam in families(k) {
-        let res = parallel(fam.members.len(), threads, |i| {
-            let cf = &fam.members[i];
-            let fast = zk::cf_f64(&cf.a, &cf.b);
-            let hit = match fast {
-                Fast::Converged(x, e) => table.lookup(x, (2.0 * e).max(1e-11)),
-                _ => None,
-            };
-            (fast, hit)
-        });
+        // de cuatro en cuatro (`cf_f64_x4`: mismo resultado que una a una, ~3 veces más rápido)
+        let res: Vec<(Fast, Option<(usize, Mobius)>)> =
+            parallel(fam.members.len().div_ceil(4), threads, |c| {
+                let grupo = &fam.members[4 * c..(4 * c + 4).min(fam.members.len())];
+                let pares: Vec<(&[i64], &[i64])> =
+                    grupo.iter().map(|cf| (&cf.a[..], &cf.b[..])).collect();
+                zk::cf_f64_x4(&pares)
+                    .into_iter()
+                    .map(|fast| {
+                        let hit = match fast {
+                            Fast::Converged(x, e) => table.lookup(x, (2.0 * e).max(1e-11)),
+                            _ => None,
+                        };
+                        (fast, hit)
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .into_iter()
+            .flatten()
+            .collect();
         let mut st = FamilyStats {
             name: fam.name,
             desc: fam.desc.clone(),

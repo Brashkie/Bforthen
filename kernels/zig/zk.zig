@@ -224,6 +224,13 @@ export fn zk_cf_f64(a: [*]const i64, na: usize, b: [*]const i64, nb: usize, out:
     return if (rel_err.* <= 1e-10) 0 else 2;
 }
 
+// cuatro fracciones a la vez: `cf4.zig` (también se compila aparte con AVX2, ver build.rs)
+const cf4 = @import("cf4.zig");
+
+export fn zk_cf_f64_x4(a: [*]const i64, na: [*]const usize, b: [*]const i64, nb: [*]const usize, out: [*]f64, rel_err: [*]f64, st: [*]c_int) void {
+    cf4.cf4(a, na, b, nb, out, rel_err, st);
+}
+
 /// Cifras decimales de coincidencia entre |x − y| y |y| (máximo 36).
 fn digits(x: f128, y: f128) f64 {
     const d = absT(f128, x - y);

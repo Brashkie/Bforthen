@@ -55,7 +55,7 @@ Todo lo demás (enteros grandes, hashing, generadores aleatorios, analizadores�
 |---|---|
 | **Rust** | Núcleo: AST, enumeración paralela, deduplicación, demostradores, orquestación |
 | **ASM x86-64** | Multiplicación módulo 2⁶¹ − 1 (huellas) y MCD binario (`kernels/asm/`) |
-| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2, módulo 3 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64`/`f128`, redes de ordenación, producto (Karatsuba y NTT) y división (Knuth) de enteros grandes |
+| **Zig** | Kernels calientes: búsqueda de algoritmos de matrices (SIMD, enteros, módulo 2, módulo 3 y simétrica Z₃), evaluador de la búsqueda evolutiva, fracciones continuas en `f64` (de cuatro en cuatro, con AVX2 si la CPU lo tiene) y `f128`, redes de ordenación, producto (Karatsuba y NTT) y división (Knuth) de enteros grandes |
 | **C** | Biblioteca de 39 algoritmos clásicos con enteros grandes propios (generadores de sucesiones) |
 | **Fortran** | Verificador independiente: fracciones continuas en `real(16)`, algoritmos de matrices (ecuaciones de Brent) y tercera vía de OEIS A198683 en `complex(16)` |
 | **Ada/SPARK** | Referencia demostrada formalmente (SPARK) de la aritmética del ASM y de los factores del kernel de matrices; contraste independiente (Ada 2022, sin prueba formal) de los monstruos de OEIS A198683 |
@@ -83,7 +83,7 @@ Bforthen/
 ├── core/            Rust + ASM: núcleo del motor
 ├── kernels/
 │   ├── asm/         ASM x86-64: kernels en ensamblador propio (bf_x86_64.S)
-│   ├── zig/         Zig: matrices (flips.zig), evaluador evolutivo (gpeval.zig), f128 (zk.zig), enteros grandes (bignum.zig, ntt.zig)
+│   ├── zig/         Zig: matrices (flips.zig), evaluador evolutivo (gpeval.zig), f128 (zk.zig), fracciones de cuatro en cuatro (cf4.zig, y zk_v3.zig para AVX2), enteros grandes (bignum.zig, ntt.zig)
 │   └── c/           C: biblioteca de algoritmos clásicos
 ├── verify/
 │   ├── fortran/     Fortran: verificador independiente (real(16), ecuaciones de Brent, A198683)
@@ -122,6 +122,10 @@ Bforthen/
   verificador independiente en Fortran (`real(16)`). En 1,9 s, la búsqueda redescubre las
   fracciones de Euler (e), Brouncker (π) y Apéry (ζ(3) y ζ(2)), junto con otras 33 identidades,
   confirmadas con 24–31 cifras. Registro en `discoveries/fracciones.log`.
+  **Más rápida (2026-12-29):** el kernel evalúa cuatro fracciones a la vez (`kernels/zig/cf4.zig`), en
+  SSE2 o, si la CPU lo admite, en AVX2 (compilado aparte para x86-64-v3 y elegido en marcha). Mismo
+  resultado bit a bit: de 33,5 a 13,5 µs por fracción sin AVX2 y a 9,9 µs con AVX2 (3,4 veces), y la
+  búsqueda `bforthen fracciones 7` pasa de 2,14 s a 0,65 s con la misma salida.
 
 - **Fase 0.7 ✅:** prueba formal en Ada/SPARK. `gnatprove` demuestra, para toda entrada, que la
   multiplicación módulo 2⁶¹ − 1 es correcta y, desde 2026-12, también las operaciones de factores

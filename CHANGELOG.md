@@ -4,6 +4,23 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Más rápido: fracciones continuas de cuatro en cuatro, con AVX2 si hay
+
+- Kernel nuevo `zk_cf_f64_x4` (`kernels/zig/cf4.zig`): cuatro fracciones en los cuatro carriles de
+  un vector, así sus recurrencias (cadenas de ~8 ciclos por vuelta) avanzan a la vez. Mismas
+  operaciones y en el mismo orden que `zk_cf_f64`, sin FMA: resultado idéntico bit a bit (prueba
+  nueva `fase28`, 1203 fracciones con grados distintos, divergentes y lentas, base y AVX2).
+- El reescalado de p y q solo se hace si algún carril lo necesita (13,9 → 13,3 µs).
+- Biblioteca aparte `libzk_v3` (`kernels/zig/zk_v3.zig`, mismo código compilado con
+  `-mcpu=x86_64_v3`); Rust la elige si la CPU tiene todo lo de x86-64-v3, y `BF_SIN_AVX2` la apaga.
+- Medido (`bforthen medir`, i5-10400, 1 hilo, misma huella): 33,5 µs por fracción una a una, 13,5
+  de cuatro en cuatro, **9,9 con AVX2 (3,4 veces)**. `bforthen fracciones 5`: búsqueda 0,63 → 0,17 s;
+  `fracciones 7`: 2,14 → 0,65 s; salida idéntica en los dos. Ahora pesa más la confirmación en f128 y
+  Fortran (~1,2 s).
+- Por lenguaje: Zig (`cf4.zig`, `zk_v3.zig`, `zk.zig`), Rust (`zk.rs`, `cf.rs`, `medir.rs`,
+  `build.rs`). ASM, C, Fortran y Ada sin cambios. 152 pruebas, 0 fallos, 2 ignoradas; clippy sin
+  avisos.
+
 ### Resultado: a(18) = 977 801, igual a 256 y 512 bits
 
 - `bforthen torres 18 256 guardar=…` con las subtorres rehechas: 2 h 35 min (256 bits 91 min,
@@ -15,6 +32,12 @@ Cada versión lista lo añadido, cambiado y corregido.
   n = 16), todas (i^A)^W = (i^W)^A con rama 0, más allá de sus 1024 bits; ninguna contradicha.
   Pruebas por muestreo en n = 18: 1000 fusiones iguales, 996 vecinas distintas (4 sin evaluar).
 - Pendiente: contraste independiente de n = 18.
+
+### Probado y descartado: MCD en ASM con BMI2
+
+- Variante de `bf_gcd_u64` con `tzcnt` + `shrx` (cadena de 5 ciclos por vuelta en vez de 6, en
+  teoría): 65–69 ns frente a 65–70 ns por llamada en un i5-10400, dentro del ruido. Se quitó; el
+  kernel queda como estaba.
 
 ### Arreglado: las subtorres con la fase perdida se rehacen con los bits que pidan
 

@@ -19,6 +19,32 @@ unsafe extern "C" {
         out: *mut f64,
         rel_err: *mut f64,
     ) -> c_int;
+    fn zk_cf_f64_x4(
+        a: *const i64,
+        na: *const usize,
+        b: *const i64,
+        nb: *const usize,
+        out: *mut f64,
+        rel_err: *mut f64,
+        st: *mut c_int,
+    );
+}
+
+// Misma firma, compilada para x86-64-v3 (AVX2) en `libzk_v3` (kernels/zig/zk_v3.zig).
+#[cfg(target_arch = "x86_64")]
+unsafe extern "C" {
+    fn zk_cf_f64_x4_v3(
+        a: *const i64,
+        na: *const usize,
+        b: *const i64,
+        nb: *const usize,
+        out: *mut f64,
+        rel_err: *mut f64,
+        st: *mut c_int,
+    );
+}
+
+unsafe extern "C" {
     #[allow(clippy::too_many_arguments)]
     fn zk_cf_f128_check(
         a: *const i64,
@@ -182,6 +208,95 @@ pub fn cf_f64(a: &[i64], b: &[i64]) -> Fast {
         1 => Fast::Diverged,
         _ => Fast::Slow(v, e),
     }
+}
+
+type Cf4 = unsafe extern "C" fn(
+    *const i64,
+    *const usize,
+    *const i64,
+    *const usize,
+    *mut f64,
+    *mut f64,
+    *mut c_int,
+);
+const CF4_BASE: Cf4 = zk_cf_f64_x4;
+#[cfg(target_arch = "x86_64")]
+const CF4_V3: Cf4 = zk_cf_f64_x4_v3;
+#[cfg(not(target_arch = "x86_64"))]
+const CF4_V3: Cf4 = zk_cf_f64_x4;
+
+/// 0: sin decidir, 1: versión base, 2: AVX2 (x86-64-v3).
+static MODO_CF4: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// Elige (o no) la versión AVX2 de [`cf_f64_x4`]. Solo se activa si la CPU tiene todo lo que pide
+/// x86-64-v3; desactivarla sirve para medir. `BF_SIN_AVX2` la desactiva por defecto.
+pub fn usar_avx2(on: bool) {
+    #[cfg(target_arch = "x86_64")]
+    let on = on && cpu_v3();
+    #[cfg(not(target_arch = "x86_64"))]
+    let on = false;
+    MODO_CF4.store(if on { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// ¿Tiene la CPU todo lo que el compilador puede usar con `-mcpu=x86_64_v3`?
+#[cfg(target_arch = "x86_64")]
+fn cpu_v3() -> bool {
+    use std::arch::is_x86_feature_detected as hay;
+    hay!("avx")
+        && hay!("avx2")
+        && hay!("bmi1")
+        && hay!("bmi2")
+        && hay!("fma")
+        && hay!("lzcnt")
+        && hay!("movbe")
+        && hay!("f16c")
+}
+
+fn usa_avx2() -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    if MODO_CF4.load(Relaxed) == 0 {
+        usar_avx2(std::env::var_os("BF_SIN_AVX2").is_none());
+    }
+    MODO_CF4.load(Relaxed) == 2
+}
+
+/// Evalúa hasta 4 fracciones a la vez (kernel `zk_cf_f64_x4`): mismo resultado, bit a bit, que
+/// llamar a [`cf_f64`] con cada una, pero las cuatro recurrencias avanzan en paralelo.
+pub fn cf_f64_x4(cfs: &[(&[i64], &[i64])]) -> Vec<Fast> {
+    assert!(!cfs.is_empty() && cfs.len() <= 4);
+    let (mut a, mut b) = ([0i64; 64], [0i64; 64]);
+    let (mut na, mut nb) = ([0usize; 4], [0usize; 4]);
+    for j in 0..4 {
+        // carriles sobrantes: copia del primero (se descartan)
+        let (x, y) = cfs[j.min(cfs.len() - 1)];
+        assert!(nonempty(x) && nonempty(y));
+        a[16 * j..16 * j + x.len()].copy_from_slice(x);
+        b[16 * j..16 * j + y.len()].copy_from_slice(y);
+        na[j] = x.len();
+        nb[j] = y.len();
+    }
+    let (mut v, mut e, mut st) = ([0.0f64; 4], [0.0f64; 4], [0 as c_int; 4]);
+    let f = if usa_avx2() { CF4_V3 } else { CF4_BASE };
+    // SAFETY: cuatro bloques de 16 coeficientes y salidas de 4, válidos durante la llamada; la
+    // versión AVX2 solo se elige si la CPU la admite.
+    unsafe {
+        f(
+            a.as_ptr(),
+            na.as_ptr(),
+            b.as_ptr(),
+            nb.as_ptr(),
+            v.as_mut_ptr(),
+            e.as_mut_ptr(),
+            st.as_mut_ptr(),
+        )
+    };
+    (0..cfs.len())
+        .map(|j| match st[j] {
+            0 => Fast::Converged(v[j], e[j]),
+            1 => Fast::Diverged,
+            _ => Fast::Slow(v[j], e[j]),
+        })
+        .collect()
 }
 
 /// Confirmación en f128 de `fracción = (p + q·c) / (r + s·c)`.

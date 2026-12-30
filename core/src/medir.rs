@@ -228,6 +228,38 @@ pub fn run(scale: u64) -> Vec<Row> {
         unit: "fracción",
         print,
     });
+    // las mismas fracciones, de cuatro en cuatro (la huella debe ser la misma)
+    let bits = |f: &crate::zk::Fast| match f {
+        crate::zk::Fast::Converged(v, _) => v.to_bits(),
+        _ => 0,
+    };
+    let chunks: Vec<Vec<(&[i64], &[i64])>> = cfs
+        .chunks(4)
+        .map(|c| c.iter().map(|(a, b)| (&a[..], &b[..])).collect())
+        .collect();
+    for (avx2, kernel) in [
+        (false, "fracción continua f64 ×4 (zk_cf_f64_x4)"),
+        (true, "fracción continua f64 ×4 AVX2 (si hay)"),
+    ] {
+        crate::zk::usar_avx2(avx2);
+        let (ns4, _) = time(&chunks, ms, |c| {
+            crate::zk::cf_f64_x4(c)
+                .iter()
+                .fold(0, |h, f| fnv(h, bits(f)))
+        });
+        let print = chunks
+            .iter()
+            .flat_map(|c| crate::zk::cf_f64_x4(c))
+            .fold(0xcbf2_9ce4_8422_2325, |h, f| fnv(h, bits(&f)));
+        rows.push(Row {
+            kernel,
+            lang: "Zig",
+            ns: ns4 * chunks.len() as f64 / cfs.len() as f64,
+            unit: "fracción",
+            print,
+        });
+    }
+    crate::zk::usar_avx2(std::env::var_os("BF_SIN_AVX2").is_none());
 
     // grafo de flips (enteros, módulo 2 y simétrico): objetivo inalcanzable, flips fijos, mejor
     // de 3. 3×3×3 tiene ~25 términos; 5×5×5 más de 100, donde pesa la búsqueda de parejas. En el

@@ -139,6 +139,31 @@ fn build_zig(
         .arg(emit)
         .current_dir(out));
     println!("cargo:rustc-link-lib=static=zk");
+
+    // En x86-64, los kernels que ganan con AVX2 (`zk_v3.zig`) van en otra biblioteca compilada
+    // para x86-64-v3; Rust solo la llama si la CPU lo admite. Sin compiler-rt: ya lo trae `zk`.
+    if ztarget.starts_with("x86_64") {
+        let lib = out.join(if msvc { "zk_v3.lib" } else { "libzk_v3.a" });
+        let _ = std::fs::remove_file(&lib);
+        let mut emit = std::ffi::OsString::from("-femit-bin=");
+        emit.push(&lib);
+        run(Command::new(zig)
+            .args([
+                "build-lib",
+                "-static",
+                "-O",
+                "ReleaseFast",
+                "-target",
+                ztarget,
+                "-mcpu",
+                "x86_64_v3",
+            ])
+            .args(["-fno-compiler-rt", "-fno-emit-h"])
+            .arg(src.with_file_name("zk_v3.zig"))
+            .arg(emit)
+            .current_dir(out));
+        println!("cargo:rustc-link-lib=static=zk_v3");
+    }
 }
 
 /// Verificador Fortran (`verify/fortran/cfverify.f90`): ejecutable aparte. Es opcional: si
