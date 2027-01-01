@@ -68,10 +68,14 @@ Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por 
   CONJETURA (P ≫ 30).
 - **Independencia del método.** Zig y Fortran aceleran la convergencia con el mismo algoritmo;
   conviene que Fortran use otro (por ejemplo, evaluación hacia atrás con estimación de la cola).
-- **Familias más amplias.** Grados mayores sin estructura impuesta y más constantes (Catalan G,
-  ζ(5), √2, φ…), con búsqueda *meet-in-the-middle* para no recorrer todo el espacio.
-- **Novedad.** Comparar cada hallazgo con una biblioteca local más grande de fracciones conocidas,
-  en lugar de las 4 de control actuales.
+- **Familias más amplias.** En parte (2027-01-01): Catalan G y las familias cuadrática-cuártica y
+  cúbica-séxtica (1 065 148 fracciones en 2,2 s); después ln 3, ζ(5) y la familia simétrica de grado
+  5 y 10, generada al vuelo (3,5 millones). Faltan grados mayores sin estructura impuesta y búsqueda
+  *meet-in-the-middle* para no recorrer todo el espacio.
+- **Novedad.** En parte (2027-01-01): el catálogo reconoce familias publicadas por su forma
+  (Naccache y Yifrach-Stav para G; Euler para ζ(s)), 5 fracciones de control y las equivalentes a
+  otra más sencilla (c(n) = n + r). Revisadas: 9 de 20 conocidas o equivalentes. Quedan sin
+  localizar 5 (3 para ζ(2), 2 para ln 2, con b(n) = −k·n³(n + c)) y 6 lineales para ln 3.
 - **Fracciones que convergen despacio sin alternar** (error monótono ~1/n con términos
   logarítmicos): hoy se quedan como «lentas» (21 295 de la familia lineal-cuadrática).
 

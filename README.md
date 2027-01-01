@@ -126,6 +126,24 @@ Bforthen/
   SSE2 o, si la CPU lo admite, en AVX2 (compilado aparte para x86-64-v3 y elegido en marcha). Mismo
   resultado bit a bit: de 33,5 a 13,5 µs por fracción sin AVX2 y a 9,9 µs con AVX2 (3,4 veces), y la
   búsqueda `bforthen fracciones 7` pasa de 2,14 s a 0,65 s con la misma salida.
+  **Más amplia (2027-01-01):** constante de Catalan G (Zig: fórmula de Ramanujan; Fortran: serie
+  alternada acelerada, otra vía) y dos familias nuevas, cuadrática-cuártica y cúbica-séxtica:
+  1 065 148 fracciones en 2,2 s (`bforthen fracciones 7`). Salen 13 identidades más (56 en total,
+  todas confirmadas con 24–32 cifras por Zig f128 y Fortran real(16)), entre ellas 3 para G. **No
+  son nuevas:** las tres de G son de la familia publicada de Naccache y Yifrach-Stav
+  ([arXiv:2210.15669](https://arxiv.org/abs/2210.15669)) y la de 8/π² (a(n) = 3n² + 3n + 1,
+  b(n) = −2n⁴ + n³) es una conjetura de la Ramanujan Machine demostrada en
+  [arXiv:2602.03027](https://arxiv.org/abs/2602.03027). El motor las reconoce ahora solo (catálogo
+  de conocidas con familias de parámetros). Las otras 9 (para π, ζ(2) y ln 2) quedan «por revisar
+  contra la literatura» en `discoveries/fracciones.log`.
+  **Más constantes y grado mayor (2027-01-01):** ln 3 y ζ(5) (otra vez, Zig y Fortran por caminos
+  distintos) y una familia simétrica de grado 5 y 10 pensada para ζ(5), generada al vuelo: 4,5
+  millones de fracciones en 12,5 s. La única de ζ(5) es la fracción de Euler de la serie
+  Σ 1/k⁵ (a(n) = n⁵ + (n+1)⁵, b(n) = −n¹⁰), conocida. El motor detecta ahora también las fracciones
+  equivalentes a otra más sencilla (multiplicadas por c(n) = n + r): 4 de las 13 «nuevas» de la
+  pasada anterior lo eran. Revisadas contra la literatura: 9 de 20 son conocidas o equivalentes;
+  quedan 5 sin localizar (3 para ζ(2) y 2 para ln 2, con b(n) = −k·n³(n + c)) y 6 lineales para
+  ln 3, probablemente de la familia clásica de Euler y Gauss para logaritmos.
 
 - **Fase 0.7 ✅:** prueba formal en Ada/SPARK. `gnatprove` demuestra, para toda entrada, que la
   multiplicación módulo 2⁶¹ − 1 es correcta y, desde 2026-12, también las operaciones de factores

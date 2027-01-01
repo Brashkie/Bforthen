@@ -88,11 +88,56 @@ impl Cf {
     pub fn degree(&self) -> (usize, usize) {
         (self.a.len() - 1, self.b.len() - 1)
     }
+    /// Las fracciones más sencillas de las que esta es una transformación de equivalencia con
+    /// c(n) = n + r (1 ≤ r ≤ 12): a(n) = c(n)·a'(n) y b(n) = c(n)·c(n − 1)·b'(n). Tienen el mismo
+    /// valor salvo el factor c(0) = r, así que no son una fórmula distinta. Se quitan factores
+    /// mientras se pueda, y se devuelven todas las reducidas, de la más cercana a la más simple.
+    pub fn reductions(&self) -> Vec<(Cf, i64)> {
+        let mut out = Vec::new();
+        let (mut cf, mut scale) = (self.clone(), 1i64);
+        'fuera: loop {
+            for r in 1..=12 {
+                let Some(a) = divide_root(&cf.a, -r) else {
+                    continue;
+                };
+                let Some(b) = divide_root(&cf.b, -r).and_then(|b| divide_root(&b, 1 - r)) else {
+                    continue;
+                };
+                scale = scale.saturating_mul(r);
+                cf = Cf::new(a, b);
+                out.push((cf.clone(), scale));
+                continue 'fuera;
+            }
+            return out;
+        }
+    }
+}
+
+/// p(n)/(n − root) si la división es exacta (Ruffini) y p no es constante.
+fn divide_root(c: &[i64], root: i64) -> Option<Vec<i64>> {
+    if c.len() < 2 {
+        return None;
+    }
+    let mut q = vec![0i64; c.len() - 1];
+    let mut acc = 0i64;
+    for k in (1..c.len()).rev() {
+        acc = acc.checked_mul(root)?.checked_add(c[k])?;
+        q[k - 1] = acc;
+    }
+    (acc.checked_mul(root)?.checked_add(c[0])? == 0).then_some(q)
 }
 
 /// Polinomio en notación legible: `34n³ + 51n² + 27n + 5`.
 pub fn show_poly(c: &[i64]) -> String {
-    const SUP: [&str; 10] = ["", "", "²", "³", "⁴", "⁵", "⁶", "⁷", "⁸", "⁹"];
+    // exponente en superíndice, con las cifras que haga falta (n¹⁰, n¹⁵)
+    let sup = |k: usize| -> String {
+        const D: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+        if k == 1 {
+            String::new()
+        } else {
+            k.to_string().chars().map(|c| D[c as usize - '0' as usize]).collect()
+        }
+    };
     let mut s = String::new();
     for (k, &x) in c.iter().enumerate().rev() {
         if x == 0 {
@@ -111,7 +156,7 @@ pub fn show_poly(c: &[i64]) -> String {
         }
         if k >= 1 {
             s.push('n');
-            s.push_str(SUP.get(k).copied().unwrap_or("^?"));
+            s.push_str(&sup(k));
         }
     }
     if s.is_empty() { "0".into() } else { s }
@@ -196,6 +241,9 @@ pub fn constants() -> Vec<Constant> {
                 "zeta2" => "ζ(2)",
                 "zeta3" => "ζ(3)",
                 "ln2" => "ln 2",
+                "catalan" => "G",
+                "ln3" => "ln 3",
+                "zeta5" => "ζ(5)",
                 other => other,
             }
             .to_string();
@@ -258,10 +306,18 @@ impl Mobius {
         let wrap = |x: String| {
             if x.contains(' ') { format!("({x})") } else { x }
         };
+        // el denominador también va entre paréntesis si es «2G» o «3ζ(2)»: 1/2G sería ambiguo
+        let wrap_den = |x: String| {
+            if x.contains(' ') || (x != c && x.parse::<i64>().is_err()) {
+                format!("({x})")
+            } else {
+                x
+            }
+        };
         if den == "1" {
             num
         } else {
-            format!("{}/{}", wrap(num), wrap(den))
+            format!("{}/{}", wrap(num), wrap_den(den))
         }
     }
 }
@@ -328,7 +384,33 @@ impl Table {
 pub struct Family {
     pub name: &'static str,
     pub desc: String,
-    pub members: Vec<Cf>,
+    pub members: Members,
+}
+
+/// Las fracciones de una familia: en una lista, o generadas a partir de su número (para las
+/// familias de millones, que no caben en memoria). `None`: ese número no da una fracción válida.
+pub enum Members {
+    List(Vec<Cf>),
+    Gen {
+        size: usize,
+        at: Box<dyn Fn(usize) -> Option<Cf> + Sync + Send>,
+    },
+}
+
+impl Family {
+    /// Números de miembro: 0..size.
+    pub fn size(&self) -> usize {
+        match &self.members {
+            Members::List(v) => v.len(),
+            Members::Gen { size, .. } => *size,
+        }
+    }
+    pub fn member(&self, i: usize) -> Option<Cf> {
+        match &self.members {
+            Members::List(v) => v.get(i).cloned(),
+            Members::Gen { at, .. } => at(i),
+        }
+    }
 }
 
 /// No es múltiplo de otra: (c·a, c²·b) da c·x, una variante trivial.
@@ -374,7 +456,7 @@ pub fn families(k: i64) -> Vec<Family> {
     out.push(Family {
         name: "lineal-cuadratica",
         desc: format!("a(n) = a₁n + a₀, b(n) = b₂n² + b₁n + b₀, coeficientes en [−{k}, {k}]"),
-        members: m,
+        members: Members::List(m),
     });
 
     // 2. estructura de Apéry para ζ(3): a(n) = (2n+1)(c₁n² + c₁n + c₂), b(n) = c₃n⁶
@@ -396,7 +478,7 @@ pub fn families(k: i64) -> Vec<Family> {
     out.push(Family {
         name: "apery-cubica",
         desc: "a(n) = (2n+1)(c₁n² + c₁n + c₂), b(n) = c₃n⁶; c₁ ≤ 40, c₂ ≤ 20, |c₃| ≤ 8".into(),
-        members: m,
+        members: Members::List(m),
     });
 
     // 3. estructura de Apéry para ζ(2): a(n) = c₁n² + c₁n + c₂, b(n) = c₃n⁴
@@ -417,7 +499,111 @@ pub fn families(k: i64) -> Vec<Family> {
     out.push(Family {
         name: "apery-cuadratica",
         desc: "a(n) = c₁n² + c₁n + c₂, b(n) = c₃n⁴; c₁ ≤ 40, c₂ ≤ 20, |c₃| ≤ 8".into(),
-        members: m,
+        members: Members::List(m),
+    });
+
+    // 4. cuadrática y cuártica general (2027-01): a(n) = a₂n² + a₁n + a₀, b(n) = b₄n⁴ + b₃n³, sin
+    // las que ya están en apery-cuadrática. Con b(n) = n³(b₄n + b₃) la fracción no termina nunca.
+    let q = 8;
+    let mut m = Vec::new();
+    for a2 in 1..=q {
+        for a1 in -q..=q {
+            for a0 in -q..=q {
+                for b4 in -q..=q {
+                    for b3 in -q..=q {
+                        if b4 == 0 || (b3 == 0 && a1 == a2 && (1..=20).contains(&a0)) {
+                            continue; // b cúbica (otra familia) o ya en apery-cuadrática
+                        }
+                        let cf = Cf::new(vec![a0, a1, a2], vec![0, 0, 0, b3, b4]);
+                        if primitive(&cf) && never_terminates(&cf) {
+                            m.push(cf);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.push(Family {
+        name: "cuadratica-cuartica",
+        desc: format!(
+            "a(n) = a₂n² + a₁n + a₀, b(n) = b₄n⁴ + b₃n³; 1 ≤ a₂ ≤ {q}, resto en [−{q}, {q}]"
+        ),
+        members: Members::List(m),
+    });
+
+    // 5. cúbica y séxtica general (2027-01): a(n) = a₃n³ + a₂n² + a₁n + a₀, b(n) = b₆n⁶ + b₅n⁵, sin
+    // las que ya están en apery-cúbica
+    let c = 4;
+    let mut m = Vec::new();
+    for a3 in 1..=c {
+        for a2 in -c..=c {
+            for a1 in -c..=c {
+                for a0 in -c..=c {
+                    for b6 in -c..=c {
+                        for b5 in -c..=c {
+                            let apery = b5 == 0
+                                && a3 % 2 == 0
+                                && 2 * a2 == 3 * a3
+                                && a1 == a3 / 2 + 2 * a0
+                                && (1..=20).contains(&a0);
+                            if b6 == 0 || apery {
+                                continue;
+                            }
+                            let cf =
+                                Cf::new(vec![a0, a1, a2, a3], vec![0, 0, 0, 0, 0, b5, b6]);
+                            if primitive(&cf) && never_terminates(&cf) {
+                                m.push(cf);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    out.push(Family {
+        name: "cubica-sextica",
+        desc: format!(
+            "a(n) = a₃n³ + a₂n² + a₁n + a₀, b(n) = b₆n⁶ + b₅n⁵; 1 ≤ a₃ ≤ {c}, resto en [−{c}, {c}]"
+        ),
+        members: Members::List(m),
+    });
+
+    // 6. simétrica de grado 5 y 10 (2027-01), pensada para ζ(5): como la de Apéry para ζ(3),
+    // a(n) = (2n+1)·Q(m) con m = n(n+1) y Q cuadrática, y b(n) = d·n¹⁰. Se genera al vuelo
+    // (3,6 millones de números de miembro).
+    const C1: i64 = 48;
+    const C2: i64 = 48;
+    const C3: i64 = 24;
+    const D: i64 = 16;
+    let n2 = (2 * C2 + 1) as usize;
+    let n3 = C3 as usize;
+    let nd = (2 * D) as usize;
+    out.push(Family {
+        name: "simetrica-quintica",
+        desc: format!(
+            "a(n) = (2n+1)(c₁m² + c₂m + c₃), m = n(n+1), b(n) = d·n¹⁰; 1 ≤ c₁ ≤ {C1}, |c₂| ≤ {C2}, \
+             1 ≤ c₃ ≤ {C3}, 0 < |d| ≤ {D}"
+        ),
+        members: Members::Gen {
+            size: C1 as usize * n2 * n3 * nd,
+            at: Box::new(move |i| {
+                let id = i % nd;
+                let i = i / nd;
+                let i3 = i % n3;
+                let i = i / n3;
+                let i2 = i % n2;
+                let c1 = (i / n2) as i64 + 1;
+                let c2 = i2 as i64 - C2;
+                let c3 = i3 as i64 + 1;
+                let d = if (id as i64) < D { id as i64 - D } else { id as i64 - D + 1 };
+                // (2n+1)(c₁n⁴ + 2c₁n³ + (c₁+c₂)n² + c₂n + c₃)
+                let a = vec![c3, 2 * c3 + c2, c1 + 3 * c2, 4 * c1 + 2 * c2, 5 * c1, 2 * c1];
+                let mut b = vec![0; 11];
+                b[10] = d;
+                let cf = Cf::new(a, b);
+                primitive(&cf).then_some(cf)
+            }),
+        },
     });
     out
 }
@@ -425,19 +611,65 @@ pub fn families(k: i64) -> Vec<Family> {
 // ---- conocidas ------------------------------------------------------------------------------
 
 /// Fracciones clásicas (biblioteca local de conocidas).
-pub const KNOWN: [(&str, &[i64], &[i64]); 4] = [
+pub const KNOWN: [(&str, &[i64], &[i64]); 5] = [
     ("Euler: 1/(e − 2)", &[1, 1], &[0, 1]),
     ("Brouncker: 1 + 4/π", &[2], &[1, -4, 4]),
     ("Apéry: 6/ζ(3)", &[5, 27, 51, 34], &[0, 0, 0, 0, 0, 0, -1]),
     ("Apéry: 5/ζ(2)", &[3, 11, 11], &[0, 0, 0, 0, 1]),
+    // conjetura de la Ramanujan Machine, demostrada en arXiv:2602.03027
+    ("Ramanujan Machine: 8/π²", &[1, 3, 3], &[0, 0, 0, 1, -2]),
 ];
 
-/// ¿Es una fracción clásica o una de sus colas (desplazada hasta 8 pasos)?
+/// Familias publicadas con parámetros: se reconoce la forma de a(n) y b(n), no el valor (que
+/// sigue confirmándose en f128 y Fortran).
+fn known_family(cf: &Cf) -> Option<&'static str> {
+    // Naccache y Yifrach-Stav, «On Catalan constant continued fractions» (arXiv:2210.15669):
+    // a(n) = 3n² + (3 + 4κ)n + 2κ + 1, b(n) = −2n²(n + 2κ)(n + c), con κ ≥ 0
+    //   b(n) = −2n⁴ − 2(2κ + c)n³ − 4κc·n²
+    let (a, b) = (&cf.a, &cf.b);
+    if a.len() == 3 && a[2] == 3 && a[1] >= 3 && (a[1] - 3) % 4 == 0 {
+        let k = (a[1] - 3) / 4;
+        if a[0] == 2 * k + 1
+            && b.len() == 5
+            && b[4] == -2
+            && b[0] == 0
+            && b[1] == 0
+            && b[3] % 2 == 0
+        {
+            let c = -b[3] / 2 - 2 * k;
+            if b[2] == -4 * k * c {
+                return Some("Naccache y Yifrach-Stav (arXiv:2210.15669), familia de Catalan");
+            }
+        }
+    }
+    // Euler (fracción de una serie, 1748) aplicada a ζ(s) = Σ 1/k^s: a(n) = n^s + (n+1)^s,
+    // b(n) = −n^(2s), de valor 1/ζ(s)
+    for s in 2..=8usize {
+        if a.len() == s + 1 && b.len() == 2 * s + 1 {
+            let mut binom = 1i64;
+            let a_ok = (0..=s).all(|j| {
+                let want = if j == s { 2 } else { binom };
+                binom = binom * (s - j) as i64 / (j + 1) as i64;
+                a[j] == want
+            });
+            if a_ok && b[2 * s] == -1 && b[..2 * s].iter().all(|&x| x == 0) {
+                return Some("Euler: fracción de la serie Σ 1/k^s, a(n) = n^s + (n+1)^s, b(n) = −n^(2s)");
+            }
+        }
+    }
+    None
+}
+
+/// ¿Es una fracción clásica, de una familia publicada, o una cola de ellas (desplazada hasta
+/// 8 pasos)?
 pub fn known(cf: &Cf) -> Option<&'static str> {
     let mut c = cf.clone();
     for _ in 0..=8 {
         if let Some(k) = KNOWN.iter().find(|k| c.a == k.1 && c.b == k.2) {
             return Some(k.0);
+        }
+        if let Some(f) = known_family(&c) {
+            return Some(f);
         }
         c = c.shifted_back();
     }
@@ -490,7 +722,8 @@ pub struct Finding {
     pub family: &'static str,
     pub constant: Constant,
     pub mobius: Mobius,
-    /// No es una cola desplazada de otra fracción encontrada.
+    /// No es una cola desplazada de otra fracción encontrada, ni equivalente a otra más sencilla
+    /// encontrada (`Cf::reductions`).
     pub primary: bool,
     pub zig: Option<zk::Check128>,
     pub fortran: Option<f64>,
@@ -577,58 +810,71 @@ pub fn search(k: i64, threads: usize) -> SearchReport {
     let mut stats = Vec::new();
     let mut findings = Vec::new();
     for fam in families(k) {
-        // de cuatro en cuatro (`cf_f64_x4`: mismo resultado que una a una, ~3 veces más rápido)
-        let res: Vec<(Fast, Option<(usize, Mobius)>)> =
-            parallel(fam.members.len().div_ceil(4), threads, |c| {
-                let grupo = &fam.members[4 * c..(4 * c + 4).min(fam.members.len())];
+        // Por tramos de números de miembro: cada hilo genera las fracciones de su tramo y las
+        // evalúa de cuatro en cuatro (`cf_f64_x4`: mismo resultado que una a una, ~3 veces más
+        // rápido). Solo se guardan las cuentas y los aciertos, no todas las fracciones.
+        const TRAMO: usize = 512;
+        let size = fam.size();
+        let parts = parallel(size.div_ceil(TRAMO), threads, |c| {
+            let cfs: Vec<Cf> = (c * TRAMO..((c + 1) * TRAMO).min(size))
+                .filter_map(|i| fam.member(i))
+                .collect();
+            let mut counts = [0usize; 3];
+            let mut hits = Vec::new();
+            for g in cfs.chunks(4) {
                 let pares: Vec<(&[i64], &[i64])> =
-                    grupo.iter().map(|cf| (&cf.a[..], &cf.b[..])).collect();
-                zk::cf_f64_x4(&pares)
-                    .into_iter()
-                    .map(|fast| {
-                        let hit = match fast {
-                            Fast::Converged(x, e) => table.lookup(x, (2.0 * e).max(1e-11)),
-                            _ => None,
-                        };
-                        (fast, hit)
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .into_iter()
-            .flatten()
-            .collect();
+                    g.iter().map(|cf| (&cf.a[..], &cf.b[..])).collect();
+                for (cf, fast) in g.iter().zip(zk::cf_f64_x4(&pares)) {
+                    match fast {
+                        Fast::Converged(x, e) => {
+                            counts[0] += 1;
+                            if let Some(h) = table.lookup(x, (2.0 * e).max(1e-11)) {
+                                hits.push((cf.clone(), h));
+                            }
+                        }
+                        Fast::Slow(..) => counts[1] += 1,
+                        Fast::Diverged => counts[2] += 1,
+                    }
+                }
+            }
+            (cfs.len(), counts, hits)
+        });
         let mut st = FamilyStats {
             name: fam.name,
             desc: fam.desc.clone(),
-            members: fam.members.len(),
             ..Default::default()
         };
-        for (cf, (fast, hit)) in fam.members.iter().zip(res) {
-            match fast {
-                Fast::Converged(..) => st.converged += 1,
-                Fast::Slow(..) => st.slow += 1,
-                Fast::Diverged => st.diverged += 1,
-            }
-            if let Some((ci, m)) = hit {
+        for (n, counts, hits) in parts {
+            st.members += n;
+            st.converged += counts[0];
+            st.slow += counts[1];
+            st.diverged += counts[2];
+            for (cf, (ci, m)) in hits {
                 st.hits += 1;
+                let known = known(&cf);
                 findings.push(Finding {
-                    cf: cf.clone(),
+                    cf,
                     family: fam.name,
                     constant: consts[ci].clone(),
                     mobius: m,
                     primary: true,
                     zig: None,
                     fortran: None,
-                    known: known(cf),
+                    known,
                 });
             }
         }
         stats.push(st);
     }
-    // colas desplazadas de otra fracción encontrada
+    // colas desplazadas de otra fracción encontrada, y equivalentes (c(n) = n + r) a otra más
+    // sencilla encontrada: la misma fórmula escrita de otra manera
     let all: HashSet<Cf> = findings.iter().map(|f| f.cf.clone()).collect();
     for f in &mut findings {
-        f.primary = !all.contains(&f.cf.shifted_back());
+        let tail = all.contains(&f.cf.shifted_back());
+        let equivalent = f.cf.reductions().iter().any(|(r, _)| {
+            all.contains(r) || all.contains(&r.shifted_back())
+        });
+        f.primary = !tail && !equivalent;
     }
     let search_time = t0.elapsed();
 

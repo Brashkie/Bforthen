@@ -7,6 +7,8 @@
 !    constantes calculadas por fórmulas DISTINTAS de las del kernel Zig:
 !      e = exp(1), pi = 4 atan(1), zeta2 = pi^2/6, ln2 = log(2),
 !      zeta3 = suma directa de 1/k^3 con corrección de Euler-Maclaurin.
+!      catalan = serie alternada Σ (−1)^k/(2k+1)^2 acelerada (Cohen–Villegas–Zagier).
+!      ln3 = log(3); zeta5 = 16/15 de la serie alternada η(5), acelerada igual.
 ! 2. Algoritmos de multiplicación de matrices: se desarrolla el tensor del algoritmo,
 !    T = suma de u_t (x) v_t (x) w_t, con operaciones de arrays en enteros de 64 bits, y se
 !    compara con el tensor de la multiplicación (ecuaciones de Brent), sin código de Rust.
@@ -376,8 +378,8 @@ contains
     real(qp) function constant(name, good)
         character(len=*), intent(in) :: name
         logical, intent(out) :: good
-        real(qp) :: pi, sm, mq
-        integer :: k
+        real(qp) :: pi, sm, mq, dd, bb, cc
+        integer :: k, nz
         integer, parameter :: mz = 2000
         good = .true.
         pi = 4*atan(1.0_qp)
@@ -398,6 +400,37 @@ contains
             end do
             mq = real(mz, qp)
             constant = sm + 1/(2*mq**2) + 1/(2*mq**3) + 1/(4*mq**4) - 1/(12*mq**6) + 1/(12*mq**8)
+        case ('catalan')
+            ! G = Σ_{k≥0} (−1)^k/(2k+1)², acelerada (Cohen, Rodriguez Villegas y Zagier):
+            ! con n términos el error es ~5,8^(−n); n = 60 sobra para real(16)
+            nz = 60
+            dd = (3 + sqrt(8.0_qp))**nz
+            dd = (dd + 1/dd)/2
+            bb = -1
+            cc = -dd
+            sm = 0
+            do k = 0, nz - 1
+                cc = bb - cc
+                sm = sm + cc/real(2*k + 1, qp)**2
+                bb = bb*real(k + nz, qp)*real(k - nz, qp)/(real(k, qp) + 0.5_qp)/real(k + 1, qp)
+            end do
+            constant = sm/dd
+        case ('ln3')
+            constant = log(3.0_qp)
+        case ('zeta5')
+            ! ζ(5) = 16/15·η(5), η(5) = Σ_{k≥0} (−1)^k/(k+1)^5, acelerada como la de Catalan
+            nz = 60
+            dd = (3 + sqrt(8.0_qp))**nz
+            dd = (dd + 1/dd)/2
+            bb = -1
+            cc = -dd
+            sm = 0
+            do k = 0, nz - 1
+                cc = bb - cc
+                sm = sm + cc/real(k + 1, qp)**5
+                bb = bb*real(k + nz, qp)*real(k - nz, qp)/(real(k, qp) + 0.5_qp)/real(k + 1, qp)
+            end do
+            constant = 16*(sm/dd)/15
         case default
             constant = 0
             good = .false.

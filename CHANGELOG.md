@@ -4,6 +4,46 @@ Cada versión lista lo añadido, cambiado y corregido.
 
 ## [Sin publicar]
 
+### Añadido: ln 3, ζ(5), familia de grado 5 y fracciones equivalentes
+
+- Constantes ln 3 (Zig: 2·atanh(1/2); Fortran: `log`) y ζ(5) (Zig: suma directa con la cola de
+  Euler-Maclaurin; Fortran: 16/15·η(5) acelerada por Cohen–Villegas–Zagier).
+- Familia simétrica-quíntica: a(n) = (2n+1)(c₁m² + c₂m + c₃) con m = n(n+1), b(n) = d·n¹⁰, como la de
+  Apéry para ζ(3). 3 454 464 fracciones válidas, generadas al vuelo: las familias ya no tienen que
+  caber en memoria (`Members::Gen`), y la búsqueda solo guarda cuentas y aciertos.
+  `bforthen fracciones 7`: 4,5 millones de fracciones, búsqueda 12,5 s.
+- Resultado: la única de ζ(5) es la fracción de Euler de la serie Σ 1/k⁵ (conocida). El catálogo
+  reconoce ahora esa familia para todo ζ(s), s = 2..8. ln 3: 6 identidades lineales, sin localizar
+  en la literatura pero probablemente clásicas (Euler y Gauss para logaritmos).
+- Novedad: `Cf::reductions` detecta las fracciones que son otra más sencilla multiplicada por
+  c(n) = n + r (misma fórmula, valor por c(0)); no cuentan como primarias. 4 de las 13 nuevas de
+  la pasada anterior lo eran (4/π, 1/ζ(2), 1/ln 2 y 1/(2ln 2 − 1)), y la de 8/π² es la de
+  arXiv:2602.03027. Anotadas en `discoveries/fracciones.log`. Quedan sin localizar 5 (3 para ζ(2),
+  2 para ln 2).
+- Exponentes de dos cifras en superíndice (n¹⁰, antes «n^?»).
+- 158 pruebas, 0 fallos, 2 ignoradas; clippy sin avisos. Por lenguaje: Zig (`zk.zig`), Fortran
+  (`cfverify.f90`), Rust (`cf.rs`, `main.rs`). ASM, C y Ada sin cambios.
+
+### Añadido: búsqueda de fracciones más amplia, constante de Catalan y novedad
+
+- Constante de Catalan G en la búsqueda: Zig f128 con la fórmula de Ramanujan
+  (π/8·ln(2 + √3) + 3/8·Σ 1/((2k+1)²·C(2k, k))) y Fortran real(16) con la serie alternada
+  Σ (−1)^k/(2k+1)² acelerada (Cohen–Villegas–Zagier): dos vías distintas.
+- Familias nuevas: cuadrática-cuártica (a(n) = a₂n² + a₁n + a₀, b(n) = b₄n⁴ + b₃n³, coeficientes
+  hasta 8; 530 888 fracciones) y cúbica-séxtica (a cúbica, b(n) = b₆n⁶ + b₅n⁵, hasta 4; 162 288), sin
+  repetir las de Apéry. `bforthen fracciones 7`: 1 065 148 fracciones, búsqueda 2,2 s (con el kernel
+  anterior, de una en una, unos 6 s), 56 identidades (antes 43), todas CONJETURA con 24–32 cifras.
+- Novedad: el catálogo de conocidas reconoce familias publicadas por su forma, no solo fracciones
+  sueltas. Primera: Naccache y Yifrach-Stav (arXiv:2210.15669), donde caen las 3 identidades de G.
+  Se añade a las de control la de 8/π² (Ramanujan Machine, demostrada en arXiv:2602.03027). Las
+  otras 9 nuevas en el registro (π, ζ(2), ln 2) quedan por revisar contra la literatura.
+- Notación: un denominador como «2G» o «3ζ(2)» va entre paréntesis (1/(2G), no 1/2G). Corregidas las
+  dos líneas de hoy en `discoveries/fracciones.log`.
+- Pruebas nuevas (`fase29`): G en f64 y f128, confirmada por Fortran, la familia publicada y la
+  notación. 156 pruebas, 0 fallos, 2 ignoradas; clippy sin avisos.
+- Por lenguaje: Zig (`zk.zig`: G), Fortran (`cfverify.f90`: G por otra vía), Rust (`cf.rs`,
+  `main.rs`). ASM, C y Ada sin cambios.
+
 ### Más rápido: fracciones continuas de cuatro en cuatro, con AVX2 si hay
 
 - Kernel nuevo `zk_cf_f64_x4` (`kernels/zig/cf4.zig`): cuatro fracciones en los cuatro carriles de

@@ -777,7 +777,7 @@ fn cmd_fracciones(args: &[String]) -> Result<bool, String> {
     let th = threads();
     println!("Bforthen · fase 0.6 · fracciones continuas polinómicas para constantes");
     println!(
-        "constantes: e, π, ζ(2), ζ(3), ln 2 · transformaciones (p + q·c)/(r + s·c) con |p|,|q|,|r|,|s| ≤ {} · {th} hilos",
+        "constantes: e, π, ζ(2), ζ(3), ζ(5), ln 2, ln 3, G (Catalan) · transformaciones (p + q·c)/(r + s·c) con |p|,|q|,|r|,|s| ≤ {} · {th} hilos",
         cf::MOBIUS_BOUND
     );
     if cf::fortran_path().is_none() {
@@ -798,7 +798,7 @@ fn cmd_fracciones(args: &[String]) -> Result<bool, String> {
         r.confirm_time.as_secs_f64()
     );
     println!(
-        "\n{} identidades primarias (sin contar las colas desplazadas):",
+        "\n{} identidades primarias (sin contar colas desplazadas ni fracciones equivalentes a otra más sencilla):",
         r.findings.len()
     );
     let mut last = -1;

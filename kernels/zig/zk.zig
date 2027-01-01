@@ -137,8 +137,8 @@ fn estimate(comptime T: type, a: [*]const i64, na: usize, b: [*]const i64, nb: u
 
 // ---- constantes en f128 ---------------------------------------------------------------
 
-const N_CONST = 5;
-const const_names = [N_CONST][*:0]const u8{ "e", "pi", "zeta2", "zeta3", "ln2" };
+const N_CONST = 8;
+const const_names = [N_CONST][*:0]const u8{ "e", "pi", "zeta2", "zeta3", "ln2", "catalan", "ln3", "zeta5" };
 
 fn atanInv(x: f128) f128 {
     // atan(1/x) = Σ (−1)^k / ((2k+1) x^(2k+1))
@@ -192,6 +192,57 @@ fn constant(id: c_int) f128 {
                 pw *= 0.5;
             }
             return sum;
+        },
+        5 => { // Catalan (Ramanujan): G = π/8·ln(2 + √3) + 3/8·Σ_{k≥0} 1/((2k+1)²·C(2k, k))
+            // √3 por Newton desde f64; ln(2 + √3) = 2·atanh(1/√3) = (2/√3)·Σ 3^(−k)/(2k+1)
+            var r3: f128 = @sqrt(@as(f64, 3));
+            for (0..3) |_| r3 = (r3 + 3 / r3) / 2;
+            var at: f128 = 0;
+            var pw: f128 = 1;
+            var k: u32 = 0;
+            while (k < 80) : (k += 1) {
+                at += pw / @as(f128, @floatFromInt(2 * k + 1));
+                pw /= 3;
+            }
+            const ln = 2 * at / r3;
+            const pi = 16 * atanInv(5) - 4 * atanInv(239);
+            var sum: f128 = 0;
+            var inv_c: f128 = 1; // 1/C(2k, k)
+            k = 0;
+            while (k < 70) : (k += 1) {
+                const o: f128 = @floatFromInt(2 * k + 1);
+                sum += inv_c / (o * o);
+                // C(2k+2, k+1) = C(2k, k)·(2k+1)(2k+2)/(k+1)² = C(2k, k)·2(2k+1)/(k+1)
+                inv_c *= @as(f128, @floatFromInt(k + 1)) / (2 * o);
+            }
+            return pi / 8 * ln + 3 * sum / 8;
+        },
+        6 => { // ln 3 = 2·atanh(1/2) = Σ_{k≥0} (1/2)^(2k) / (2k+1)
+            var sum: f128 = 0;
+            var pw: f128 = 1;
+            var k: u32 = 0;
+            while (k < 70) : (k += 1) {
+                sum += pw / @as(f128, @floatFromInt(2 * k + 1));
+                pw /= 4;
+            }
+            return sum;
+        },
+        7 => { // ζ(5) = Σ_{k<N} 1/k⁵ + cola de Euler-Maclaurin (N = 1000, error ~5·10⁻⁴²)
+            const big_n: u32 = 1000;
+            var sum: f128 = 0;
+            var k: u32 = big_n - 1;
+            while (k >= 1) : (k -= 1) {
+                const x: f128 = @floatFromInt(k);
+                const x2 = x * x;
+                sum += 1 / (x2 * x2 * x);
+            }
+            const n: f128 = @floatFromInt(big_n);
+            const r1 = 1 / n;
+            const r2 = r1 * r1;
+            const r4 = r2 * r2;
+            // N⁻⁴/4 + N⁻⁵/2 + 5/12·N⁻⁶ − 7/24·N⁻⁸ + 1/2·N⁻¹⁰ − 11/8·N⁻¹²
+            const tail = r4 / 4 + r4 * r1 / 2 + 5 * r4 * r2 / 12 - 7 * r4 * r4 / 24 + r4 * r4 * r2 / 2 - 11 * r4 * r4 * r4 / 8;
+            return sum + tail;
         },
         else => return 0,
     }
