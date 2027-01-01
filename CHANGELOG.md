@@ -1,8 +1,77 @@
 # Changelog
 
-Cada versión lista lo añadido, cambiado y corregido.
+Each version lists what was added, changed and fixed.
 
-## [Sin publicar]
+## [Unreleased]
+
+### Changed: the project moves to English (names first)
+
+The whole project is being translated from Spanish to English: documentation, source code
+(comments, messages and identifiers), commands and file names. This first step renames everything
+the user types or links to; the text inside many files is still in Spanish and is translated
+module by module. Older entries below are still in Spanish and keep the old names.
+
+- Rust modules: `autonomo` → `autonomous`, `azul` → `bluenoise`, `barra` → `progress`,
+  `bola` → `ball`, `catalogo` → `catalog`, `formas` → `forms`, `guardado` → `checkpoint`,
+  `medir` → `bench`, `potencias` → `powers`, `registro` → `registry`, `sistema` → `system`,
+  `torres` → `towers`. Tests `faseNN.rs` → `phaseNN.rs`.
+- C and Ada files: `ck_catalogo.c` → `ck_catalog.c`, `ck_combinatoria.c` → `ck_combinatorics.c`,
+  `ck_numeros.c` → `ck_numbers.c`, `ck_recurrencias.c` → `ck_recurrences.c`,
+  `bforthen_torres.adb` → `bforthen_towers.adb` (build variable `BFORTHEN_ADA_TOWERS`).
+- Commands: `huella` → `fingerprint`, `igual` → `equal`, `selftest-huellas` →
+  `selftest-fingerprints`, `medir` → `bench`, `catalogo` → `catalog`, `enumerar` → `enumerate`,
+  `verificar` → `verify`, `minar` → `mine`, `sucesiones` → `sequences`, `ajustar` → `fit`,
+  `comparar` → `compare`, `fracciones` → `fractions`, `fraccion` → `fraction`, `simetrica` →
+  `symmetric`, `restringir` → `restrict`, `variantes` → `variants`, `torres` → `towers`, `torre` →
+  `tower`, `azul` → `bluenoise`, `potencias` → `powers`, `ordenacion` → `sorting`, `evolucionar` →
+  `evolve`, `autonomo` → `autonomous`.
+- Options: `guardar=` → `save=`, `exportar=` → `export=`, `contrastar` → `crosscheck`,
+  `secuencial` → `sequential`, `reanudar` → `resume`, `compuesto` → `composed`, `todas` → `all`,
+  `zeilberger registro` → `zeilberger log`.
+- Environment variables: `BF_HILOS` → `BF_THREADS`, `BF_PRIORIDAD` → `BF_PRIORITY`, `BF_PERFIL` →
+  `BF_PROFILE`, `BF_GUARDAR_CADA` → `BF_SAVE_EVERY`, `BF_TRAZA_MONSTRUOS` → `BF_TRACE_MONSTERS`,
+  `BF_COMPROBAR_FRANJA` → `BF_CHECK_BAND`, `BF_SIN_ASM` → `BF_NO_ASM`, `BF_SIN_AVX2` → `BF_NO_AVX2`.
+- Files in `discoveries/`: `identidades.log` → `identities.log`, `sucesiones.log` →
+  `sequences.log`, `evolutiva.log` → `evolutionary.log`, `fracciones.log` → `fractions.log`,
+  `algoritmos.log` → `algorithms.log`, `variantes.log` → `variants.log`, `terminos.log` →
+  `terms.log`, `azul.log` → `bluenoise.log`, `catalogo.md` → `catalog.md`, `informe-autonomo.md` →
+  `autonomous-report.md`, `autonomo.log` → `autonomous.log`, `autonomo.estado` →
+  `autonomous.state`, `posibles-records.log` → `possible-records.log`.
+- Saved progress: `*.estado` → `*.state`, `avance.txt` → `progress.txt`; long runs go to `results/`
+  (`resultados/` stays ignored by git). Progress saved before this change is not found under the
+  new names.
+- Documentation: `docs/ARQUITECTURA.md` → `docs/ARCHITECTURE.md`, `NUCLEO.md` → `CORE.md`,
+  `LENGUAJES.md` → `LANGUAGES.md`, `VERIFICACION.md` → `VERIFICATION.md`, `INVESTIGACION.md` →
+  `RESEARCH.md`. `README.md` and `.gitignore` are now in English.
+- Fix found while checking the renames: a continued fraction that is a simpler one multiplied by
+  c(n) = n + r no longer counts as a new identity even when the simpler one falls outside the
+  search (`bforthen fractions 5` had logged (5n+3)(n+1), −6n³(n+1) → 2/ln 3, equivalent to 5n + 3,
+  −6n²).
+- 162 tests, 0 failures, 2 ignored; clippy with no warnings; `bforthen fractions 7` gives the same
+  59 identities.
+
+### Probado y descartado: ruido azul para Edilpir
+
+- `bforthen azul [pasadas] [semilla]` (`azul.rs`): copia bit a bit el muestreo de Edilpir
+  (`trace.zig`: Sobol revuelto a la manera de Owen y un XOR por píxel sacado de una semilla) y busca,
+  por recocido simulado, cómo colocar las 4096 semillas de un mosaico de 64×64 para que el error de
+  píxeles vecinos se compense (energía Σ eᵀ·K·e, K gaussiano de σ = 1,5 px). El cambio de energía de
+  cada intercambio se calcula en O(d) con C = K·e. Solo cambia semillas de sitio: el error por píxel
+  es exactamente el mismo.
+- Pruebas nuevas (`fase30`): la copia cumple la misma propiedad que la prueba de Edilpir (una muestra
+  en cada rectángulo de área 2^−k), ΔE coincide con recalcular la energía, y la búsqueda es una
+  permutación que baja la energía.
+- En Bforthen, con 158 integrales nuevas: el error tras difuminar (σ = 1 / σ = 2) baja un 15,8 / 24,9 %
+  con 1 muestra, 7,6 / 10,9 % con 4, 4,8 / 7,2 % con 16 y 1,9 / 3,5 % con 64 (400 pasadas, 1,7 s;
+  con 4000 pasadas, 18,0 / 26,5 % con 1 muestra).
+- **En Edilpir no mejora.** Medido en una copia aparte (sin tocar el proyecto), escena de ejemplo a
+  640×360 frente a una referencia de 32 768 muestras, rms en niveles de 255 con 1 / 16 / 64 muestras:
+  quitando ruido, hoy 4,47 / 1,75 / 1,18 y con la tabla 4,51 / 1,72 / 1,15; el control (las mismas
+  semillas barajadas al azar) da 4,66 / 1,72 / 1,16. La tabla queda dentro de lo que varía el control,
+  y repetir el mosaico cada 64 píxeles empeora un 2–3 % frente al hash. Descartada: la tabla se
+  escribe en `resultados/` y no en `discoveries/`; el veredicto, en `discoveries/azul.log`.
+- 162 pruebas, 0 fallos, 2 ignoradas; clippy sin avisos. Por lenguaje: solo Rust (`azul.rs`,
+  `main.rs`). Zig, ASM, C, Fortran y Ada sin cambios.
 
 ### Añadido: ln 3, ζ(5), familia de grado 5 y fracciones equivalentes
 
@@ -1190,7 +1259,7 @@ independiente da los valores nuevos en n = 2..16.
   64 bits, en lugar de ~128 vueltas del algoritmo binario. Racionales `Q` de todo el motor: 116,6 →
   107,6 µs por fórmula (−8 %), huella idéntica.
 - Medido y descartado: multiplicación de 64 bits antes de la de 128 (más lenta) y `u128 mod u64`
-  con `div` en ASM (igual que lo que ya genera LLVM). Detalle en `docs/LENGUAJES.md`.
+  con `div` en ASM (igual que lo que ya genera LLVM). Detalle en `docs/LANGUAGES.md`.
 - `build.rs` vigila todos los `.zig` de `kernels/zig` (antes un cambio en un archivo importado no
   recompilaba la biblioteca).
 - 4 pruebas nuevas (`tests/fase15.rs`): el evaluador Zig contra `eval.rs` en 40 000 fórmulas,
@@ -1375,7 +1444,7 @@ independiente da los valores nuevos en n = 2..16.
 
 ### Cambiado
 - Sin `README.md` por carpeta: la documentación vive en `docs/` y en el README raíz
-  (el del núcleo pasó a `docs/NUCLEO.md`).
+  (el del núcleo pasó a `docs/CORE.md`).
 - Regla explícita: cero dependencias de terceros en todo el proyecto.
 
 ### Añadido: fase 0.1 (núcleo Rust)

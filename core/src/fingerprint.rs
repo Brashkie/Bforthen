@@ -18,7 +18,7 @@
 //! - `Unknown`: no se puede saber sin el valor exacto, que se desbordó.
 //!
 //! Dos expresiones con la misma huella son **candidatas** a ser iguales, no iguales
-//! demostradas (ver docs/VERIFICACION.md). Para polinomios de grado < 24, coincidir
+//! demostradas (ver docs/VERIFICATION.md). Para polinomios de grado < 24, coincidir
 //! en los 24 puntos sí implica igualdad, salvo un múltiplo de p (verificación exacta: fase 0.4).
 
 use crate::eval;

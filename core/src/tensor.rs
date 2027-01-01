@@ -710,7 +710,7 @@ fn fortran_brent(head: String, coefs: impl Iterator<Item = i64>) -> Option<bool>
     }
 }
 
-/// Línea de `discoveries/algoritmos.log` para un algoritmo correcto. Si el verificador
+/// Línea de `discoveries/algorithms.log` para un algoritmo correcto. Si el verificador
 /// Fortran también lo comprobó, se indica.
 pub fn log_line(date: &str, s: &Scheme) -> String {
     let (ok, total) = s.brent();
@@ -730,7 +730,7 @@ pub fn log_line(date: &str, s: &Scheme) -> String {
     )
 }
 
-/// Línea de `discoveries/algoritmos.log` para un algoritmo correcto con coeficientes
+/// Línea de `discoveries/algorithms.log` para un algoritmo correcto con coeficientes
 /// racionales (mismo formato que [`log_line`], que es lo que leen los récords y el catálogo).
 pub fn log_line_q(date: &str, q: &crate::lift::QScheme) -> String {
     let total = q.n * q.m * q.m * q.p * q.n * q.p;

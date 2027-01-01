@@ -31,11 +31,11 @@ impl Rng {
     }
 }
 
-impl crate::guardado::Bin for Rng {
+impl crate::checkpoint::Bin for Rng {
     fn put(&self, w: &mut Vec<u8>) {
         self.0.put(w);
     }
-    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
         Some(Rng(u64::get(r)?))
     }
 }

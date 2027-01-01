@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Contraste de los monstruos de OEIS A198683 en Ada (`verify/ada/bforthen_torres.adb`).
+//! Contraste de los monstruos de OEIS A198683 en Ada (`verify/ada/bforthen_towers.adb`).
 //!
-//! [`crate::torres::contrastar`] comparte con el cálculo principal las reglas de los valores no
+//! [`crate::towers::contrastar`] comparte con el cálculo principal las reglas de los valores no
 //! normales, así que no puede detectar un error en ellas (dejó pasar varios repetidos). Este
 //! programa no comparte nada: recibe solo las torres escritas, las evalúa desde cero con coma
 //! flotante de 1024 bits propia y las agrupa por huella numérica en lugar de por forma exacta. Aquí
@@ -9,11 +9,11 @@
 
 use std::collections::HashMap;
 
-use crate::torres::Termino;
+use crate::towers::Termino;
 
 /// Ruta del verificador compilado por `build.rs` (`None` si no hay GNAT).
 pub fn path() -> Option<&'static str> {
-    let p = env!("BFORTHEN_ADA_TORRES");
+    let p = env!("BFORTHEN_ADA_TOWERS");
     (!p.is_empty() && std::path::Path::new(p).exists()).then_some(p)
 }
 
@@ -138,7 +138,7 @@ pub struct Pruebas {
     pub conflictos: Vec<String>,
 }
 
-/// Contrasta en Ada las muestras de valores normales de cada nivel ([`crate::torres::Muestras`]):
+/// Contrasta en Ada las muestras de valores normales de cada nivel ([`crate::towers::Muestras`]):
 /// cada fusión debe salir igual y cada separación, distinta, con otra aritmética y sin formas.
 pub fn pruebas(terminos: &[Termino]) -> Result<Vec<Pruebas>, String> {
     let mut preguntas = vec![];

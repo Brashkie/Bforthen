@@ -871,9 +871,9 @@ pub fn search(k: i64, threads: usize) -> SearchReport {
     let all: HashSet<Cf> = findings.iter().map(|f| f.cf.clone()).collect();
     for f in &mut findings {
         let tail = all.contains(&f.cf.shifted_back());
-        let equivalent = f.cf.reductions().iter().any(|(r, _)| {
-            all.contains(r) || all.contains(&r.shifted_back())
-        });
+        // si se reduce, la más sencilla tiene el mismo valor (salvo c(0)): no es una fórmula
+        // nueva aunque esa no salga en esta búsqueda (p. ej. por tener coeficientes mayores)
+        let equivalent = !f.cf.reductions().is_empty();
         f.primary = !tail && !equivalent;
     }
     let search_time = t0.elapsed();
@@ -922,7 +922,7 @@ pub fn identify(cf: &Cf, threads: usize) -> (Fast, Option<Finding>) {
     (fast, f.pop())
 }
 
-/// Línea del registro `discoveries/fracciones.log`.
+/// Línea del registro `discoveries/fractions.log`.
 pub fn log_line(date: &str, f: &Finding) -> String {
     let fortran = f
         .fortran

@@ -10,10 +10,10 @@ use std::process::Command;
 
 const SOURCES: [&str; 5] = [
     "ck_big.c",
-    "ck_catalogo.c",
-    "ck_combinatoria.c",
-    "ck_numeros.c",
-    "ck_recurrencias.c",
+    "ck_catalog.c",
+    "ck_combinatorics.c",
+    "ck_numbers.c",
+    "ck_recurrences.c",
 ];
 
 /// Triple de Rust → objetivo de Zig.
@@ -259,7 +259,7 @@ fn build_spark(manifest: &std::path::Path, out: &std::path::Path) {
     let ada = manifest.join("..").join("verify").join("ada");
     println!(
         "cargo:rerun-if-changed={}",
-        ada.join("bforthen_torres.adb").display()
+        ada.join("bforthen_towers.adb").display()
     );
     gnatmake(
         out,
@@ -271,8 +271,8 @@ fn build_spark(manifest: &std::path::Path, out: &std::path::Path) {
     gnatmake(
         out,
         &ada,
-        "bforthen_torres.adb",
-        "BFORTHEN_ADA_TORRES",
+        "bforthen_towers.adb",
+        "BFORTHEN_ADA_TOWERS",
         "contraste Ada de A198683",
     );
 }

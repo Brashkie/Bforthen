@@ -225,7 +225,7 @@ pub fn load_targets(count: usize) -> Result<Vec<Target>, String> {
         .collect()
 }
 
-/// Línea del registro `discoveries/sucesiones.log`.
+/// Línea del registro `discoveries/sequences.log`.
 pub fn log_line(date: &str, fit: &Fit) -> Option<String> {
     let Outcome::Found {
         formula, verdict, ..
@@ -296,7 +296,7 @@ pub fn evolve_sequence(
     })
 }
 
-/// Línea de `discoveries/evolutiva.log` (si la fórmula resistió la verificación).
+/// Línea de `discoveries/evolutionary.log` (si la fórmula resistió la verificación).
 pub fn evo_log_line(date: &str, seq: &Seq, r: &EvoResult) -> Option<String> {
     let v = r.verdict.as_ref()?;
     if matches!(v, Verdict::Refuted { .. }) {

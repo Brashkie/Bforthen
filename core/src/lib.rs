@@ -47,17 +47,18 @@
 //! - [`gp`]: búsqueda evolutiva (programación genética) con sumas de dos variables.
 //!
 //! Fase 1.0:
-//! - [`autonomo`]: ejecución autónoma continua de todos los motores, con registro auditable.
-//! - [`registro`]: registros de hallazgos en `discoveries/` (solo se añade, sin duplicados).
+//! - [`autonomous`]: ejecución autónoma continua de todos los motores, con registro auditable.
+//! - [`registry`]: registros de hallazgos en `discoveries/` (solo se añade, sin duplicados).
 
 pub mod ada;
 pub mod arch;
-pub mod autonomo;
-pub mod barra;
+pub mod autonomous;
+pub mod bluenoise;
+pub mod progress;
 pub mod bigint;
-pub mod bola;
+pub mod ball;
 pub mod canon;
-pub mod catalogo;
+pub mod catalog;
 pub mod cf;
 pub mod ck;
 pub mod enumerate;
@@ -66,31 +67,31 @@ pub mod exact;
 pub mod expr;
 pub mod fingerprint;
 pub mod fit;
-pub mod formas;
+pub mod forms;
 pub mod fortran;
 pub mod gp;
-pub mod guardado;
+pub mod checkpoint;
 pub mod latex;
 pub mod lift;
 pub mod lift3;
-pub mod medir;
+pub mod bench;
 pub mod mine;
 pub mod modp;
 pub mod parse;
-pub mod potencias;
+pub mod powers;
 pub mod prove;
 pub mod rational;
-pub mod registro;
+pub mod registry;
 pub mod rng;
 pub mod selftest;
 pub mod selftest_asm;
 pub mod selftest_enum;
 pub mod selftest_fp;
-pub mod sistema;
+pub mod system;
 pub mod sortnet;
 pub mod spark;
 pub mod tensor;
 pub mod testgen;
-pub mod torres;
+pub mod towers;
 pub mod zeil;
 pub mod zk;

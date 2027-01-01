@@ -1,215 +1,252 @@
 # Roadmap
 
-Cada fase termina con un **criterio de salida medible**. Ninguna fase se da por cerrada sin él.
+Every phase ends with a **measurable exit criterion**. No phase is considered closed without it.
 
-| Fase | Contenido | Lenguajes | Criterio de salida |
+| Phase | Contents | Languages | Exit criterion |
 |---|---|---|---|
-| **0.0** | Diseño, documentación, identidad visual | — | ✅ Este documento |
-| **0.1** | AST, evaluador exacto, forma canónica | Rust | ✅ Evalúa y canoniza 10⁶ expresiones aleatorias sin discrepancias contra la evaluación directa. **Superado (2026-11-30):** 29·10⁶ expresiones y 87·10⁶ evaluaciones, 0 fallos ([detalle](NUCLEO.md)) |
-| **0.2** | Huellas mod 2⁶¹−1 | Rust + ASM | ✅ `mulmod` ASM = referencia en 10⁸ entradas aleatorias + casos límite. **Superado (2026-12-01):** 10⁸ pares + 400 límite, 0 fallos; además, 2,4·10⁷ puntos de huella comparados con la evaluación exacta, 0 fallos ([detalle](NUCLEO.md)) |
-| **0.3** | Enumerador paralelo con equivalencia observacional | Rust | ✅ ≥ 10⁶ expresiones/s en 12 hilos; enumera tamaño ≤ 9 completo. **Superado (2026-12-01):** 17,3·10⁶ candidatas y 6,7·10⁶ clases a 1,5–2,05·10⁶/s; validación cruzada 0 fallos ([detalle](NUCLEO.md)) |
-| **0.4** | Minería de identidades + verificación exacta | Rust | ✅ Redescubre las identidades de control (Σk, Σk³, Cassini, Σ C(n,k)) y las marca `DEMOSTRADO` cuando corresponde. **Superado con matices (2026-12-01):** la minería redescubre y **demuestra** Σk, Σk², Σk³ y Σfib; Cassini se demuestra con `verificar`, pero su forma mínima (tamaño 14) no se alcanza enumerando; Σ C(n,k) = 2ⁿ queda como CONJETURA (80 valores exactos) porque no es C-finita y necesita sumatorias de dos variables. 1 660 identidades demostradas, 1 contraejemplo detectado ([detalle](NUCLEO.md)) |
-| **0.5** | Biblioteca de algoritmos clásicos | C | ✅ ≥ 20 sucesiones objetivo; el motor encuentra la fórmula de las que la tienen. **Superado (2026-12-01):** 39 sucesiones generadas por algoritmos C; con tamaño ≤ 9 el motor encuentra fórmula para 24 (14 DEMOSTRADAS, 10 CONJETURAS, 0 descartadas) en 4,5 s. De las 15 restantes, solo Jacobsthal tiene una fórmula conocida en la gramática, de tamaño 10, que `comparar` demuestra ([detalle](NUCLEO.md)) |
-| **0.6** | Fracciones continuas para constantes | Zig + Fortran | ✅ Redescubre las fracciones continuas conocidas de e, π (Brouncker) y ζ(3) (Apéry). **Superado (2026-12-01):** la búsqueda (95 474 fracciones, 1,9 s) redescubre las de e, Brouncker y Apéry para ζ(3) y ζ(2), confirmadas con 25–31 cifras en Zig `f128` y en el verificador Fortran `real(16)` (otro proceso); 37 identidades en total, 0 descartadas ([detalle](NUCLEO.md)) |
-| **0.7** | Kernels con prueba formal | Ada/SPARK | ✅ `gnatprove` sin advertencias en `Bforthen.Arith`. **Superado (2026-12-01):** 93/93 comprobaciones demostradas, 0 justificadas. Incluye la especificación funcional completa de `Mulmod` (`= A·B mod p` para toda entrada). El kernel ASM, comparado con esta referencia demostrada en 10⁷ casos, da 0 discrepancias ([detalle](NUCLEO.md)) |
-| **0.8** | Descubrimiento de algoritmos: matrices, cadenas de adición, redes de ordenación | Rust + Zig | ✅ Reproduce Strassen (2×2, rango 7) y las redes óptimas conocidas para n ≤ 8. **Superado (2026-12-01):** 2×2 con 7 productos (0,03 s), 2×2×3 con 11, 2×3×3 con 15 y **3×3 con 23 (Laderman)**, todos DEMOSTRADOS con las ecuaciones de Brent. Redes de tamaño óptimo para n ≤ 9 (n = 8: 19 comparadores y profundidad 6), DEMOSTRADAS por el principio 0-1 ([detalle](NUCLEO.md)) |
-| **0.9** | Búsqueda evolutiva para tamaños grandes | Rust | ✅ Encuentra fórmulas de tamaño > 15 que la enumeración no alcanza. **Superado (2026-12-01):** Motzkin (tamaño 19), desarreglos (19), involuciones (18) y Pell (16), además de Jacobsthal (12), con sumas de dos variables. Todas verificadas con los 120 términos de sus algoritmos C ([detalle](NUCLEO.md)) |
-| **1.0** | Ejecución autónoma continua + informe de hallazgos | Todos | ✅ Corre 24 h sin intervención y produce un registro auditable. **Implementado (2026-12-01):** `bforthen autonomo` con registro de eventos, huella del ejecutable, estado reanudable e informe. **Corrida de 24 h completa (2026-12-07)**, acumulada en 9 sesiones: 73 ciclos, 280 tareas, 56 hallazgos, 0 errores, integridad ASM contra SPARK 15 veces sin discrepancias; récords de matrices iguales a los mejores conocidos en 2×4·4×4 (26), 3×3·3×4 (29), 3×4·4×4 (38) y 3×3·3×5 (36, entero); 4×4·4×4 en 49 (el mejor conocido es 48, contrastado el 2026-12-08) ([detalle](NUCLEO.md)) |
-| **1.1** | Demostrador de Zeilberger para sumas hipergeométricas | Rust + C | ✅ Las CONJETURAS de la fase 0.9 pasan a DEMOSTRADO. **Superado (2026-12-02):** Motzkin, desarreglos, involuciones, Pell y Jacobsthal DEMOSTRADAS para todo n, con certificado; también Σ C(n,k) = 2ⁿ, Vandermonde (Σ C(n,k)² = C(2n,n)) y otras. Solidez: 3 000 afirmaciones aleatorias, 0 falsas demostradas ([detalle](VERIFICACION.md)) |
+| **0.0** | Design, documentation, visual identity | — | ✅ This document |
+| **0.1** | AST, exact evaluator, canonical form | Rust | ✅ Evaluates and canonicalises 10⁶ random expressions without discrepancies against direct evaluation. **Exceeded (2026-11-30):** 29·10⁶ expressions and 87·10⁶ evaluations, 0 failures ([details](CORE.md)) |
+| **0.2** | Fingerprints mod 2⁶¹−1 | Rust + ASM | ✅ ASM `mulmod` = reference on 10⁸ random inputs + edge cases. **Exceeded (2026-12-01):** 10⁸ pairs + 400 edge cases, 0 failures; also, 2.4·10⁷ fingerprint points compared with exact evaluation, 0 failures ([details](CORE.md)) |
+| **0.3** | Parallel enumerator with observational equivalence | Rust | ✅ ≥ 10⁶ expressions/s on 12 threads; enumerates size ≤ 9 completely. **Exceeded (2026-12-01):** 17.3·10⁶ candidates and 6.7·10⁶ classes at 1.5–2.05·10⁶/s; cross-validation 0 failures ([details](CORE.md)) |
+| **0.4** | Identity mining + exact verification | Rust | ✅ Rediscovers the control identities (Σk, Σk³, Cassini, Σ C(n,k)) and marks them `PROVED` when appropriate. **Exceeded with caveats (2026-12-01):** mining rediscovers and **proves** Σk, Σk², Σk³ and Σfib; Cassini is proved with `verify`, but its minimal form (size 14) is not reached by enumeration; Σ C(n,k) = 2ⁿ stays a CONJECTURE (80 exact values) because it is not C-finite and needs sums over two variables. 1,660 identities proved, 1 counterexample detected ([details](CORE.md)) |
+| **0.5** | Library of classic algorithms | C | ✅ ≥ 20 target sequences; the engine finds the formula for those that have one. **Exceeded (2026-12-01):** 39 sequences generated by C algorithms; with size ≤ 9 the engine finds a formula for 24 (14 PROVED, 10 CONJECTURES, 0 refuted) in 4.5 s. Of the remaining 15, only Jacobsthal has a known formula in the grammar, of size 10, which `compare` proves ([details](CORE.md)) |
+| **0.6** | Continued fractions for constants | Zig + Fortran | ✅ Rediscovers the known continued fractions of e, π (Brouncker) and ζ(3) (Apéry). **Exceeded (2026-12-01):** the search (95,474 fractions, 1.9 s) rediscovers those of e, Brouncker and Apéry for ζ(3) and ζ(2), confirmed to 25–31 digits in Zig `f128` and in the Fortran `real(16)` verifier (another process); 37 identities in total, 0 refuted ([details](CORE.md)) |
+| **0.7** | Kernels with formal proof | Ada/SPARK | ✅ `gnatprove` without warnings on `Bforthen.Arith`. **Exceeded (2026-12-01):** 93/93 checks proved, 0 justified. Includes the full functional specification of `Mulmod` (`= A·B mod p` for every input). The ASM kernel, compared with this proved reference on 10⁷ cases, gives 0 discrepancies ([details](CORE.md)) |
+| **0.8** | Algorithm discovery: matrices, addition chains, sorting networks | Rust + Zig | ✅ Reproduces Strassen (2×2, rank 7) and the known optimal networks for n ≤ 8. **Exceeded (2026-12-01):** 2×2 with 7 products (0.03 s), 2×2×3 with 11, 2×3×3 with 15 and **3×3 with 23 (Laderman)**, all PROVED with the Brent equations. Size-optimal networks for n ≤ 9 (n = 8: 19 comparators and depth 6), PROVED by the 0-1 principle ([details](CORE.md)) |
+| **0.9** | Evolutionary search for large sizes | Rust | ✅ Finds formulas of size > 15 that enumeration does not reach. **Exceeded (2026-12-01):** Motzkin (size 19), derangements (19), involutions (18) and Pell (16), plus Jacobsthal (12), with sums over two variables. All verified against the 120 terms of their C algorithms ([details](CORE.md)) |
+| **1.0** | Continuous autonomous run + report of findings | All | ✅ Runs 24 h without intervention and produces an auditable log. **Implemented (2026-12-01):** `bforthen autonomous` with an event log, a fingerprint of the executable, a resumable state and a report. **Full 24 h run (2026-12-07)**, accumulated over 9 sessions: 73 cycles, 280 tasks, 56 findings, 0 errors, ASM integrity against SPARK 15 times without discrepancies; matrix records equal to the best known on 2×4·4×4 (26), 3×3·3×4 (29), 3×4·4×4 (38) and 3×3·3×5 (36, integer); 4×4·4×4 at 49 (the best known is 48, checked on 2026-12-08) ([details](CORE.md)) |
+| **1.1** | Zeilberger prover for hypergeometric sums | Rust + C | ✅ The CONJECTURES of phase 0.9 become PROVED. **Exceeded (2026-12-02):** Motzkin, derangements, involutions, Pell and Jacobsthal PROVED for every n, with a certificate; also Σ C(n,k) = 2ⁿ, Vandermonde (Σ C(n,k)² = C(2n,n)) and others. Soundness: 3,000 random claims, 0 false ones proved ([details](VERIFICATION.md)) |
 
-## Pendientes detectados en la fase 0.1
+## Pending: moving to English (2027-01-01)
 
-- **Constantes grandes.** Un 0,44 % de las expresiones aleatorias tiene constantes que no caben
-  en `i64` y queda marcado como *fuera de rango* (su valor es correcto, pero su canonicidad no
-  está garantizada). Los enteros de precisión arbitraria ya existen desde la fase 0.4
-  (`bigint.rs`); falta usarlos también en las constantes de la forma canónica.
-- ~~**Igualdad semántica.**~~ Resuelto en la fase 0.2: `(n+1)^2` y `n^2 + 2n + 1` tienen la misma huella.
+- ~~**Names**~~: done. Modules, files, commands, options, environment variables, logs and documents
+  have English names (mapping in the CHANGELOG).
+- ~~**README and `docs/`**~~: done.
+- **CHANGELOG**: the entries before 2027-01-01 are still in Spanish.
+- **Code**: comments, messages and identifiers inside the source files, module by module, with the
+  tests green after each one. The largest are `towers.rs`, `main.rs` and `zeil.rs`.
+- **Logs in `discoveries/`**: their contents are translated together with the module that writes
+  them, because the module uses the text to avoid duplicate entries.
 
-## Pendientes detectados en la fase 0.2
+## Pending from phase 0.1
 
-- ~~**Velocidad de las huellas.**~~ Resuelto en la fase 0.3 componiendo trazas: de 52 000 a ~2·10⁶ por segundo.
+- **Large constants.** 0.44 % of random expressions have constants that do not fit in `i64` and are
+  marked *out of range* (their value is correct, but their canonicity is not guaranteed).
+  Arbitrary-precision integers exist since phase 0.4 (`bigint.rs`); they still need to be used for
+  the constants of the canonical form too.
+- ~~**Semantic equality.**~~ Solved in phase 0.2: `(n+1)^2` and `n^2 + 2n + 1` have the same
+  fingerprint.
 
-## Pendientes detectados en la fase 0.3
+## Pending from phase 0.2
 
-- **Memoria.** Con ~1–2 GB libres, el límite práctico es el tamaño 9 (6,7·10⁶ clases). El tamaño 10
-  (~4·10⁷ clases) necesitaría guardar en disco las clases del último tamaño, o la búsqueda
-  evolutiva de la fase 0.9.
-- ~~**Igualdades triviales.**~~ Resuelto en la fase 0.4 con el embudo de filtros (de 713 505 a 3 063).
-- **Una sola variable.** Las sumatorias solo pueden usar el índice `k` en el cuerpo; las de dos
-  variables (`Σ_k f(n, k)`) requieren trazas bidimensionales.
+- ~~**Fingerprint speed.**~~ Solved in phase 0.3 by composing traces: from 52,000 to ~2·10⁶ per
+  second.
 
-## Pendientes detectados en la fase 0.4
+## Pending from phase 0.3
 
-- **Demostración holonómica.** `Σ C(n,k) = 2ⁿ`, `Σ C(n,k)² = C(2n,n)` o `n!/n = (n−1)!` son ciertas
-  pero no C-finitas. Demostrarlas requiere el algoritmo de Zeilberger / Gosper (recurrencias con
-  coeficientes polinómicos). Hoy se quedan en CONJETURA.
-- **Sumatorias de dos variables** (ver arriba): necesarias para minar `Σ C(n,k) = 2ⁿ`.
-- **Curación.** Entre las demostradas siguen apareciendo variantes de la misma ley (signos, índices
-  desplazados). Una poda por derivabilidad (reescritura con las identidades ya aceptadas) las reduciría.
-- **239 INDECIDIDAS** por límite de recursos en la verificación (factoriales anidados, sumas dobles
-  grandes); pueden reintentarse con más presupuesto.
+- **Memory.** With ~1–2 GB free, the practical limit is size 9 (6.7·10⁶ classes). Size 10
+  (~4·10⁷ classes) would need to store the classes of the last size on disk, or the evolutionary
+  search of phase 0.9.
+- ~~**Trivial equalities.**~~ Solved in phase 0.4 with the filter funnel (from 713,505 to 3,063).
+- **A single variable.** Sums can only use the index `k` in their body; sums over two variables
+  (`Σ_k f(n, k)`) need two-dimensional traces.
 
-## Pendientes detectados en la fase 0.5
+## Pending from phase 0.4
 
-- **Tamaño 10.** Jacobsthal `(2ⁿ − (−1)ⁿ)/3` tiene tamaño 10, uno más de lo que cabe en memoria
-  (ver fase 0.3). La búsqueda evolutiva (fase 0.9) o guardar clases en disco lo resolverían.
-- **Recurrencias con coeficientes polinómicos.** Catalan, desarreglos, involuciones y Motzkin
-  cumplen recurrencias *holonómicas*. Con ellas, las conjeturas de combinatoria (Catalan, C(2n, n))
-  pasarían a demostradas, igual que en la fase 0.4 (Zeilberger).
-- **Fórmulas con raíces.** Pell y Tribonacci tienen forma cerrada con √2 o raíces cúbicas: queda
-  fuera de la gramática actual (enteros, racionales, `fib`, `C`, `!`, `Σ`).
-- **Búsqueda por transformaciones.** Probar también a(n+1), a(n)/n!, diferencias, etc., para
-  sucesiones que solo tienen fórmula tras un desplazamiento o una normalización.
+- **Holonomic proof.** `Σ C(n,k) = 2ⁿ`, `Σ C(n,k)² = C(2n,n)` or `n!/n = (n−1)!` are true but not
+  C-finite. Proving them needs the Zeilberger / Gosper algorithm (recurrences with polynomial
+  coefficients). Today they stay CONJECTURES.
+- **Sums over two variables** (see above): needed to mine `Σ C(n,k) = 2ⁿ`.
+- **Curation.** Variants of the same law (signs, shifted indices) still appear among the proved
+  ones. Pruning by derivability (rewriting with the identities already accepted) would reduce them.
+- **239 UNDECIDED** because of resource limits in verification (nested factorials, large double
+  sums); they can be retried with a larger budget.
 
-## Pendientes detectados en la fase 0.6
+## Pending from phase 0.5
 
-- **Más cifras.** `f128` limita la confirmación a ~31 cifras (~25 en las fracciones lentas). Una
-  tercera verificación con racionales exactos (`bigint.rs`) y constantes a cientos de cifras daría
-  CONJETURA (P ≫ 30).
-- **Independencia del método.** Zig y Fortran aceleran la convergencia con el mismo algoritmo;
-  conviene que Fortran use otro (por ejemplo, evaluación hacia atrás con estimación de la cola).
-- **Familias más amplias.** En parte (2027-01-01): Catalan G y las familias cuadrática-cuártica y
-  cúbica-séxtica (1 065 148 fracciones en 2,2 s); después ln 3, ζ(5) y la familia simétrica de grado
-  5 y 10, generada al vuelo (3,5 millones). Faltan grados mayores sin estructura impuesta y búsqueda
-  *meet-in-the-middle* para no recorrer todo el espacio.
-- **Novedad.** En parte (2027-01-01): el catálogo reconoce familias publicadas por su forma
-  (Naccache y Yifrach-Stav para G; Euler para ζ(s)), 5 fracciones de control y las equivalentes a
-  otra más sencilla (c(n) = n + r). Revisadas: 9 de 20 conocidas o equivalentes. Quedan sin
-  localizar 5 (3 para ζ(2), 2 para ln 2, con b(n) = −k·n³(n + c)) y 6 lineales para ln 3.
-- **Fracciones que convergen despacio sin alternar** (error monótono ~1/n con términos
-  logarítmicos): hoy se quedan como «lentas» (21 295 de la familia lineal-cuadrática).
+- **Size 10.** Jacobsthal `(2ⁿ − (−1)ⁿ)/3` has size 10, one more than fits in memory (see phase
+  0.3). The evolutionary search (phase 0.9) or storing classes on disk would solve it.
+- **Recurrences with polynomial coefficients.** Catalan, derangements, involutions and Motzkin
+  satisfy *holonomic* recurrences. With them, the combinatorics conjectures (Catalan, C(2n, n))
+  would become proved, as in phase 0.4 (Zeilberger).
+- **Formulas with roots.** Pell and Tribonacci have closed forms with √2 or cube roots: that is
+  outside the current grammar (integers, rationals, `fib`, `C`, `!`, `Σ`).
+- **Search by transformations.** Also try a(n+1), a(n)/n!, differences, etc., for sequences that
+  only have a formula after a shift or a normalisation.
 
-## Pendientes detectados en la fase 0.7
+## Pending from phase 0.6
 
-- **`Powmod` funcional.** Demostrar `Powmod (B, E) = B^E mod p` requiere un lema inductivo sobre la
-  exponenciación por cuadrados (ghost procedures). Hoy solo se demuestra la ausencia de errores.
-- **MCD demostrado.** El MCD con contrato completo (divide a ambos y es el mayor) necesita
-  invariantes con cuantificadores sobre divisores; quedó fuera para no rebajar el criterio de
-  «todo demostrado sin justificaciones».
-- **Enlace directo.** Hoy la referencia es un proceso aparte. Compilarla como biblioteca sin
-  runtime (`pragma No_Run_Time`/`Restrictions`) permitiría usar el código demostrado dentro del núcleo.
+- **More digits.** `f128` limits confirmation to ~31 digits (~25 for slow fractions). A third
+  verification with exact rationals (`bigint.rs`) and constants to hundreds of digits would give
+  CONJECTURE (P ≫ 30).
+- **Independence of the method.** Zig and Fortran accelerate convergence with the same algorithm;
+  Fortran should use another one (for example, backward evaluation with a tail estimate).
+- **Wider families.** In part (2027-01-01): Catalan's G and the quadratic-quartic and cubic-sextic
+  families (1,065,148 fractions in 2.2 s); then ln 3, ζ(5) and the symmetric family of degree 5 and
+  10, generated on the fly (3.5 million). Still missing: higher degrees without an imposed structure
+  and *meet-in-the-middle* search so as not to sweep the whole space.
+- **Novelty.** In part (2027-01-01): the catalog recognises published families by their shape
+  (Naccache and Yifrach-Stav for G; Euler for ζ(s)), 5 control fractions, and fractions equivalent
+  to a simpler one (c(n) = n + r). Checked: 9 of 20 known or equivalent. Still unlocated: 5 (3 for
+  ζ(2), 2 for ln 2, with b(n) = −k·n³(n + c)) and 6 linear ones for ln 3.
+- **Fractions that converge slowly without alternating** (monotone error ~1/n with logarithmic
+  terms): today they stay "slow" (21,295 in the linear-quadratic family).
 
-## Pendientes detectados en la fase 0.8
+## Pending from phase 0.7
 
-- **Cadenas de adición.** Figuraban en el título de la fase y no se abordaron (el criterio de salida
-  no las exigía). Encajan bien con la búsqueda en haz.
-- **n = 10.** La búsqueda en haz da 30 comparadores frente al óptimo de 29. Haría falta un mejor
-  heurístico (por ejemplo, un prefijo de dos capas fijado o una búsqueda guiada por subsunción).
-- **Profundidad.** La búsqueda solo minimiza el tamaño; buscar redes de profundidad óptima
-  (n = 5…7) requiere otra función objetivo.
-- **Matrices mayores.** El grafo de flips trabaja con coeficientes en {−1, 0, 1} y una búsqueda
-  de parejas en O(R²). Para 4×4 (Strassen recursivo: 49) hace falta
-  trabajar sobre 𝔽₂ con *Hensel lifting* y un paseo mucho más rápido (kernel Zig). Los récords
-  dependen del cuerpo: 47 sobre 𝔽₂ (AlphaTensor, 2022) y 48 sobre ℂ (AlphaEvolve, 2025).
-- **Optimalidad.** Demostrar cotas inferiores (que no haya red de 18 para n = 8, o algoritmo
-  de 6 productos para 2×2) es otro tipo de problema (SAT, argumentos algebraicos).
+- **Functional `Powmod`.** Proving `Powmod (B, E) = B^E mod p` needs an inductive lemma on
+  exponentiation by squaring (ghost procedures). Today only the absence of errors is proved.
+- **Proved GCD.** The GCD with a full contract (divides both and is the largest) needs invariants
+  with quantifiers over divisors; it was left out so as not to lower the criterion of "everything
+  proved without justifications".
+- **Direct linking.** Today the reference is a separate process. Compiling it as a library without a
+  runtime (`pragma No_Run_Time`/`Restrictions`) would allow using the proved code inside the core.
 
-## Pendientes detectados en la fase 0.9
+## Pending from phase 0.8
 
-- ~~**Zeilberger.**~~ Hecho en la fase 1.1: las cinco fórmulas están DEMOSTRADAS.
-- **Robustez.** Involuciones depende de la semilla. Faltan más islas especializadas, migración entre
-  islas y búsqueda local más profunda (dos cambios a la vez).
-- **Sumas dobles.** Tribonacci y Bell necesitan dos índices de suma (o los números de Stirling).
-- **Árboles libres.** La programación genética clásica no aportó nada en los objetivos difíciles:
-  conviene revisar su aptitud (penalizar las interpolaciones con C(n, j)) o retirarla.
+- **Addition chains.** They were in the phase's title and were not tackled (the exit criterion did
+  not require them). They fit well with beam search.
+- **n = 10.** The beam search gives 30 comparators against the optimum of 29. A better heuristic
+  would be needed (for example, a fixed two-layer prefix or a search guided by subsumption).
+- **Depth.** The search only minimises size; searching for depth-optimal networks (n = 5…7) needs
+  another objective function.
+- **Larger matrices.** The flip graph works with coefficients in {−1, 0, 1} and a pair search in
+  O(R²). For 4×4 (recursive Strassen: 49) it needs to work over 𝔽₂ with *Hensel lifting* and a much
+  faster walk (Zig kernel). The records depend on the field: 47 over 𝔽₂ (AlphaTensor, 2022) and 48
+  over ℂ (AlphaEvolve, 2025).
+- **Optimality.** Proving lower bounds (that there is no network of 18 for n = 8, or no algorithm
+  with 6 products for 2×2) is another kind of problem (SAT, algebraic arguments).
 
-## Pendientes detectados en la fase 1.0
+## Pending from phase 0.9
 
-- ~~**Las 24 h de ejecución** (criterio de salida)~~: hecho el 2026-12-07, acumuladas en 9 sesiones
-  (`bforthen autonomo 24 3` y después `bforthen autonomo reanudar 3`, desde la raíz del proyecto).
-- ~~**5×5·5×5 estancado en 105**~~: resuelto con el grafo de flips simétrico Z₃
-  (`bforthen simetrica 5`): **93**, el mejor conocido, en 87 s.
-- ~~**Rectangulares estancadas en 63 y 84**~~: partiendo de la restricción de récords mayores
-  (`bforthen restringir`), 4×4·4×5 = 62 (mejor conocido 61) y 4×5·5×5 = **76** (el mejor
-  conocido, en la primera sesión autónoma con restricción). Probado: varias restricciones a la
-  vez, sin ganancia; restringir el 76 da 65 y vuelve a 62. Falta 1 producto en 4×4·4×5:
-  restringir otros esquemas 5×5 de 93 distintos (cada paseo simétrico da uno) o más horas.
-- **4×4·4×4 por debajo de 49**: el mejor conocido es **48** (AlphaEvolve 2025 con complejos;
-  Dumas, Pernet y Sedoglavic 2025 sin complejos), no 49 como se creía. En 𝔽₂ se conoce 47. Probar
-  la simetría C₃×Z₂, y ver si el 48 sin complejos usa coeficientes ½: con denominador par no sale
-  del levantamiento desde módulo 2.
-- **Comprobar la novedad**: antes de anunciar un récord, contrastarlo con el catálogo de
-  Sedoglavic (fmm.univ-lille.fr); el aviso automático va a `discoveries/posibles-records.log`.
-- **Formas rectangulares** (en la rotación desde el 2026-12-08): 2×3·3×5 = 25 (igual al mejor
-  conocido); a 1 producto del mejor conocido: 2×4·4×5 = 33 (32), 2×5·5×5 = 41 (40),
-  3×4·4×5 = 48 (47) y 3×5·5×5 = 59 (58). Probado sin ganancia: alternar restricción y compuesto
-  (se queda la restricción en 2 de 3 visitas) y rotar entre variantes de los récords (mismos
-  resultados con 60 s). El atasco no es el punto de partida. Transiciones «plus» en el paseo general: probadas y
-  descartadas (iguales resultados con 60 s y 600 s). Hopcroft y Kerr analizado: con enteros,
-  la construcción por parejas solo llega a n = 3; el 40 de 2×5·5×5 necesita cancelaciones entre
-  parejas (o coeficientes 1/(t_k − t_j)), así que queda en 41. Pendiente: formas con 6
-  (hace falta ampliar las máscaras del kernel Zig más allá de 5×5).
-- **Siguiente terreno: sucesiones con pocos términos conocidos**, donde calcular términos nuevos
-  sí está al alcance de un PC. Primer objetivo: **OEIS A198683** (valores distintos de
-  i^i^…^i según los paréntesis; se conocen 12 términos, a(12) = 2926 confirmado en 2026-11;
-  a(13) desconocido). Hecho (2026-12-09): `bola.rs` (bolas reales y complejas propias) y
-  `torres.rs` (exponentes E con valor = exp(iπ/2·E), valores astronómicos por el logaritmo de E):
-  a(1..12) coinciden con OEIS y **a(13) = 7541** (CONJETURA, 1 supuesto: el valor M^i, de fase
-  indecidible, distinto de 7032 valores de su franja de módulo). Igualdades demostradas por formas
-  exactas (`formas.rs`, 2026-12-11), con reevaluación a más bits de las casi-igualdades. Pendiente:
-  - ~~Contrastar a(13) por otra vía~~: hecho (2026-12-11), clases por clave exacta evaluadas desde
-    la forma: 7541. Siguiente: proponerlo a OEIS como término condicionado (borrador en
+- ~~**Zeilberger.**~~ Done in phase 1.1: the five formulas are PROVED.
+- **Robustness.** Involutions depend on the seed. More specialised islands, migration between
+  islands and a deeper local search (two changes at once) are missing.
+- **Double sums.** Tribonacci and Bell need two summation indices (or Stirling numbers).
+- **Free trees.** Classic genetic programming contributed nothing on the hard targets: its fitness
+  should be revised (penalise interpolations with C(n, j)) or it should be removed.
+
+## Pending from phase 1.0
+
+- ~~**The 24 h run** (exit criterion)~~: done on 2026-12-07, accumulated over 9 sessions
+  (`bforthen autonomous 24 3` and then `bforthen autonomous resume 3`, from the project root).
+- ~~**5×5·5×5 stuck at 105**~~: solved with the Z₃-symmetric flip graph
+  (`bforthen symmetric 5`): **93**, the best known, in 87 s.
+- ~~**Rectangular shapes stuck at 63 and 84**~~: starting from the restriction of larger records
+  (`bforthen restrict`), 4×4·4×5 = 62 (best known 61) and 4×5·5×5 = **76** (the best known, in the
+  first autonomous session with restriction). Tried: several restrictions at once, with no gain;
+  restricting the 76 gives 65 and goes back to 62. 4×4·4×5 is 1 product short: restrict other
+  distinct 5×5 schemes of 93 (each symmetric walk gives one) or more hours.
+- **4×4·4×4 below 49**: the best known is **48** (AlphaEvolve 2025 with complex numbers; Dumas,
+  Pernet and Sedoglavic 2025 without them), not 49 as was believed. Over 𝔽₂, 47 is known. Try the
+  C₃×Z₂ symmetry, and see whether the 48 without complex numbers uses ½ coefficients: with an even
+  denominator it does not come out of lifting from modulo 2.
+- **Check novelty**: before announcing a record, check it against Sedoglavic's catalog
+  (fmm.univ-lille.fr); the automatic warning goes to `discoveries/possible-records.log`.
+- **Rectangular shapes** (in the rotation since 2026-12-08): 2×3·3×5 = 25 (equal to the best
+  known); 1 product short of the best known: 2×4·4×5 = 33 (32), 2×5·5×5 = 41 (40), 3×4·4×5 = 48
+  (47) and 3×5·5×5 = 59 (58). Tried with no gain: alternating restriction and composed (the
+  restriction stays on 2 of 3 visits) and rotating between variants of the records (same results
+  with 60 s). The stall is not the starting point. "Plus" transitions in the general walk: tried and
+  discarded (same results with 60 s and 600 s). Hopcroft and Kerr analysed: with integers, the
+  construction by pairs only reaches n = 3; the 40 of 2×5·5×5 needs cancellations between pairs (or
+  coefficients 1/(t_k − t_j)), so it stays at 41. Pending: shapes with 6 (the Zig kernel's masks
+  must be extended beyond 5×5).
+- **New ground: sequences with few known terms**, where computing new terms is within reach of a
+  PC. First target: **OEIS A198683** (distinct values of i^i^…^i depending on the parentheses; 12
+  terms were known, a(12) = 2926 confirmed in 2026-11; a(13) unknown). Done (2026-12-09): `ball.rs`
+  (our own real and complex balls) and `towers.rs` (exponents E with value = exp(iπ/2·E),
+  astronomical values through the logarithm of E): a(1..12) match OEIS and **a(13) = 7541**
+  (CONJECTURE, 1 assumption: the value M^i, of undecidable phase, distinct from the 7032 values in
+  its modulus band). Equalities proved by exact forms (`forms.rs`, 2026-12-11), with
+  re-evaluation at more bits of the near-equalities. Pending:
+  - ~~Cross-check a(13) by another route~~: done (2026-12-11), classes by exact key evaluated from
+    the form: 7541. Next: propose it to OEIS as a conditional term (draft in
     `docs/OEIS-A198683.md`).
-  - Fortran real(16) como tercera vía para los valores normales con |E| moderado.
-  - ~~a(14)~~: hecho (2026-12-12): **19619** (corregido 2026-12-19), horquilla demostrada [19606, 19619], contraste igual.
-  - ~~a(15)~~: hecho (2026-12-12; corregido 2026-12-19): **51491**, horquilla demostrada [51429, 51491], contraste
-    igual. Hizo falta la partición E₀ + δ (casi-igualdades de 10^(−150000)) y los valores libres.
-  - ~~a(16)~~: hecho (2026-12-13): **136448** (corregido 2026-12-19), horquilla demostrada [136001, 136448];
-    contraste igual en 4 minutos (antes no terminaba: la ventana de vecinas con ±∞). Siguiente:
-    - ~~Separar los 2 normales con |E| > 10³⁰⁸~~: uno separado a 524 288 bits (2026-12-14),
-      cota inferior 135843. El otro (|E| ≈ 2^(4·10⁸)) pediría multiplicación por FFT y 400
-      millones de bits.
-    - ~~π y ln 2 por *binary splitting*~~: hecho (2026-12-14), 22× a 131 072 bits.
-    - ~~Producto por NTT en Zig~~: hecho (2026-12-18), 1,9× a 524 288 bits y 1,33× en
-      `torres 16 256 contrastar`.
-    - ~~Reducir los libres de n = 16~~: de 146 a 98 (2026-12-18) con la categoría «mini». Los que
-      quedan salen de fases desconocidas o de dobles.
-    - ~~Igualdades entre monstruos~~: hecho (2026-12-18) con símbolos y el detector de sospechosas.
-    - ~~Pares sospechosos con E₁ − E₂ = d + c·K·e^(−πb/2)~~: hecho (2026-12-19), 228 separados en n = 17; quedan 31.
-    - ~~Contraste de los monstruos con reglas independientes~~: hecho (2026-12-18) en Ada; misma
-      partición en n = 12..16.
-    - ~~a(17)~~: hecho (2026-12-19): **364049**, horquilla demostrada [362017, 364049], contraste y
-      Ada iguales; 40 minutos y 4 GB.
-    - ~~a(18)~~: hecho (2026-12-28): **977801**, igual a 256 y 512 bits con las subtorres rehechas con
-      los bits que pidan; horquilla demostrada [969949, 977801]; 2 h 35 min y 2,7 GB. Ada no
-      contradice nada (35 fusiones fuera de su alcance). Siguiente: contraste independiente de n = 18.
-      Historia: las subtorres rehechas bajan a(16) a 136447 y a(17) a 364041. Antes, con 1024 bits: **969949 ≤ a(18) ≤ 977841**, y a(17)
-      baja a **362045 ≤ a(17) ≤ 364048** (antes 364049). Siguiente: decidir las ramas de (i^i)^W = (i^W)^i
-      con los bits que pidan. Primera pasada: **969848 ≤ a(18) ≤ 977847** (977852 clases a 256
-      bits, 977847 a 512: aún cambia con la precisión). Las 5 de diferencia son pares (i^i)^W = (i^W)^i
-      cuya rama solo se decide a 512 bits; Ada los confirma. Siguiente: una pasada de 1024 bits para ver
-      si la cuenta se estabiliza, y el contraste independiente. Historia: cerca de 1 700 000 candidatos. Con las pasadas una tras otra (2026-12-22, −56 % de
-      memoria en n = 16) cabría en unos 5 GB, pero el tiempo crece mucho por nivel (n = 16 → 17: unas
-      9 veces). Antes de lanzarlo: perfilar n = 17 y ver qué parte crece así. Hecho (2026-12-23): separar normales
-      (sobre todo la evaluación lejana) y comparar monstruos; los dos, optimizados. n = 17 completo: 19 minutos. Estimación para a(18), una pasada tras otra:
-      unos 5 GB y 3–4 horas (2,5 sin el contraste). Dos intentos perdidos por apagones (2026-12-24); con `guardar=` (2026-12-25) el cálculo retoma desde el último guardado. Pendiente (2026-12-27): en n = 16, un solo par de normales gigantes cuesta 99 s (evaluación a 524 288 bits), y la pasada de 512 bits y cada retomada lo repiten. Guardar esos veredictos en el estado (no dependen de la pasada) ahorraría ese tiempo. Arreglado (2026-12-27): en n = 18 el último normal tenía una bola tan ancha que se comparaba a mano con casi todos los anteriores (más de 4 h, unas 10 más por delante); ahora se afina una vez desde su forma y pasa en menos de un minuto.
-  - ~~Otras sucesiones de la misma familia: A003018/A003019~~: hecho (2026-12-12, `potencias.rs`).
-    Las ocho sucesiones de bases 2 a 9 se reproducen exactas, pero ningún término nuevo está al
-    alcance: el más barato pide 62 GB. Descartado como terreno: el límite es la memoria.
-- ~~**Zeilberger** como tarea del ciclo~~: hecho; cada fórmula evolutiva se intenta demostrar al encontrarla.
-- **Reintentos con más presupuesto** de las 239 identidades INDECIDIDAS de la fase 0.4.
-- **Matrices: EN PAUSA (2026-12-22).** Sin récord nuevo tras varias líneas (módulo 2 con
-  levantamiento, simetría Z₃, restricción, módulo 3). Para retomarla: una idea nueva que se pueda medir
-  en minutos (coeficientes ±2 en el paseo, formas poco estudiadas). Todo el código sigue en uso y
-  probado.
-- **Matrices módulo 3** (2026-12-20): el paseo y el levantamiento 3-ádico funcionan, pero en 2×5·5×5
-  ninguno de los 40 módulo 3 (70) se levanta con las variables libres probadas: pasan a módulo 9 y
-  fallan en 27. Buscar la elección de las libres (2026-12-22) tampoco: ~440 condiciones con 141
-  libres, muy sobredeterminado. Línea cerrada por ahora.
-- **Matrices grandes**: los minutos por forma no bastan para 2×4·4×4 en adelante. Hace falta el paseo
-  en 𝔽₂ más *Hensel lifting* (ver fase 0.8).
+  - Fortran real(16) as a third route for the normal values with moderate |E|.
+  - ~~a(14)~~: done (2026-12-12): **19619** (corrected 2026-12-19), proved bracket
+    [19606, 19619], same cross-check.
+  - ~~a(15)~~: done (2026-12-12; corrected 2026-12-19): **51491**, proved bracket
+    [51429, 51491], same cross-check. It needed the E₀ + δ split (near-equalities of 10^(−150000))
+    and the free values.
+  - ~~a(16)~~: done (2026-12-13): **136448** (corrected 2026-12-19, then 136447 on 2026-12-28),
+    proved bracket [136001, 136448]; same cross-check in 4 minutes (before, it did not finish: the
+    neighbour window with ±∞). Then:
+    - ~~Separate the 2 normal values with |E| > 10³⁰⁸~~: one separated at 524,288 bits
+      (2026-12-14), lower bound 135843. The other (|E| ≈ 2^(4·10⁸)) would need FFT multiplication
+      and 400 million bits.
+    - ~~π and ln 2 by *binary splitting*~~: done (2026-12-14), 22× at 131,072 bits.
+    - ~~NTT product in Zig~~: done (2026-12-18), 1.9× at 524,288 bits and 1.33× in
+      `towers 16 256 crosscheck`.
+    - ~~Reduce the free values of n = 16~~: from 146 to 98 (2026-12-18) with the "mini" category.
+      The remaining ones come from unknown phases or from doubles.
+    - ~~Equalities between monsters~~: done (2026-12-18) with symbols and the suspicious-pair
+      detector.
+    - ~~Suspicious pairs with E₁ − E₂ = d + c·K·e^(−πb/2)~~: done (2026-12-19), 228 separated at
+      n = 17; 31 remain.
+    - ~~Cross-check of the monsters with independent rules~~: done (2026-12-18) in Ada; same
+      partition for n = 12..16.
+    - ~~a(17)~~: done (2026-12-19): **364049**, proved bracket [362017, 364049], cross-check and
+      Ada equal; 40 minutes and 4 GB. Then 364041 (2026-12-28).
+    - ~~a(18)~~: done (2026-12-28): **977801**, the same at 256 and 512 bits with the subtowers
+      recomputed with the bits they need; proved bracket [969949, 977801]; 2 h 35 min and 2.7 GB.
+      Ada contradicts nothing (35 merges out of its reach). **Next: independent cross-check of
+      n = 18.** History:
+      - The recomputed subtowers bring a(16) down to 136447 and a(17) to 364041. Before, with
+        1024 bits: **969949 ≤ a(18) ≤ 977841** and **362045 ≤ a(17) ≤ 364048** (before 364049).
+      - First pass: **969848 ≤ a(18) ≤ 977847** (977852 classes at 256 bits, 977847 at 512: it still
+        changed with the precision). The 5 of difference are pairs (i^i)^W = (i^W)^i whose branch is
+        only decided at 512 bits; Ada confirms them.
+      - About 1,700,000 candidates. With the passes one after the other (2026-12-22, −56 % memory at
+        n = 16) it fits in about 5 GB. Profiling n = 17 (2026-12-23) showed where the time grows
+        (separating normal values, mainly the far evaluation, and comparing monsters); both were
+        optimised, and the full n = 17 run takes 19 minutes.
+      - Two attempts were lost to power cuts (2026-12-24); with `save=` (2026-12-25) the computation
+        resumes from the last save.
+      - Fixed (2026-12-27): at n = 18 the last normal value had a ball so wide that it was compared
+        by hand with almost all the previous ones (more than 4 h, with about 10 more to go); now it
+        is refined once from its form and passes in less than a minute.
+      - Pending: at n = 16, a single pair of giant normal values costs 99 s (evaluation at 524,288
+        bits), and the 512-bit pass and each resume repeat it. Storing those verdicts in the state
+        (they do not depend on the pass) would save that time.
+  - ~~Other sequences of the same family: A003018/A003019~~: done (2026-12-12, `powers.rs`). The
+    eight sequences for bases 2 to 9 are reproduced exactly, but no new term is within reach: the
+    cheapest needs 62 GB. Discarded as ground: the limit is memory.
+- ~~**Zeilberger** as a task of the cycle~~: done; every evolutionary formula is tried for a proof
+  when it is found.
+- **Retries with a larger budget** of the 239 UNDECIDED identities of phase 0.4.
+- **Matrices: PAUSED (2026-12-22).** No new record after several lines (modulo 2 with lifting, Z₃
+  symmetry, restriction, modulo 3). To resume it: a new idea that can be measured in minutes (±2
+  coefficients in the walk, little-studied shapes). All the code is still in use and tested.
+- **Matrices modulo 3** (2026-12-20): the walk and the 3-adic lifting work, but on 2×5·5×5 none of
+  the 40s modulo 3 (70) lifts with the free variables tried: they pass to modulo 9 and fail at 27.
+  Searching the choice of free variables (2026-12-22) did not help either: ~440 conditions with 141
+  free variables, heavily overdetermined. Line closed for now.
+- **Large matrices**: minutes per shape are not enough from 2×4·4×4 on. It needs the walk over 𝔽₂
+  plus *Hensel lifting* (see phase 0.8).
 
-## Pendientes detectados en la fase 1.1
+## Pending from the collaboration with Edilpir (2027-01-01)
 
-- **Identidades de la minería** (fase 0.4) que son sumas hipergeométricas con lado derecho cerrado:
-  pasarlas por `zeil::prove_closed` (hoy solo se usa para las sucesiones del catálogo).
-- **Certificados más generales**: denominador libre (algoritmo de Gosper completo) y búsqueda de la
-  recurrencia cuando el algoritmo no declara ninguna (Zeilberger completo, no solo verificación).
-- **Sumas dobles** (Tribonacci, Bell): WZ multivariable.
+- ~~**Blue noise in the pixel seeds**~~: tried and discarded. It lowers the error after blurring
+  on test integrals, but not in Edilpir's example scene with its denoiser (see
+  `discoveries/bluenoise.log`). If it is resumed: one table per use (instead of one seed shared by
+  all), measure in linear space before tone mapping, and scenes with more smooth surfaces.
+- **Other ideas from the proposal**, not started: short approximations of sine, square root or
+  power with a proved error, small sorting networks (Bforthen already searches for them) and light
+  formulas solved without sampling. First step: measure how much of Edilpir's render time goes to
+  those functions.
 
-## Prerrequisitos de entorno
+## Pending from phase 1.1
 
-- [x] gfortran con `real(16)`: el MinGW de 32 bits sirve como proceso aparte (fase 0.6)
-- [x] GNAT 16.1 y gnatprove 16.1 (obtenidos con Alire, solo como herramientas) (fase 0.7)
+- **Identities from mining** (phase 0.4) that are hypergeometric sums with a closed right-hand side:
+  pass them through `zeil::prove_closed` (today it is only used for the catalog's sequences).
+- **More general certificates**: a free denominator (the full Gosper algorithm) and searching for
+  the recurrence when the algorithm does not declare one (full Zeilberger, not just verification).
+- **Double sums** (Tribonacci, Bell): multivariate WZ.
+
+## Environment prerequisites
+
+- [x] gfortran with `real(16)`: the 32-bit MinGW works as a separate process (phase 0.6)
+- [x] GNAT 16.1 and gnatprove 16.1 (obtained with Alire, only as tools) (phase 0.7)
 - [x] Rust 1.100 (msvc)
 - [x] Zig 0.14.1

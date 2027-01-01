@@ -5,7 +5,7 @@
 //!
 //! Hoy verifica fracciones continuas (real(16), ver [`crate::cf`]), algoritmos de
 //! multiplicación de matrices (ecuaciones de Brent, ver [`crate::tensor::fortran_check`]) y
-//! los términos de OEIS A198683 hasta n = 11 ([`torres`]).
+//! los términos de OEIS A198683 hasta n = 11 ([`towers`]).
 //! Es opcional: si `build.rs` no encontró `gfortran`, todo funciona y estas consultas
 //! responden `None`.
 

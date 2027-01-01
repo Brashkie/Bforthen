@@ -4,10 +4,10 @@
 //! ```text
 //! bforthen eval  "<expresión>" [var=valor ...]
 //! bforthen canon "<expresión>"
-//! bforthen huella "<expresión>"
-//! bforthen igual "<expresión A>" "<expresión B>"
+//! bforthen fingerprint "<expresión>"
+//! bforthen equal "<expresión A>" "<expresión B>"
 //! bforthen selftest [cantidad] [semilla]
-//! bforthen selftest-huellas [pares mulmod] [expresiones] [semilla]
+//! bforthen selftest-fingerprints [pares mulmod] [expresiones] [semilla]
 //! ```
 
 use std::process::ExitCode;
@@ -22,42 +22,43 @@ use bforthen::rational::Q;
 use bforthen::{arch, cf, ck, enumerate, fit, mine, prove, selftest, selftest_enum, selftest_fp};
 
 const USO: &str = "uso:
-  bforthen verificar \"<L>\" \"<R>\"                 demuestra o comprueba L = R para n ≥ 0
-  bforthen minar <tamaño> [MB] [verificar] [sem] busca identidades nuevas y las verifica
-  bforthen ajustar [tamaño] [MB] [términos] [sem] fórmula cerrada de cada sucesión de la biblioteca C
-  bforthen comparar <sucesión> \"<fórmula>\" [t]   comprueba (o demuestra) una fórmula para una sucesión
-  bforthen sucesiones [términos]                 catálogo de algoritmos C y sus primeros términos
-  bforthen fracciones [k]                        fracciones continuas para constantes (coef. ≤ k)
-  bforthen fraccion \"<a(n)>\" \"<b(n)>\"            identifica una fracción continua concreta
+  bforthen verify \"<L>\" \"<R>\"                 demuestra o comprueba L = R para n ≥ 0
+  bforthen mine <tamaño> [MB] [verificar] [sem] busca identidades nuevas y las verifica
+  bforthen fit [tamaño] [MB] [términos] [sem] fórmula cerrada de cada sucesión de la biblioteca C
+  bforthen compare <sucesión> \"<fórmula>\" [t]   comprueba (o demuestra) una fórmula para una sucesión
+  bforthen sequences [términos]                 catálogo de algoritmos C y sus primeros términos
+  bforthen fractions [k]                        fracciones continuas para constantes (coef. ≤ k)
+  bforthen fraction \"<a(n)>\" \"<b(n)>\"            identifica una fracción continua concreta
   bforthen matrices [n m p] [objetivo] [sem]     busca algoritmos de multiplicación de matrices (Strassen)
-  bforthen simetrica <n> [s] [objetivo] [sem]    lo mismo para n×n con simetría cíclica Z₃ (Moosbauer–Poole)
-  bforthen restringir <n m p> [s] [sem] [compuesto|k] parte de un récord mayor restringido (Kauers–Wood)
-  bforthen variantes <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
-  bforthen torres [n] [bits] [contrastar] [secuencial] [exportar=archivo] [guardar=carpeta]
+  bforthen symmetric <n> [s] [objetivo] [sem]    lo mismo para n×n con simetría cíclica Z₃ (Moosbauer–Poole)
+  bforthen restrict <n m p> [s] [sem] [composed|k] parte de un récord mayor restringido (Kauers–Wood)
+  bforthen variants <n m p> [cuántas] [flips] [sem] otros algoritmos con los productos del récord (paseo de flips)
+  bforthen towers [n] [bits] [crosscheck] [sequential] [export=file] [save=folder]
                                                  OEIS A198683: valores distintos de i^i^…^i (guardar: retoma tras un corte)
-  bforthen torre <prefija> [bits]                clasifica una torre de i y sus subtorres (^zw es z^w), para diagnosticar
-  bforthen potencias <base> [n]                  A002845, A003018, A003019, A145545…: valores de a^a^…^a (formas exactas)
-  bforthen ordenacion [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
-  bforthen evolucionar [nombres|todas] [s] [sem] búsqueda evolutiva de fórmulas grandes (fase 0.9)
-  bforthen autonomo <h total> [h sesión] [s] [sem] ejecución autónoma acumulable por sesiones (1.0)
-  bforthen autonomo reanudar [h sesión]          continúa la ejecución guardada
-  bforthen enumerar <tamaño> [memoria MB] [sem]  enumera todas las fórmulas hasta ese tamaño
+  bforthen tower <prefija> [bits]                clasifica una torre de i y sus subtorres (^zw es z^w), para diagnosticar
+  bforthen bluenoise [pasadas] [semilla]              ruido azul para Edilpir: reparte las semillas de píxel de un mosaico 64×64
+  bforthen powers <base> [n]                  A002845, A003018, A003019, A145545…: valores de a^a^…^a (formas exactas)
+  bforthen sorting [n máx] [ancho] [semillas] busca redes de ordenación de tamaño mínimo
+  bforthen evolve [names|all] [s] [sem] búsqueda evolutiva de fórmulas grandes (fase 0.9)
+  bforthen autonomous <h total> [h sesión] [s] [sem] ejecución autónoma acumulable por sesiones (1.0)
+  bforthen autonomous resume [h sesión]          continúa la ejecución guardada
+  bforthen enumerate <tamaño> [memoria MB] [sem]  enumera todas las fórmulas hasta ese tamaño
   bforthen eval  \"<expresión>\" [var=valor ...]   evalúa de forma exacta
   bforthen canon \"<expresión>\"                   muestra la forma canónica
-  bforthen huella \"<expresión>\"                  huella en n = 0..23
-  bforthen igual \"<A>\" \"<B>\"                     ¿tienen A y B la misma huella?
+  bforthen fingerprint \"<expresión>\"                  huella en n = 0..23
+  bforthen equal \"<A>\" \"<B>\"                     ¿tienen A y B la misma huella?
   bforthen selftest [cantidad] [semilla]         comprobación masiva (fase 0.1)
-  bforthen selftest-huellas [pares] [expr] [sem] comprobación masiva (fase 0.2)
+  bforthen selftest-fingerprints [pares] [expr] [sem] comprobación masiva (fase 0.2)
   bforthen selftest-spark [casos] [sem]          kernel ASM contra la referencia SPARK (fase 0.7)
   bforthen selftest-asm [casos] [sem]            kernels de kernels/asm contra referencias Rust
   bforthen zeilberger <sucesión|\"T(n)\"> \"<suma>\" demuestra una suma por Zeilberger (o: registro)
   bforthen selftest-zeilberger [casos] [sem]     afirmaciones aleatorias: ninguna falsa demostrada
-  bforthen catalogo                              discoveries/catalogo.md: todos los hallazgos con fórmulas
+  bforthen catalog                              discoveries/catalog.md: todos los hallazgos con fórmulas
 
 ejemplos:
   bforthen eval  \"sum(k, 1, n, k^3)\" n=10
   bforthen canon \"(n + 1)*2 - 2*n\"
-  bforthen igual \"sum(k, 1, n, k^3)\" \"(n*(n+1)/2)^2\"";
+  bforthen equal \"sum(k, 1, n, k^3)\" \"(n*(n+1)/2)^2\"";
 
 /// Semilla fija de la CLI: las huellas de `huella` e `igual` son reproducibles.
 const CLI_SEED: u64 = 0xB4F0;
@@ -73,7 +74,7 @@ fn arg_u64(args: &[String], i: usize, default: u64) -> Result<u64, String> {
 }
 
 fn threads() -> usize {
-    bforthen::sistema::hilos()
+    bforthen::system::hilos()
 }
 
 fn show_point(r: &Result<bforthen::fingerprint::Dual, Point>) -> String {
@@ -551,7 +552,7 @@ fn cmd_minar(args: &[String]) -> Result<bool, String> {
     }
 
     if let Some(dir) = discoveries_dir() {
-        let path = dir.join("identidades.log");
+        let path = dir.join("identities.log");
         let existing = std::fs::read_to_string(&path).unwrap_or_default();
         let date = mine::utc_now();
         let mut added = 0;
@@ -613,7 +614,7 @@ fn cmd_comparar(args: &[String]) -> Result<bool, String> {
     let (name, formula) = (args.first().ok_or(USO)?, args.get(1).ok_or(USO)?);
     let count = arg_u64(args, 2, fit::DEFAULT_TERMS as u64)? as usize;
     let seq = ck::find(name)
-        .ok_or_else(|| format!("no hay ninguna sucesión «{name}» (ver `bforthen sucesiones`)"))?;
+        .ok_or_else(|| format!("no hay ninguna sucesión «{name}» (ver `bforthen sequences`)"))?;
     let terms = ck::terms(seq.id, count)?;
     println!("{}: {}", seq.name, seq.desc);
     println!(
@@ -722,7 +723,7 @@ fn cmd_ajustar(args: &[String]) -> Result<bool, String> {
     );
 
     if let Some(dir) = discoveries_dir() {
-        let path = dir.join("sucesiones.log");
+        let path = dir.join("sequences.log");
         let existing = std::fs::read_to_string(&path).unwrap_or_default();
         let date = mine::utc_now();
         let mut text = String::new();
@@ -833,7 +834,7 @@ fn cmd_fracciones(args: &[String]) -> Result<bool, String> {
         }
     }
     if let Some(dir) = discoveries_dir() {
-        let path = dir.join("fracciones.log");
+        let path = dir.join("fractions.log");
         let existing = std::fs::read_to_string(&path).unwrap_or_default();
         let date = mine::utc_now();
         let mut text = String::new();
@@ -922,10 +923,10 @@ fn cmd_selftest_spark(args: &[String]) -> Result<bool, String> {
     Ok(r.mismatches == 0)
 }
 
-/// Si un algoritmo demostrado baja del mejor conocido, lo anota en `posibles-records.log` y avisa:
+/// Si un algoritmo demostrado baja del mejor conocido, lo anota en `possible-records.log` y avisa:
 /// es un récord **posible**, que hay que contrastar con el catálogo público antes de anunciarlo.
 fn flag_possible_record(n: usize, m: usize, p: usize, rank: usize) -> Result<(), String> {
-    use bforthen::autonomo::{POSSIBLE_RECORDS, possible_record};
+    use bforthen::autonomous::{POSSIBLE_RECORDS, possible_record};
     if let Some(l) = possible_record(&mine::utc_now(), n, m, p, rank) {
         append_log(POSSIBLE_RECORDS, &[l])?;
         println!(
@@ -1014,28 +1015,28 @@ fn cmd_simetrica(args: &[String]) -> Result<bool, String> {
             None => "no disponible",
         }
     );
-    let prev = bforthen::autonomo::matrix_records()
+    let prev = bforthen::autonomous::matrix_records()
         .get(&(n, n, n))
         .copied();
     if proved && s.rank() < n * n * n && prev.is_none_or(|p| s.rank() < p) {
         let line = tensor::log_line(&mine::utc_now(), &s);
-        let added = append_log("algoritmos.log", &[line])?;
-        println!("{added} resultado nuevo añadido a discoveries/algoritmos.log");
+        let added = append_log("algorithms.log", &[line])?;
+        println!("{added} resultado nuevo añadido a discoveries/algorithms.log");
         flag_possible_record(n, n, n, s.rank())?;
-    } else if proved && bforthen::autonomo::save_variant(&s)? {
+    } else if proved && bforthen::autonomous::save_variant(&s)? {
         // mismo número de productos que el récord, pero otro algoritmo: punto de partida distinto
         // para la restricción de las formas menores
         println!(
             "variante nueva del récord ({} productos) añadida a discoveries/{}",
             s.rank(),
-            bforthen::autonomo::VARIANTS
+            bforthen::autonomous::VARIANTS
         );
     }
     Ok(proved)
 }
 
 /// `variantes n m p [cuántas] [flips] [sem]`: paseos aleatorios de flips (enteros) desde los
-/// algoritmos registrados de n×m×p; guarda en `variantes.log` los distintos que conservan los
+/// algoritmos registrados de n×m×p; guarda en `variants.log` los distintos que conservan los
 /// productos del récord (puntos de partida nuevos para la restricción de las formas menores).
 /// Términos de OEIS A198683 ya publicados (a(12) confirmado en 2026-11).
 const A198683: [usize; 12] = [1, 1, 2, 3, 7, 15, 34, 77, 187, 462, 1152, 2926];
@@ -1058,8 +1059,8 @@ fn cmd_potencias(args: &[String]) -> Result<bool, String> {
         "formas canónicas exactas en base {a} (sin aritmética numérica): cada igualdad es una demostración\n"
     );
     let t0 = std::time::Instant::now();
-    let (t, fallo) = bforthen::potencias::calcular(a, nmax, 30_000_000);
-    let known = bforthen::potencias::conocidos(a);
+    let (t, fallo) = bforthen::powers::calcular(a, nmax, 30_000_000);
+    let known = bforthen::powers::conocidos(a);
     println!("   n          a(n)     candidatos        formas            OEIS   estado");
     let mut ok = true;
     for x in &t {
@@ -1086,11 +1087,113 @@ fn cmd_potencias(args: &[String]) -> Result<bool, String> {
     Ok(ok)
 }
 
+/// `bforthen bluenoise [pasadas] [semilla]`: tabla de semillas de píxel para Edilpir (ver `azul.rs`).
+fn cmd_azul(args: &[String]) -> Result<bool, String> {
+    use bforthen::bluenoise;
+    use std::time::Instant;
+    let pasadas = arg_u64(args, 0, 400)?.clamp(1, 100_000) as usize;
+    let semilla = arg_u64(args, 1, 1)?;
+    let th = threads();
+    let lado = bluenoise::LADO;
+    let n = lado * lado;
+    println!(
+        "Bforthen · ruido azul para Edilpir · mosaico {lado}×{lado} · {pasadas} pasadas · semilla {semilla} · {th} hilos"
+    );
+    println!("las semillas son las de hoy (el hash de (x, y) de trace.zig), solo cambiadas de sitio\n");
+    let semillas = bluenoise::semillas_de_hoy(lado);
+    let t0 = Instant::now();
+    let ent = bluenoise::entrenamiento(semilla);
+    let filas = bluenoise::errores(&semillas, &ent, &bluenoise::MUESTRAS_ENTRENAMIENTO, th);
+    let mut r = bluenoise::Reparto::new(lado, &filas);
+    let e0 = r.energia();
+    println!(
+        "entrenamiento: {} integrales × {} números de muestras ({:?}) = {} columnas, en {:.1} s",
+        ent.len(),
+        bluenoise::MUESTRAS_ENTRENAMIENTO.len(),
+        bluenoise::MUESTRAS_ENTRENAMIENTO,
+        filas[0].len(),
+        t0.elapsed().as_secs_f64()
+    );
+    let t1 = Instant::now();
+    let aceptados = r.optimizar(pasadas, bluenoise::scatter(semilla), |p, _| {
+        if (p + 1) % 50 == 0 || p + 1 == pasadas {
+            eprint!("\r  pasada {}/{pasadas}", p + 1);
+        }
+    });
+    eprintln!();
+    let e1 = r.energia();
+    println!(
+        "energía de baja frecuencia: {e0:.0} → {e1:.0} ({:+.1} %), {aceptados} intercambios, {:.1} s",
+        100.0 * (e1 / e0 - 1.0),
+        t1.elapsed().as_secs_f64()
+    );
+
+    // comprobación con integrales que no se usaron para optimizar
+    let comp = bluenoise::comprobacion(semilla.wrapping_add(1_000_003));
+    let filas_c = bluenoise::errores(&semillas, &comp, &bluenoise::MUESTRAS_COMPROBACION, th);
+    let hoy: Vec<u32> = (0..n as u32).collect();
+    let nm = bluenoise::MUESTRAS_COMPROBACION.len();
+    let a = bluenoise::informe(lado, &filas_c, &hoy, nm);
+    let b = bluenoise::informe(lado, &filas_c, &r.perm, nm);
+    println!(
+        "\ncomprobación: {} integrales nuevas (bordes, luces suaves, bordes en el disco, productos de 2 y 3 usos)",
+        comp.len()
+    );
+    println!("error que queda tras difuminar (σ en píxeles), de hoy → con la tabla; el error por píxel no cambia\n");
+    println!("  muestras   por píxel     σ = 1                         σ = 2");
+    let mut lineas = Vec::new();
+    for (m, (x, y)) in bluenoise::MUESTRAS_COMPROBACION.iter().zip(a.iter().zip(&b)) {
+        let linea = format!(
+            "  {m:>8}   {:.5}      {:.5} → {:.5} ({:+.1} %)    {:.5} → {:.5} ({:+.1} %)",
+            x[0],
+            x[1],
+            y[1],
+            100.0 * (y[1] / x[1] - 1.0),
+            x[2],
+            y[2],
+            100.0 * (y[2] / x[2] - 1.0)
+        );
+        println!("{linea}");
+        lineas.push(format!("{m}: {:+.1} % / {:+.1} %", 100.0 * (y[1] / x[1] - 1.0), 100.0 * (y[2] / x[2] - 1.0)));
+    }
+
+    if let Some(dir) = discoveries_dir() {
+        let fecha = bforthen::mine::utc_now();
+        let cabecera = format!(
+            "// SPDX-License-Identifier: GPL-3.0-or-later\n\
+             // Generado por `bforthen bluenoise {pasadas} {semilla}` (Bforthen), {fecha}.\n\
+             // Semillas de píxel para Edilpir (`Random.pixel` de trace.zig): el píxel (x, y) usa\n\
+             // claves[(y % lado) * lado + x % lado]. Son las 4096 semillas que da hoy el hash para\n\
+             // x, y < {lado}, cambiadas de sitio para que el error de píxeles vecinos se compense.\n\
+             // Energía de baja frecuencia {e0:.0} → {e1:.0}.\n"
+        );
+        // la tabla va a resultados/ (fuera de git): medida en Edilpir, no mejoró (ver bluenoise.log)
+        let zig = bluenoise::tabla_zig(lado, &semillas, &r.perm, &cabecera);
+        let carpeta = dir.parent().map_or(dir.clone(), |p| p.join("results"));
+        std::fs::create_dir_all(&carpeta).map_err(|e| e.to_string())?;
+        let ruta = carpeta.join("edilpir_bluenoise64.zig");
+        std::fs::write(&ruta, zig).map_err(|e| e.to_string())?;
+        let log = format!(
+            "{fecha}  azul {lado}×{lado}  pasadas {pasadas}  semilla {semilla}  energía {e0:.0} → {e1:.0}  tras σ = 1 / σ = 2 por muestras: {}\n",
+            lineas.join(", ")
+        );
+        use std::io::Write as _;
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("bluenoise.log"))
+            .and_then(|mut f| f.write_all(log.as_bytes()))
+            .map_err(|e| e.to_string())?;
+        println!("\ntabla escrita en {}", ruta.display());
+    }
+    Ok(true)
+}
+
 /// Clasifica una torre y sus subtorres (diagnóstico de `torres`).
 fn cmd_torre(args: &[String]) -> Result<bool, String> {
-    let t = args.first().ok_or("uso: bforthen torre <prefija> [bits]")?;
+    let t = args.first().ok_or("uso: bforthen tower <prefija> [bits]")?;
     let p = arg_u64(args, 1, 256)?.clamp(64, 8192);
-    for (s, que) in bforthen::torres::diagnosticar(t, p)? {
+    for (s, que) in bforthen::towers::diagnosticar(t, p)? {
         println!("{s}\n    {que}");
     }
     Ok(true)
@@ -1112,7 +1215,7 @@ static BARRA_EN_PANTALLA: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 fn instalar_pausa() {
     unsafe extern "system" fn manejador(tipo: u32) -> i32 {
         use std::sync::atomic::Ordering::Relaxed;
-        let ya = bforthen::torres::PAUSA.swap(true, Relaxed);
+        let ya = bforthen::towers::PAUSA.swap(true, Relaxed);
         match tipo {
             // Ctrl+C, Ctrl+Pausa
             0 | 1 => i32::from(!ya),
@@ -1241,7 +1344,7 @@ impl Estimador {
     }
 }
 
-/// Dibuja la barra en la consola (si la hay) y la escribe en `avance.txt` de la carpeta del guardado,
+/// Dibuja la barra en la consola (si la hay) y la escribe en `progress.txt` de la carpeta del guardado,
 /// hasta que `fin` se pone a `true`.
 fn barra(nmax: usize, dir: Option<std::path::PathBuf>, fin: &std::sync::atomic::AtomicBool) {
     use std::io::{IsTerminal, Write};
@@ -1258,20 +1361,20 @@ fn barra(nmax: usize, dir: Option<std::path::PathBuf>, fin: &std::sync::atomic::
     while !fin.load(Relaxed) {
         let pasada = AV_PASADA.load(Relaxed);
         let bits = AV_BITS.load(Relaxed);
-        let n = bforthen::torres::AV_N.load(Relaxed);
-        let fase = bforthen::torres::AV_FASE.load(Relaxed);
-        let total = bforthen::torres::AV_TOTAL.load(Relaxed).max(1);
-        let hecho = bforthen::torres::AV_HECHO.load(Relaxed).min(total);
-        let previo = bforthen::torres::AV_PREVIO
+        let n = bforthen::towers::AV_N.load(Relaxed);
+        let fase = bforthen::towers::AV_FASE.load(Relaxed);
+        let total = bforthen::towers::AV_TOTAL.load(Relaxed).max(1);
+        let hecho = bforthen::towers::AV_HECHO.load(Relaxed).min(total);
+        let previo = bforthen::towers::AV_PREVIO
             .each_ref()
             .map(|a| f64::from_bits(a.load(Relaxed)));
-        let lejana = bforthen::torres::AV_LEJANA.load(Relaxed);
+        let lejana = bforthen::towers::AV_LEJANA.load(Relaxed);
         lejana_desde = match (lejana, lejana_desde) {
             (0, _) => None,
             (_, None) => Some(std::time::Instant::now()),
             (_, d) => d,
         };
-        let linea = if bforthen::torres::PAUSA.load(Relaxed) {
+        let linea = if bforthen::towers::PAUSA.load(Relaxed) {
             "pausando: guardando el avance… (otro Ctrl+C corta sin guardar)".to_string()
         } else if fase == 0 || pasada == 0 {
             "preparando (o leyendo el avance guardado)…".to_string()
@@ -1312,19 +1415,19 @@ fn barra(nmax: usize, dir: Option<std::path::PathBuf>, fin: &std::sync::atomic::
                 "{linea}\n(en marcha desde hace {}; se actualiza cada 10 s)\n",
                 duracion(t0.elapsed().as_secs_f64())
             );
-            let _ = std::fs::write(d.join("avance.txt"), texto);
+            let _ = std::fs::write(d.join("progress.txt"), texto);
             ultimo_archivo = std::time::Instant::now();
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
     if let Some(d) = &dir {
-        let estado = if bforthen::torres::PAUSA.load(Relaxed) {
+        let estado = if bforthen::towers::PAUSA.load(Relaxed) {
             "en pausa: el avance está guardado; para seguir, el mismo comando"
         } else {
             "terminado"
         };
         let _ = std::fs::write(
-            d.join("avance.txt"),
+            d.join("progress.txt"),
             format!("{estado} (tras {})\n", duracion(t0.elapsed().as_secs_f64())),
         );
     }
@@ -1342,7 +1445,7 @@ fn borrar_barra() {
 }
 
 /// Resultado de una pasada (n ≥ 13), escrito y volcado en cuanto termina.
-fn avance_de_pasada(t: &[bforthen::torres::Termino], p: u64, segundos: f64) {
+fn avance_de_pasada(t: &[bforthen::towers::Termino], p: u64, segundos: f64) {
     // con la barra parada mientras se escribe
     let mut en = BARRA_EN_PANTALLA.lock().unwrap_or_else(|e| e.into_inner());
     if *en {
@@ -1365,7 +1468,7 @@ fn avance_de_pasada(t: &[bforthen::torres::Termino], p: u64, segundos: f64) {
 
 /// Escribe las clases de cada nivel para que se puedan comprobar con otro programa: por nivel, a(n) y
 /// su horquilla; por clase, el tipo, la torre en notación prefija y E aproximado (los normales).
-fn exportar_clases(ruta: &str, t: &[bforthen::torres::Termino], p: u64) -> std::io::Result<usize> {
+fn exportar_clases(ruta: &str, t: &[bforthen::towers::Termino], p: u64) -> std::io::Result<usize> {
     use std::io::Write;
     let mut f = std::io::BufWriter::new(std::fs::File::create(ruta)?);
     writeln!(
@@ -1429,14 +1532,14 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     println!("Bforthen · OEIS A198683 · valores distintos de i^i^…^i con todos los paréntesis");
     println!("bolas de {p} bits y, para comprobar, de {} bits\n", 2 * p);
     let t0 = std::time::Instant::now();
-    let con_contraste = args.iter().skip(2).any(|a| a == "contrastar");
+    let con_contraste = args.iter().skip(2).any(|a| a == "crosscheck");
     let exportar = args
         .iter()
         .skip(2)
-        .find_map(|a| a.strip_prefix("exportar="))
+        .find_map(|a| a.strip_prefix("export="))
         .map(str::to_string);
     if exportar.is_some() {
-        bforthen::torres::EXPORTAR.store(true, std::sync::atomic::Ordering::Relaxed);
+        bforthen::towers::EXPORTAR.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     // las dos precisiones y el contraste son independientes: un hilo para cada uno, o uno tras otro
     // (un tercio de la memoria) desde n = 18 o con «secuencial»
@@ -1444,20 +1547,20 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     let guardar = args
         .iter()
         .skip(2)
-        .find_map(|a| a.strip_prefix("guardar="))
+        .find_map(|a| a.strip_prefix("save="))
         .map(std::path::PathBuf::from);
     let secuencial =
-        nmax >= 18 || guardar.is_some() || args.iter().skip(2).any(|a| a == "secuencial");
+        nmax >= 18 || guardar.is_some() || args.iter().skip(2).any(|a| a == "sequential");
     let bits0 = p;
-    let pasada = |p: u64| -> Result<(Vec<bforthen::torres::Termino>, Option<String>), String> {
+    let pasada = |p: u64| -> Result<(Vec<bforthen::towers::Termino>, Option<String>), String> {
         let Some(dir) = &guardar else {
-            return Ok(bforthen::torres::calcular(nmax, p));
+            return Ok(bforthen::towers::calcular(nmax, p));
         };
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let g = bforthen::torres::Guardado {
-            ruta: dir.join(format!("a198683-p{p}.estado")),
+        let g = bforthen::towers::Guardado {
+            ruta: dir.join(format!("a198683-p{p}.state")),
             cada: std::time::Duration::from_secs(
-                std::env::var("BF_GUARDAR_CADA")
+                std::env::var("BF_SAVE_EVERY")
                     .ok()
                     .and_then(|s| s.parse().ok())
                     .unwrap_or(600),
@@ -1482,13 +1585,13 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             std::sync::atomic::Ordering::Relaxed,
         );
         AV_BITS.store(p, std::sync::atomic::Ordering::Relaxed);
-        bforthen::torres::AV_FASE.store(0, std::sync::atomic::Ordering::Relaxed);
-        bforthen::torres::calcular_guardando(nmax, p, 16384, Some(&g))
+        bforthen::towers::AV_FASE.store(0, std::sync::atomic::Ordering::Relaxed);
+        bforthen::towers::calcular_guardando(nmax, p, 16384, Some(&g))
     };
     if secuencial {
         println!("(pasadas una tras otra, para no triplicar la memoria)\n");
     }
-    // barra de avance (en la consola y en avance.txt) y Ctrl+C para pausar, si se guarda el avance
+    // barra de avance (en la consola y en progress.txt) y Ctrl+C para pausar, si se guarda el avance
     static BARRA_FIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let hilo_barra = guardar.clone().map(|dir| {
         instalar_pausa();
@@ -1503,7 +1606,7 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         BARRA_FIN.store(true, std::sync::atomic::Ordering::Relaxed);
     };
     let pasada = |p: u64| match pasada(p) {
-        Err(e) if e == bforthen::torres::PAUSADO => {
+        Err(e) if e == bforthen::towers::PAUSADO => {
             PAUSA_GUARDADA.store(true, std::sync::atomic::Ordering::Relaxed);
             parar_barra();
             borrar_barra();
@@ -1529,21 +1632,21 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         }
         let c = con_contraste.then(|| {
             let t = std::time::Instant::now();
-            let r = bforthen::torres::contrastar(nmax, p, 16384);
+            let r = bforthen::towers::contrastar(nmax, p, 16384);
             (r, t.elapsed().as_secs_f64())
         });
         (a, t1, b, c)
     } else {
         std::thread::scope(|s| {
-            let hb = s.spawn(|| bforthen::torres::calcular(nmax, 2 * p));
+            let hb = s.spawn(|| bforthen::towers::calcular(nmax, 2 * p));
             let hc = con_contraste.then(|| {
                 s.spawn(|| {
                     let t = std::time::Instant::now();
-                    let r = bforthen::torres::contrastar(nmax, p, 16384);
+                    let r = bforthen::towers::contrastar(nmax, p, 16384);
                     (r, t.elapsed().as_secs_f64())
                 })
             });
-            let a = bforthen::torres::calcular(nmax, p);
+            let a = bforthen::towers::calcular(nmax, p);
             let t1 = t0.elapsed().as_secs_f64();
             let b = hb.join().map_err(|_| "falló el hilo de 2p bits")?;
             let c = match hc {
@@ -1594,7 +1697,7 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
     for (x, y) in a.iter().zip(&b) {
         if x.valor != y.valor || x.iguales_numericas != y.iguales_numericas {
             let libres =
-                |t: &bforthen::torres::Termino| t.tipos.iter().filter(|&&k| k == "libre").count();
+                |t: &bforthen::towers::Termino| t.tipos.iter().filter(|&&k| k == "libre").count();
             for (q, t) in [(p, x), (2 * p, y)] {
                 println!(
                     "  n = {} con {q} bits: {} clases, {} normales sin separar, {} monstruos ({} libres)",
@@ -1610,13 +1713,13 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
             println!("  sin separar en n = {} ({} bits): {s}", x.n, 2 * p);
         }
     }
-    if std::env::var_os("BF_PERFIL").is_some() {
+    if std::env::var_os("BF_PROFILE").is_some() {
         use std::sync::atomic::Ordering::Relaxed;
         for (i, nombre) in ["más bits", "partición E₀ + δ", "evaluación lejana"]
             .iter()
             .enumerate()
         {
-            let c = &bforthen::torres::PERFIL[i];
+            let c = &bforthen::towers::PERFIL[i];
             println!(
                 "  perfil {nombre}: {} llamadas, {} separan, {:.1} s",
                 c[0].load(Relaxed),
@@ -1626,7 +1729,7 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
         }
         println!(
             "  perfil libres decididos con más bits: {}",
-            bforthen::torres::RECALCULADAS.load(Relaxed)
+            bforthen::towers::RECALCULADAS.load(Relaxed)
         );
     }
     for x in a.iter().filter(|x| x.n >= 12) {
@@ -1821,7 +1924,7 @@ fn cmd_torres(args: &[String]) -> Result<bool, String> {
 }
 
 fn cmd_variantes(args: &[String]) -> Result<bool, String> {
-    use bforthen::{autonomo, tensor};
+    use bforthen::{autonomous, tensor};
     let n = arg_u64(args, 0, 5)?.clamp(1, 5) as usize;
     let m = arg_u64(args, 1, 5)?.clamp(1, 5) as usize;
     let p = arg_u64(args, 2, 5)?.clamp(1, 5) as usize;
@@ -1829,7 +1932,7 @@ fn cmd_variantes(args: &[String]) -> Result<bool, String> {
     let flips = arg_u64(args, 4, 100_000)?;
     let seed = arg_u64(args, 5, 0xB4_0808)?;
     println!("Bforthen · fase 0.8 · variantes de un récord (paseo aleatorio de flips)");
-    let known = autonomo::integer_schemes(n, m, p);
+    let known = autonomous::integer_schemes(n, m, p);
     let Some(first) = known.first() else {
         println!("{n}×{m}·{m}×{p}: no hay ningún algoritmo entero registrado");
         return Ok(true);
@@ -1848,7 +1951,7 @@ fn cmd_variantes(args: &[String]) -> Result<bool, String> {
         };
         let correct = s.is_correct() && tensor::fortran_check(&s) != Some(false);
         ok &= correct;
-        let new = correct && autonomo::save_variant(&s)?;
+        let new = correct && autonomous::save_variant(&s)?;
         saved += usize::from(new);
         println!(
             "  paseo {}: {} productos · {} · {}",
@@ -1869,13 +1972,13 @@ fn cmd_variantes(args: &[String]) -> Result<bool, String> {
         );
         if correct && s.rank() < first.rank() {
             let line = tensor::log_line(&mine::utc_now(), &s);
-            append_log("algoritmos.log", &[line])?;
+            append_log("algorithms.log", &[line])?;
             flag_possible_record(n, m, p, s.rank())?;
         }
     }
     println!(
         "{saved} variantes nuevas en discoveries/{}",
-        autonomo::VARIANTS
+        autonomous::VARIANTS
     );
     Ok(ok)
 }
@@ -1889,14 +1992,14 @@ fn cmd_restringir(args: &[String]) -> Result<bool, String> {
     let seed = arg_u64(args, 4, 0xB4_0808)?;
     // «compuesto»: partir del algoritmo compuesto en lugar de la restricción (para comparar);
     // un número k: partir de la k-ésima restricción (de menos a más productos; récords y variantes)
-    let composed_start = args.get(5).map(String::as_str) == Some("compuesto");
+    let composed_start = args.get(5).map(String::as_str) == Some("composed");
     let which: usize = args.get(5).and_then(|x| x.parse().ok()).unwrap_or(1).max(1);
     let known = tensor::best_known(n, m, p).unwrap_or(1);
     println!("Bforthen · fase 0.8 · restricción de récords mayores (Kauers y Wood)");
     let restricted = if composed_start {
         tensor::seed_scheme(n, m, p, seed, threads())
     } else {
-        let seeds = bforthen::autonomo::restricted_seeds(n, m, p);
+        let seeds = bforthen::autonomous::restricted_seeds(n, m, p);
         if !seeds.is_empty() {
             println!(
                 "restricción {} de {} (récords y variantes de las formas mayores)",
@@ -1953,13 +2056,13 @@ fn cmd_restringir(args: &[String]) -> Result<bool, String> {
             None => "no disponible",
         }
     );
-    let prev = bforthen::autonomo::matrix_records()
+    let prev = bforthen::autonomous::matrix_records()
         .get(&(n, m, p))
         .copied();
     if proved && s.rank() < n * m * p && prev.is_none_or(|x| s.rank() < x) {
         let line = tensor::log_line(&mine::utc_now(), &s);
-        let added = append_log("algoritmos.log", &[line])?;
-        println!("{added} resultado nuevo añadido a discoveries/algoritmos.log");
+        let added = append_log("algorithms.log", &[line])?;
+        println!("{added} resultado nuevo añadido a discoveries/algorithms.log");
         flag_possible_record(n, m, p, s.rank())?;
     }
     Ok(proved)
@@ -2050,13 +2153,13 @@ fn cmd_matrices(args: &[String]) -> Result<bool, String> {
         println!("  {l}");
     }
     // Solo se registra si mejora el método escolar y lo ya registrado para esa forma.
-    let prev = bforthen::autonomo::matrix_records()
+    let prev = bforthen::autonomous::matrix_records()
         .get(&(n, m, p))
         .copied();
     if proved && s.rank() < n * m * p && prev.is_none_or(|r| s.rank() < r) {
         let line = bforthen::tensor::log_line(&mine::utc_now(), s);
-        let added = append_log("algoritmos.log", &[line])?;
-        println!("\n{added} resultado nuevo añadido a discoveries/algoritmos.log");
+        let added = append_log("algorithms.log", &[line])?;
+        println!("\n{added} resultado nuevo añadido a discoveries/algorithms.log");
         flag_possible_record(n, m, p, s.rank())?;
     }
     Ok(proved && agree)
@@ -2078,7 +2181,7 @@ fn cmd_ordenacion(args: &[String]) -> Result<bool, String> {
     let mut lines = Vec::new();
     let mut all_opt = true;
     // Solo se registra una red si tiene menos comparadores que la mejor registrada para ese n.
-    let records = bforthen::autonomo::network_records();
+    let records = bforthen::autonomous::network_records();
     for r in &res {
         let opt = sortnet::OPTIMAL_SIZE[r.n];
         all_opt &= r.size == opt && r.proved;
@@ -2119,9 +2222,9 @@ fn cmd_ordenacion(args: &[String]) -> Result<bool, String> {
             println!("  capa {}: {}", k + 1, s.join(" "));
         }
     }
-    let added = append_log("algoritmos.log", &lines)?;
+    let added = append_log("algorithms.log", &lines)?;
     println!(
-        "\n{}\n{added} resultados nuevos añadidos a discoveries/algoritmos.log",
+        "\n{}\n{added} resultados nuevos añadidos a discoveries/algorithms.log",
         if all_opt {
             "RESULTADO: todas las redes alcanzan el tamaño óptimo conocido"
         } else {
@@ -2133,13 +2236,13 @@ fn cmd_ordenacion(args: &[String]) -> Result<bool, String> {
 
 fn cmd_evolucionar(args: &[String]) -> Result<bool, String> {
     use bforthen::gp;
-    let which = args.first().map(String::as_str).unwrap_or("todas");
+    let which = args.first().map(String::as_str).unwrap_or("all");
     let secs = arg_u64(args, 1, 60)?;
     let seed = arg_u64(args, 2, 0xB4_0909)?;
     let th = threads();
     println!("Bforthen · fase 0.9 · búsqueda evolutiva de fórmulas (sumas de dos variables)");
     let cat = ck::catalog();
-    let names: Vec<String> = if which == "todas" {
+    let names: Vec<String> = if which == "all" {
         println!(
             "objetivos: sucesiones de la biblioteca C sin fórmula de tamaño ≤ 9 (enumeración completa)…"
         );
@@ -2231,17 +2334,17 @@ fn cmd_evolucionar(args: &[String]) -> Result<bool, String> {
             );
         }
     }
-    let added = append_log("evolutiva.log", &lines)?;
+    let added = append_log("evolutionary.log", &lines)?;
     println!(
-        "\n{} fórmulas verificadas, {big} de tamaño > 15 · {added} resultados nuevos en discoveries/evolutiva.log",
+        "\n{} fórmulas verificadas, {big} de tamaño > 15 · {added} resultados nuevos en discoveries/evolutionary.log",
         lines.len()
     );
     Ok(true)
 }
 
 fn cmd_autonomo(args: &[String]) -> Result<bool, String> {
-    use bforthen::autonomo::{Config, Run};
-    let resume = args.first().map(String::as_str) == Some("reanudar");
+    use bforthen::autonomous::{Config, Run};
+    let resume = args.first().map(String::as_str) == Some("resume");
     let hours: f64 = if resume {
         0.0
     } else {
@@ -2288,14 +2391,14 @@ fn cmd_autonomo(args: &[String]) -> Result<bool, String> {
         session_hours,
     };
     let mut run = if resume {
-        Run::resume(cfg).ok_or("no hay ninguna ejecución guardada (discoveries/autonomo.estado)")?
+        Run::resume(cfg).ok_or("no hay ninguna ejecución guardada (discoveries/autonomous.state)")?
     } else {
         Run::new(cfg)
     };
     println!("Bforthen · fase 1.0 · ejecución autónoma");
-    let low = bforthen::sistema::prioridad_baja();
+    let low = bforthen::system::prioridad_baja();
     println!(
-        "{} hilos · prioridad {} (BF_HILOS=n limita los hilos; BF_PRIORIDAD=normal la deja normal)",
+        "{} hilos · prioridad {} (BF_THREADS=n limita los hilos; BF_PRIORITY=normal la deja normal)",
         threads(),
         if low {
             "baja: cede la CPU a los demás programas"
@@ -2317,14 +2420,14 @@ fn cmd_autonomo(args: &[String]) -> Result<bool, String> {
         run.state().cycle,
         run.state().seed
     );
-    println!("registro: discoveries/autonomo.log · informe: discoveries/informe-autonomo.md\n");
+    println!("registro: discoveries/autonomous.log · informe: discoveries/autonomous-report.md\n");
     let session = run.state().end_unix.saturating_sub(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs()),
     );
     let total = (run.state().hours * 3600.0) as u64;
-    let bar = bforthen::barra::Barra::new(session, run.state().done_secs, total);
+    let bar = bforthen::progress::Barra::new(session, run.state().done_secs, total);
     let r = run.run(|s| {
         // "[ciclo N] tarea (parámetros)…" abre una tarea; "    FIN …" o "    ERROR …" la cierra
         if let Some(rest) = s.strip_prefix("[ciclo ") {
@@ -2342,11 +2445,11 @@ fn cmd_autonomo(args: &[String]) -> Result<bool, String> {
     let left = run.state().total_left();
     if left > 0 {
         println!(
-            "\nsesión terminada: faltan {:.2} h. Para continuar otro día: bforthen autonomo reanudar [horas]",
+            "\nsesión terminada: faltan {:.2} h. Para continuar otro día: bforthen autonomous resume [horas]",
             left as f64 / 3600.0
         );
     } else {
-        println!("\nejecución completa: informe en discoveries/informe-autonomo.md");
+        println!("\nejecución completa: informe en discoveries/autonomous-report.md");
     }
     Ok(true)
 }
@@ -2358,33 +2461,34 @@ fn main() -> ExitCode {
         Some("eval") => cmd_eval(rest).map(|_| true),
         Some("canon") => cmd_canon(rest).map(|_| true),
         Some("selftest") => cmd_selftest(rest),
-        Some("huella") => cmd_huella(rest).map(|_| true),
-        Some("igual") => cmd_igual(rest),
-        Some("selftest-huellas") => cmd_selftest_huellas(rest),
+        Some("fingerprint") => cmd_huella(rest).map(|_| true),
+        Some("equal") => cmd_igual(rest),
+        Some("selftest-fingerprints") => cmd_selftest_huellas(rest),
         Some("selftest-spark") => cmd_selftest_spark(rest),
         Some("selftest-asm") => cmd_selftest_asm(rest),
-        Some("medir") => cmd_medir(rest),
+        Some("bench") => cmd_medir(rest),
         Some("zeilberger") => cmd_zeilberger(rest),
-        Some("catalogo") => cmd_catalogo(),
+        Some("catalog") => cmd_catalogo(),
         Some("selftest-zeilberger") => cmd_selftest_zeilberger(rest),
-        Some("enumerar") => cmd_enumerar(rest),
-        Some("verificar") => cmd_verificar(rest),
-        Some("minar") => cmd_minar(rest),
-        Some("sucesiones") => cmd_sucesiones(rest),
-        Some("ajustar") => cmd_ajustar(rest),
-        Some("comparar") => cmd_comparar(rest),
-        Some("fracciones") => cmd_fracciones(rest),
-        Some("fraccion") => cmd_fraccion(rest),
+        Some("enumerate") => cmd_enumerar(rest),
+        Some("verify") => cmd_verificar(rest),
+        Some("mine") => cmd_minar(rest),
+        Some("sequences") => cmd_sucesiones(rest),
+        Some("fit") => cmd_ajustar(rest),
+        Some("compare") => cmd_comparar(rest),
+        Some("fractions") => cmd_fracciones(rest),
+        Some("fraction") => cmd_fraccion(rest),
         Some("matrices") => cmd_matrices(rest),
-        Some("simetrica") => cmd_simetrica(rest),
-        Some("restringir") => cmd_restringir(rest),
-        Some("variantes") => cmd_variantes(rest),
-        Some("torres") => cmd_torres(rest),
-        Some("torre") => cmd_torre(rest),
-        Some("potencias") => cmd_potencias(rest),
-        Some("ordenacion") => cmd_ordenacion(rest),
-        Some("evolucionar") => cmd_evolucionar(rest),
-        Some("autonomo") => cmd_autonomo(rest),
+        Some("symmetric") => cmd_simetrica(rest),
+        Some("restrict") => cmd_restringir(rest),
+        Some("variants") => cmd_variantes(rest),
+        Some("towers") => cmd_torres(rest),
+        Some("tower") => cmd_torre(rest),
+        Some("bluenoise") => cmd_azul(rest),
+        Some("powers") => cmd_potencias(rest),
+        Some("sorting") => cmd_ordenacion(rest),
+        Some("evolve") => cmd_evolucionar(rest),
+        Some("autonomous") => cmd_autonomo(rest),
         _ => Err(USO.to_string()),
     };
     match result {
@@ -2428,7 +2532,7 @@ fn cmd_selftest_asm(args: &[String]) -> Result<bool, String> {
 fn cmd_zeilberger(args: &[String]) -> Result<bool, String> {
     use bforthen::zeil;
     println!("Bforthen · demostrador de Zeilberger (creative telescoping)\n");
-    if args.first().map(String::as_str) == Some("registro") {
+    if args.first().map(String::as_str) == Some("log") {
         return zeilberger_registro();
     }
     let (Some(target), Some(sum)) = (args.first(), args.get(1)) else {
@@ -2465,11 +2569,11 @@ fn cmd_zeilberger(args: &[String]) -> Result<bool, String> {
     }
 }
 
-/// Intenta demostrar las CONJETURAS de `discoveries/evolutiva.log` y añade las demostradas.
+/// Intenta demostrar las CONJETURAS de `discoveries/evolutionary.log` y añade las demostradas.
 fn zeilberger_registro() -> Result<bool, String> {
-    use bforthen::{registro, zeil};
+    use bforthen::{registry, zeil};
     let mut lines = Vec::new();
-    for l in registro::read_lines("evolutiva.log") {
+    for l in registry::read_lines("evolutionary.log") {
         let f: Vec<&str> = l.split("  ").collect();
         if f.len() < 5 || f[1].trim() != "CONJETURA" {
             continue;
@@ -2493,8 +2597,8 @@ fn zeilberger_registro() -> Result<bool, String> {
             Err(e) => println!("  sin demostrar {name:<13} {e}"),
         }
     }
-    let added = bforthen::registro::append_unique("evolutiva.log", &lines)?;
-    println!("\n{added} demostraciones nuevas añadidas a discoveries/evolutiva.log");
+    let added = bforthen::registry::append_unique("evolutionary.log", &lines)?;
+    println!("\n{added} demostraciones nuevas añadidas a discoveries/evolutionary.log");
     Ok(true)
 }
 
@@ -2530,7 +2634,7 @@ fn cmd_selftest_zeilberger(args: &[String]) -> Result<bool, String> {
 
 fn cmd_catalogo() -> Result<bool, String> {
     let t = std::time::Instant::now();
-    let path = bforthen::catalogo::write(&mine::utc_now())?;
+    let path = bforthen::catalog::write(&mine::utc_now())?;
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
     println!(
         "Catálogo escrito en {} ({:.1} KB, {:.2} s)",
@@ -2545,7 +2649,7 @@ fn cmd_medir(args: &[String]) -> Result<bool, String> {
     let scale = arg_u64(args, 0, 1)?;
     println!("Bforthen · medición de kernels (1 hilo, entradas fijas)");
     println!("Para comparar dos versiones: mismo comando en ambas; la huella debe coincidir.\n");
-    let rows = bforthen::medir::run(scale);
-    print!("{}", bforthen::medir::table(&rows));
+    let rows = bforthen::bench::run(scale);
+    print!("{}", bforthen::bench::table(&rows));
     Ok(true)
 }

@@ -1,4 +1,4 @@
-# compilacion (Rust, Zig, GNAT/SPARK)
+# build output (Rust, Zig, GNAT/SPARK)
 core/target/
 verify/spark/obj/
 .zig-cache/
@@ -10,14 +10,16 @@ zig-out/
 *.a
 *.lib
 
-# estado local de la ejecucion autonoma (cambia en cada sesion)
+# local state of the autonomous run (changes every session)
+discoveries/autonomous.state
 discoveries/autonomo.estado
 
-# editor y sistema
+# editor and system
 .vscode/
 .idea/
 Thumbs.db
 desktop.ini
 
-# ejecuciones largas de bforthen (salidas y copia del ejecutable)
+# long bforthen runs (outputs and a copy of the executable)
+results/
 resultados/

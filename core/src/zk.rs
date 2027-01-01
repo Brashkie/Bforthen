@@ -229,7 +229,7 @@ const CF4_V3: Cf4 = zk_cf_f64_x4;
 static MODO_CF4: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 /// Elige (o no) la versión AVX2 de [`cf_f64_x4`]. Solo se activa si la CPU tiene todo lo que pide
-/// x86-64-v3; desactivarla sirve para medir. `BF_SIN_AVX2` la desactiva por defecto.
+/// x86-64-v3; desactivarla sirve para medir. `BF_NO_AVX2` la desactiva por defecto.
 pub fn usar_avx2(on: bool) {
     #[cfg(target_arch = "x86_64")]
     let on = on && cpu_v3();
@@ -255,7 +255,7 @@ fn cpu_v3() -> bool {
 fn usa_avx2() -> bool {
     use std::sync::atomic::Ordering::Relaxed;
     if MODO_CF4.load(Relaxed) == 0 {
-        usar_avx2(std::env::var_os("BF_SIN_AVX2").is_none());
+        usar_avx2(std::env::var_os("BF_NO_AVX2").is_none());
     }
     MODO_CF4.load(Relaxed) == 2
 }

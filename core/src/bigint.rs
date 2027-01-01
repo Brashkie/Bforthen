@@ -56,8 +56,8 @@ pub fn usar_asm(on: bool) {
 /// Activa el bucle ASM la primera vez que se multiplica (si la CPU lo admite).
 fn asm_por_defecto() {
     static INICIO: std::sync::Once = std::sync::Once::new();
-    // `BF_SIN_ASM` lo desactiva (para medir el kernel Zig solo)
-    INICIO.call_once(|| usar_asm(std::env::var_os("BF_SIN_ASM").is_none()));
+    // `BF_NO_ASM` lo desactiva (para medir el kernel Zig solo)
+    INICIO.call_once(|| usar_asm(std::env::var_os("BF_NO_ASM").is_none()));
 }
 
 /// Algoritmo del producto en el kernel Zig.
@@ -742,21 +742,21 @@ impl fmt::Display for BigQ {
     }
 }
 
-impl crate::guardado::Bin for Nat {
+impl crate::checkpoint::Bin for Nat {
     fn put(&self, w: &mut Vec<u8>) {
         self.0.put(w);
     }
-    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
         Some(Nat(Vec::<u32>::get(r)?).trim())
     }
 }
 
-impl crate::guardado::Bin for Int {
+impl crate::checkpoint::Bin for Int {
     fn put(&self, w: &mut Vec<u8>) {
         self.neg.put(w);
         self.mag.put(w);
     }
-    fn get(r: &mut crate::guardado::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
         let neg = bool::get(r)?;
         Some(Int::make(neg, Nat::get(r)?))
     }

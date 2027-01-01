@@ -1627,7 +1627,7 @@ fn consistent_mod_p(rows: &[Vec<BigQ>], nvars: usize) -> bool {
     m[r..].iter().all(|row| row[nvars] == 0)
 }
 
-/// Línea de `discoveries/evolutiva.log` para una fórmula demostrada.
+/// Línea de `discoveries/evolutionary.log` para una fórmula demostrada.
 pub fn log_line(date: &str, name: &str, formula: &str, p: &Proof) -> String {
     format!(
         "{date}  DEMOSTRADO  evolutiva  {name}  a(n) = {formula}  [Zeilberger: {}; {}; n0 = {}, {} valores iniciales, {} puntos]",
