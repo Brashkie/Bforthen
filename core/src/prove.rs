@@ -289,32 +289,33 @@ pub fn order(a: &Arena, id: Id, v: u8) -> Option<Order> {
     cap(o)
 }
 
-// ---- veredicto -----------------------------------------------------------------------------
+// ---- verdict -------------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
-    /// Demostrada para todo n ≥ 0 por el método C-finito.
+    /// Proved for every n ≥ 0 by the C-finite method.
     Proved {
         order: u64,
         start: i64,
         checked: i64,
     },
-    /// Coincide exactamente en `checked` valores consecutivos desde n = 0 (en `undefined`
-    /// de ellos ambos lados están indefinidos). No demostrada.
+    /// Matches exactly at `checked` consecutive values from n = 0 (at `undefined` of them
+    /// both sides are undefined). Not proved.
     Conjecture { checked: i64, undefined: i64 },
-    /// Contraejemplo.
+    /// Counterexample.
     Refuted { n: i64, lhs: String, rhs: String },
-    /// No se pudo evaluar lo suficiente (recursos agotados en los primeros valores).
+    /// Could not be evaluated far enough (resources exhausted in the first values).
     Undecided { checked: i64 },
 }
 
 impl Verdict {
+    /// State written in the logs (`discoveries/*.log`), padded to 10 characters there.
     pub fn tag(&self) -> &'static str {
         match self {
-            Verdict::Proved { .. } => "DEMOSTRADO",
-            Verdict::Conjecture { .. } => "CONJETURA",
-            Verdict::Refuted { .. } => "DESCARTADO",
-            Verdict::Undecided { .. } => "INDECIDIDO",
+            Verdict::Proved { .. } => "PROVED",
+            Verdict::Conjecture { .. } => "CONJECTURE",
+            Verdict::Refuted { .. } => "REFUTED",
+            Verdict::Undecided { .. } => "UNDECIDED",
         }
     }
 }
@@ -328,22 +329,22 @@ impl fmt::Display for Verdict {
                 checked,
             } => write!(
                 f,
-                "DEMOSTRADO para todo n ≥ 0 (método C-finito: orden ≤ {order} desde n = {start}; {checked} términos exactos)"
+                "PROVED for every n ≥ 0 (C-finite method: order ≤ {order} from n = {start}; {checked} exact terms)"
             ),
             Verdict::Conjecture { checked, undefined } => {
-                write!(
-                    f,
-                    "CONJETURA: coincide exactamente en n = 0..{}",
-                    checked - 1
-                )?;
+                write!(f, "CONJECTURE: matches exactly at n = 0..{}", checked - 1)?;
                 if *undefined > 0 {
-                    write!(f, " ({undefined} puntos indefinidos en ambos lados)")?;
+                    write!(f, " ({undefined} points undefined on both sides)")?;
                 }
                 Ok(())
             }
-            Verdict::Refuted { n, lhs, rhs } => write!(f, "DESCARTADO: en n = {n}, {lhs} ≠ {rhs}"),
+            Verdict::Refuted { n, lhs, rhs } => write!(f, "REFUTED: at n = {n}, {lhs} ≠ {rhs}"),
             Verdict::Undecided { checked } => {
-                write!(f, "INDECIDIDO: solo se pudo evaluar n = 0..{}", checked - 1)
+                write!(
+                    f,
+                    "UNDECIDED: only n = 0..{} could be evaluated",
+                    checked - 1
+                )
             }
         }
     }

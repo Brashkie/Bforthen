@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Generación aleatoria de expresiones para las pruebas masivas.
+//! Random generation of expressions for the mass tests.
 //!
-//! - [`random_expr`]: expresión cruda aleatoria (no canónica).
-//! - [`variant`]: otra expresión cruda **equivalente por construcción**: reordena
-//!   sumas y productos, reasocia, cambia `a-b` por `a+(-b)`, `a/b` por `a*b^-1`
-//!   y renombra variables ligadas. Su forma canónica debe coincidir con la original.
+//! - [`random_expr`]: a random raw expression (not canonical).
+//! - [`variant`]: another raw expression **equivalent by construction**: it reorders sums and
+//!   products, reassociates, changes `a-b` into `a+(-b)` and `a/b` into `a*b^-1`, and renames bound
+//!   variables. Its canonical form must match the original's.
 
 use crate::expr::{Arena, Id, Node};
 use crate::rational::Q;
 pub use crate::rng::Rng;
 
-/// Índices de variable que usa el generador para las sumas (siempre < 128).
+/// Variable indices the generator uses for sums (always < 128).
 const SUM_VAR: u8 = 100;
-/// Índices que usa [`variant`] para renombrar variables ligadas.
+/// Indices [`variant`] uses to rename bound variables.
 const RENAME_VAR: u8 = 110;
 
-/// Expresión aleatoria con la variable libre `free` y profundidad máxima `depth`.
+/// A random expression with the free variable `free` and maximum depth `depth`.
 pub fn random_expr(a: &mut Arena, rng: &mut Rng, free: u8, depth: u32) -> Id {
     build(a, rng, depth, &mut vec![free], 0)
 }
@@ -79,7 +79,7 @@ fn build(a: &mut Arena, rng: &mut Rng, depth: u32, vars: &mut Vec<u8>, sums: u8)
     a.intern(node)
 }
 
-/// Expresión cruda equivalente a `id` (ver el comentario del módulo).
+/// A raw expression equivalent to `id` (see the module comment).
 pub fn variant(a: &mut Arena, rng: &mut Rng, id: Id) -> Id {
     var_rec(a, rng, id, 0)
 }
@@ -137,7 +137,7 @@ fn var_rec(a: &mut Arena, rng: &mut Rng, id: Id, level: u8) -> Id {
             }
         }
         Node::Sum { var, lo, hi, body } => {
-            // Nombre nuevo distinto en cada nivel de anidamiento: nunca captura variables externas.
+            // A new name, different at each nesting level: it never captures outer variables.
             let nv = RENAME_VAR + level * 2 + rng.below(2) as u8;
             let nvid = a.var(nv);
             let body = a.subst(body, var, nvid);

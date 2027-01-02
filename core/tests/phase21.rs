@@ -194,17 +194,17 @@ fn potencias_reproduce_las_sucesiones_publicadas() {
         (8, 14),
         (9, 14),
     ] {
-        let (t, fallo) = bforthen::powers::calcular(a, nmax, 30_000_000);
-        assert!(fallo.is_none(), "base {a}");
-        let known = bforthen::powers::conocidos(a);
+        let (t, failure) = bforthen::powers::compute(a, nmax, 30_000_000);
+        assert!(failure.is_none(), "base {a}");
+        let known = bforthen::powers::known(a);
         for x in &t {
-            assert_eq!(x.valor as u64, known[x.n - 1], "base {a}, n = {}", x.n);
+            assert_eq!(x.value as u64, known[x.n - 1], "base {a}, n = {}", x.n);
         }
     }
-    // la igualdad 2^S + 2^S = 2^(S+1) (acarreo) es la que fusiona valores en base 2
-    let (t2, _) = bforthen::powers::calcular(2, 4, 1000);
-    let (t5, _) = bforthen::powers::calcular(5, 4, 1000);
-    assert_eq!((t2[2].valor, t5[2].valor), (1, 2));
+    // the equality 2^S + 2^S = 2^(S+1) (a carry) is what merges values in base 2
+    let (t2, _) = bforthen::powers::compute(2, 4, 1000);
+    let (t5, _) = bforthen::powers::compute(5, 4, 1000);
+    assert_eq!((t2[2].value, t5[2].value), (1, 2));
 }
 
 #[test]

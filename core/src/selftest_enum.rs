@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Validación cruzada del enumerador (fase 0.3).
+//! Cross-validation of the enumerator (phase 0.3).
 //!
-//! El enumerador calcula las trazas **componiendo** las de los hijos. Aquí se toma una
-//! muestra de clases, se reconstruye su expresión y se evalúa con el evaluador
-//! independiente de la fase 0.2 ([`crate::fingerprint::trace_full`]), que recorre el
-//! árbol entero con aritmética exacta en `i128`. Ambas trazas deben coincidir punto a punto.
+//! The enumerator computes the traces by **composing** those of the children. Here a sample of
+//! classes is taken, their expression is rebuilt and evaluated with the independent evaluator of
+//! phase 0.2 ([`crate::fingerprint::trace_full`]), which walks the whole tree with exact `i128`
+//! arithmetic. Both traces must agree point by point.
 
 use crate::enumerate::{Classes, NP, Report, Tables};
 use crate::expr::Arena;
@@ -29,7 +29,7 @@ pub fn validate(rep: &Report, samples: u64, seed: u64) -> Validation {
     if cl.is_empty() {
         return v;
     }
-    // Todas las clases si son pocas; si no, una muestra uniforme más todas las de tamaño ≤ 3.
+    // Every class if there are few; otherwise a uniform sample plus all those of size ≤ 3.
     let ids: Vec<u32> = if (cl.len() as u64) <= samples {
         (0..cl.len() as u32).collect()
     } else {
@@ -38,8 +38,8 @@ pub fn validate(rep: &Report, samples: u64, seed: u64) -> Validation {
             .chain((0..samples).map(|_| rng.below(cl.len() as u64) as u32))
             .collect()
     };
-    // Cada clase se comprueba por separado, en paralelo; el resultado se combina en orden,
-    // así que es determinista.
+    // Each class is checked separately, in parallel; the result is combined in order, so it is
+    // deterministic.
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let per_class = crate::mine::parallel(ids.len(), threads, |k| {
         let id = ids[k];
@@ -70,11 +70,11 @@ pub fn validate(rep: &Report, samples: u64, seed: u64) -> Validation {
                 c.mismatches += 1;
                 if c.examples.len() < 5 {
                     c.examples.push(format!(
-                        "{} en n = {i}: referencia {:?}, enumerador {}",
+                        "{} at n = {i}: reference {:?}, enumerator {}",
                         a.show(e),
                         reference[i],
                         if mine.r[i] == P {
-                            "indefinido".to_string()
+                            "undefined".to_string()
                         } else {
                             mine.r[i].to_string()
                         }

@@ -343,7 +343,7 @@ pub fn show(n: usize, net: &[(u8, u8)]) -> String {
 /// Línea de `discoveries/algorithms.log` para una red verificada.
 pub fn log_line(date: &str, r: &NetResult) -> String {
     format!(
-        "{date}  DEMOSTRADO  red-ordenacion n={}  {} comparadores (optimo conocido {}), profundidad {}  [principio 0-1: {} entradas]  {}",
+        "{date}  PROVED      sorting-network n={}  {} comparators (best known {}), depth {}  [0-1 principle: {} inputs]  {}",
         r.n,
         r.size,
         OPTIMAL_SIZE[r.n],

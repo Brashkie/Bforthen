@@ -113,5 +113,8 @@ Plain text, one line per finding, readable and comparable with `diff`:
 2026-11-30T12:00:01Z  CONJECTURE  const     ζ(3) ≟ CF(a=…, b=…)          digits=30  verif=zig,fortran
 ```
 
-(The logs written before the move to English use the Spanish words `DEMOSTRADO`, `CONJETURA` and
-`DESCARTADO`; they are translated together with the modules that write them.)
+The state is padded to 10 characters (`CONJECTURE` is the longest), so fields are separated by two
+or more spaces; every reader splits them with `registry::fields`. Two lines are the same finding if
+they agree without the date and the evidence (`registry::key`). The logs were moved from Spanish
+to English on 2027-01-01, every existing line at once, so a finding that is found again is still
+recognised as a duplicate.

@@ -746,7 +746,7 @@ impl crate::checkpoint::Bin for Nat {
     fn put(&self, w: &mut Vec<u8>) {
         self.0.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         Some(Nat(Vec::<u32>::get(r)?).trim())
     }
 }
@@ -756,7 +756,7 @@ impl crate::checkpoint::Bin for Int {
         self.neg.put(w);
         self.mag.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         let neg = bool::get(r)?;
         Some(Int::make(neg, Nat::get(r)?))
     }

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Notación LaTeX para fórmulas del motor, pensada para Markdown con matemáticas (GitHub, la
-//! vista previa de VS Code): `$…$` y `$$…$$`. Solo texto, sin dependencias ni herramientas.
+//! LaTeX notation for the engine's formulas, meant for Markdown with math (GitHub, the VS Code
+//! preview): `$…$` and `$$…$$`. Text only, with no dependencies or tools.
 //!
-//! Las fórmulas se leen con el analizador del motor y se recorren como árbol, así que los
-//! paréntesis y las fracciones salen de la estructura, no de manipular cadenas.
+//! The formulas are read with the engine's parser and walked as a tree, so parentheses and
+//! fractions come from the structure, not from manipulating strings.
 
 use crate::expr::{Arena, Id, Node};
 use crate::parse::parse;
 
-// Precedencias: suma 1, producto 2, signo 3, potencia 4, factorial 5, átomo 6.
+// Precedences: sum 1, product 2, sign 3, power 4, factorial 5, atom 6.
 const SUM: u8 = 1;
 const PROD: u8 = 2;
 const NEG: u8 = 3;
@@ -20,7 +20,7 @@ fn paren(s: String) -> String {
     format!("\\left({s}\\right)")
 }
 
-/// La subexpresión con paréntesis si su precedencia es menor que `min`.
+/// The subexpression in parentheses if its precedence is lower than `min`.
 fn wrap(a: &Arena, id: Id, min: u8) -> String {
     let (s, p) = render(a, id);
     if p < min { paren(s) } else { s }
@@ -53,7 +53,7 @@ fn render(a: &Arena, id: Id) -> (String, u8) {
         Node::Sub(x, y) => (format!("{} - {}", wrap(a, x, SUM), wrap(a, y, PROD)), SUM),
         Node::Mul(x, y) => {
             let (l, r) = (wrap(a, x, PROD), wrap(a, y, PROD));
-            // entre dos números hace falta un punto; si no, basta yuxtaponer
+            // between two numbers a dot is needed; otherwise juxtaposing is enough
             let sep = if r.starts_with(|c: char| c.is_ascii_digit() || c == '-') {
                 " \\cdot "
             } else if l.chars().all(|c| c.is_ascii_digit())
@@ -93,13 +93,13 @@ fn render(a: &Arena, id: Id) -> (String, u8) {
     }
 }
 
-/// Una expresión del árbol en LaTeX.
+/// An expression of the tree in LaTeX.
 pub fn expr(a: &Arena, id: Id) -> String {
     render(a, id).0
 }
 
-/// Una fórmula en el texto del motor (`sum(k, 0, n, C(n, k))`) en LaTeX. Si no se puede leer,
-/// el texto literal.
+/// A formula in the engine's text (`sum(k, 0, n, C(n, k))`) in LaTeX. If it cannot be read, the
+/// literal text.
 pub fn formula(src: &str) -> String {
     let mut a = Arena::new();
     match parse(&mut a, src) {
@@ -108,11 +108,11 @@ pub fn formula(src: &str) -> String {
     }
 }
 
-/// Texto matemático con notación de los registros (`4n − 2`, `ζ(3)`, `ln 2`, `2n²`) en LaTeX.
-/// Una fracción en el nivel superior (`(−3 − e)/(1 + e)`) se escribe con `\frac`.
+/// Mathematical text in the notation of the logs (`4n − 2`, `ζ(3)`, `ln 2`, `2n²`) in LaTeX.
+/// A fraction at the top level (`(−3 − e)/(1 + e)`) is written with `\frac`.
 pub fn plain(s: &str) -> String {
     let s = s.trim();
-    // suma o resta de primer nivel (liga menos que la fracción): término a término
+    // top-level sum or difference (it binds less than the fraction): term by term
     let mut depth = 0i32;
     for (i, c) in s.char_indices() {
         match c {
@@ -125,7 +125,7 @@ pub fn plain(s: &str) -> String {
             _ => {}
         }
     }
-    // fracción de primer nivel
+    // top-level fraction
     let mut depth = 0i32;
     for (i, c) in s.char_indices() {
         match c {
@@ -149,20 +149,40 @@ pub fn plain(s: &str) -> String {
             _ => {}
         }
     }
-    s.replace('−', "-")
-        .replace('²', "^2")
-        .replace('³', "^3")
-        .replace('⁴', "^4")
-        .replace('⁵', "^5")
-        .replace('⁶', "^6")
-        .replace('⁷', "^7")
-        .replace('⁸', "^8")
+    superscripts(s)
+        .replace('−', "-")
         .replace('π', "\\pi ")
         .replace('ζ', "\\zeta")
         .replace('φ', "\\varphi ")
         .replace('√', "\\sqrt")
         .replace("ln ", "\\ln ")
         .replace('·', "\\,")
+}
+
+/// Runs of superscript digits as exponents: `n²` → `n^2`, `n¹⁰` → `n^{10}`.
+fn superscripts(s: &str) -> String {
+    const SUP: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+    let mut out = String::new();
+    let mut run = String::new();
+    let flush = |run: &mut String, out: &mut String| {
+        match run.len() {
+            0 => {}
+            1 => out.push_str(&format!("^{run}")),
+            _ => out.push_str(&format!("^{{{run}}}")),
+        }
+        run.clear();
+    };
+    for c in s.chars() {
+        match SUP.iter().position(|&d| d == c) {
+            Some(d) => run.push(char::from(b'0' + d as u8)),
+            None => {
+                flush(&mut run, &mut out);
+                out.push(c);
+            }
+        }
+    }
+    flush(&mut run, &mut out);
+    out
 }
 
 fn balanced(s: &str) -> bool {
@@ -182,7 +202,7 @@ fn balanced(s: &str) -> bool {
     d == 0
 }
 
-/// Racional en texto (`-3/4`) como LaTeX.
+/// A rational in text (`-3/4`) as LaTeX.
 pub fn rational(s: &str) -> String {
     match s.split_once('/') {
         Some((n, d)) => match n.strip_prefix('-') {

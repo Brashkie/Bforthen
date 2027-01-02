@@ -1,36 +1,36 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Valores distintos de a^a^…^a con base entera a ≥ 2 y todos los paréntesis:
-//! OEIS A002845 (a = 2), A003018 (a = 3), A003019 (a = 4).
+//! Distinct values of a^a^…^a with an integer base a ≥ 2 and every parenthesisation:
+//! OEIS A002845 (a = 2), A003018 (a = 3), A003019 (a = 4) and the rest of the family up to a = 9.
 //!
-//! A diferencia de las torres de i ([`crate::towers`]), aquí la base es un real positivo, así que
-//! (xʸ)ᶻ = x^(yz) vale siempre y no hay cortes de rama. Eso permite decidir la igualdad **sin
-//! números**, de forma exacta:
+//! Unlike the towers of i ([`crate::towers`]), here the base is a positive real, so (xʸ)ᶻ = x^(yz)
+//! always holds and there are no branch cuts. That makes it possible to decide equality **without
+//! numbers**, exactly:
 //!
-//! Si v = a^(E) y se escribe E = a^S, la recursión es
+//! If v = a^(E) and E is written as a^S, the recursion is
 //! - S(a) = 0,
 //! - S(z^w) = S(z) + a^(S(w)),
 //!
-//! porque z^w = (a^(E_z))^w = a^(E_z·w) y w = a^(E_w). Así cada S es una suma finita de potencias
-//! a^(Sⱼ), es decir **un número en base a** cuyas «posiciones» son a su vez S. La forma canónica se
-//! obtiene llevando las acarreos: a copias de a^S se convierten en una de a^(S+1). Dos valores son
-//! iguales si y solo si sus formas canónicas coinciden, y eso es una demostración.
+//! because z^w = (a^(E_z))^w = a^(E_z·w) and w = a^(E_w). So each S is a finite sum of powers
+//! a^(Sⱼ), that is, **a number in base a** whose "positions" are S's in turn. The canonical form is
+//! obtained by carrying: a copies of a^S become one of a^(S+1). Two values are equal if and only if
+//! their canonical forms agree, and that is a proof.
 //!
-//! Las formas se internan, así que comparar es comparar números enteros.
+//! The forms are interned, so comparing is comparing integers.
 
 use std::collections::{BTreeMap, HashMap};
 
-/// Número en base `a`: pares (posición, dígito) con dígito en 1..a−1, ordenados por el número de
-/// la posición. El vector vacío es el 0.
+/// A number in base `a`: (position, digit) pairs with the digit in 1..a−1, sorted by the number of
+/// the position. The empty vector is 0.
 type Num = Vec<(u32, u8)>;
 
-/// Tabla de formas canónicas para una base fija.
+/// Table of canonical forms for a fixed base.
 pub struct Base {
     a: u8,
     nums: Vec<Num>,
     map: HashMap<Num, u32>,
-    /// 0 y 1 = a^0.
-    cero: u32,
-    uno: u32,
+    /// 0 and 1 = a^0.
+    zero: u32,
+    one: u32,
     sum: HashMap<(u32, u32), u32>,
     suc: HashMap<u32, u32>,
 }
@@ -42,20 +42,20 @@ impl Base {
             a,
             nums: vec![],
             map: HashMap::new(),
-            cero: 0,
-            uno: 0,
+            zero: 0,
+            one: 0,
             sum: HashMap::new(),
             suc: HashMap::new(),
         };
-        b.cero = b.intern(vec![]);
-        b.uno = b.intern(vec![(b.cero, 1)]);
+        b.zero = b.intern(vec![]);
+        b.one = b.intern(vec![(b.zero, 1)]);
         b
     }
 
-    pub fn cero(&self) -> u32 {
-        self.cero
+    pub fn zero(&self) -> u32 {
+        self.zero
     }
-    pub fn formas(&self) -> usize {
+    pub fn forms(&self) -> usize {
         self.nums.len()
     }
 
@@ -69,7 +69,7 @@ impl Base {
         id
     }
 
-    /// a^e como número de un solo dígito.
+    /// a^e as a single-digit number.
     pub fn mono(&mut self, e: u32) -> u32 {
         self.intern(vec![(e, 1)])
     }
@@ -79,15 +79,15 @@ impl Base {
         if let Some(&s) = self.suc.get(&e) {
             return s;
         }
-        let s = self.add(e, self.uno);
+        let s = self.add(e, self.one);
         self.suc.insert(e, s);
         s
     }
 
-    /// x + y, con los acarreos llevados (a·a^e = a^(e+1)).
+    /// x + y, with the carries done (a·a^e = a^(e+1)).
     pub fn add(&mut self, x: u32, y: u32) -> u32 {
         let (x, y) = if x <= y { (x, y) } else { (y, x) };
-        if x == self.cero {
+        if x == self.zero {
             return y;
         }
         if let Some(&s) = self.sum.get(&(x, y)) {
@@ -97,7 +97,7 @@ impl Base {
         for (e, c) in self.nums[x as usize].iter().chain(&self.nums[y as usize]) {
             *d.entry(*e).or_insert(0) += *c as u32;
         }
-        // cada acarreo baja la suma de dígitos en a − 1 ≥ 1, así que el bucle termina
+        // each carry lowers the sum of digits by a − 1 ≥ 1, so the loop ends
         let a = self.a as u32;
         while let Some((&e, _)) = d.iter().find(|&(_, &c)| c >= a) {
             *d.get_mut(&e).unwrap() -= a;
@@ -120,7 +120,7 @@ impl Base {
         self.add(sz, m)
     }
 
-    /// Texto legible de una forma.
+    /// Readable text of a form.
     pub fn show(&self, id: u32) -> String {
         let n = &self.nums[id as usize];
         if n.is_empty() {
@@ -129,9 +129,9 @@ impl Base {
         n.iter()
             .rev()
             .map(|&(e, c)| {
-                let p = if e == self.cero {
+                let p = if e == self.zero {
                     "1".to_string()
-                } else if e == self.uno {
+                } else if e == self.one {
                     format!("{}", self.a)
                 } else {
                     format!("{}^({})", self.a, self.show(e))
@@ -143,51 +143,51 @@ impl Base {
     }
 }
 
-/// Un término: a(n), candidatos generados y formas internadas acumuladas.
+/// A term: a(n), candidates generated and interned forms accumulated.
 #[derive(Clone, Copy, Debug)]
-pub struct Termino {
+pub struct Term {
     pub n: usize,
-    pub valor: usize,
-    pub candidatos: usize,
-    pub formas: usize,
+    pub value: usize,
+    pub candidates: usize,
+    pub forms: usize,
 }
 
-/// a(1..=nmax) para la base `a`. Si `max_formas` se supera, para ahí (límite de memoria).
-pub fn calcular(a: u8, nmax: usize, max_formas: usize) -> (Vec<Termino>, Option<String>) {
+/// a(1..=nmax) for the base `a`. If `max_forms` is exceeded, it stops there (memory limit).
+pub fn compute(a: u8, nmax: usize, max_forms: usize) -> (Vec<Term>, Option<String>) {
     let mut b = Base::new(a);
-    let mut sets: Vec<Vec<u32>> = vec![vec![], vec![b.cero()]];
-    let mut out = vec![Termino {
+    let mut sets: Vec<Vec<u32>> = vec![vec![], vec![b.zero()]];
+    let mut out = vec![Term {
         n: 1,
-        valor: 1,
-        candidatos: 1,
-        formas: b.formas(),
+        value: 1,
+        candidates: 1,
+        forms: b.forms(),
     }];
     for n in 2..=nmax {
-        let mut vistos: std::collections::HashSet<u32> = std::collections::HashSet::new();
+        let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::new();
         let mut cand = 0usize;
         for k in 1..n {
             for &z in &sets[k] {
                 for &w in &sets[n - k] {
-                    vistos.insert(b.power(z, w));
+                    seen.insert(b.power(z, w));
                     cand += 1;
                 }
             }
         }
-        let mut v: Vec<u32> = vistos.into_iter().collect();
+        let mut v: Vec<u32> = seen.into_iter().collect();
         v.sort_unstable();
-        out.push(Termino {
+        out.push(Term {
             n,
-            valor: v.len(),
-            candidatos: cand,
-            formas: b.formas(),
+            value: v.len(),
+            candidates: cand,
+            forms: b.forms(),
         });
         sets.push(v);
-        if b.formas() > max_formas {
+        if b.forms() > max_forms {
             return (
                 out,
                 Some(format!(
-                    "límite de memoria: {} formas internadas (máximo {max_formas})",
-                    b.formas()
+                    "memory limit: {} interned forms (maximum {max_forms})",
+                    b.forms()
                 )),
             );
         }
@@ -195,8 +195,8 @@ pub fn calcular(a: u8, nmax: usize, max_formas: usize) -> (Vec<Termino>, Option<
     (out, None)
 }
 
-/// Términos publicados en OEIS (a = 2: A002845, a = 3: A003018, a = 4: A003019).
-pub fn conocidos(a: u8) -> &'static [u64] {
+/// Terms published in OEIS (a = 2: A002845, a = 3: A003018, a = 4: A003019, …, a = 9: A145549).
+pub fn known(a: u8) -> &'static [u64] {
     match a {
         2 => &[
             1, 1, 1, 2, 4, 8, 17, 36, 78, 171, 379, 851, 1928, 4396, 10087, 23273, 53948, 125608,

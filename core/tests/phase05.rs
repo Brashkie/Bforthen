@@ -38,7 +38,7 @@ fn catalogo_con_al_menos_20_sucesiones() {
 #[test]
 fn valores_conocidos() {
     assert_eq!(
-        small(&terms("particiones", 15)),
+        small(&terms("partitions", 15)),
         [1, 1, 2, 3, 5, 7, 11, 15, 22, 30, 42, 56, 77, 101, 135]
     );
     assert_eq!(
@@ -50,7 +50,7 @@ fn valores_conocidos() {
         [1, 1, 2, 4, 9, 21, 51, 127, 323, 835]
     );
     assert_eq!(
-        small(&terms("desarreglos", 9)),
+        small(&terms("derangements", 9)),
         [1, 0, 1, 2, 9, 44, 265, 1854, 14833]
     );
     assert_eq!(
@@ -58,7 +58,7 @@ fn valores_conocidos() {
         [0, 1, 1, 2, 2, 4, 2, 6, 4, 6, 4, 10, 4]
     );
     assert_eq!(
-        small(&terms("primos", 14)),
+        small(&terms("primes", 14)),
         [0, 0, 1, 2, 2, 3, 3, 4, 4, 4, 4, 5, 5, 6]
     );
     assert_eq!(
@@ -106,7 +106,7 @@ fn enteros_grandes_de_c_contra_rust() {
         b = c;
     }
     // n^n hasta n = 149 (exponenciación rápida en C)
-    let ap = terms("aplicaciones", n);
+    let ap = terms("self_maps", n);
     for k in [0usize, 1, 2, 17, 64, 99, 149] {
         let mut x = Nat::one();
         for _ in 0..k {
@@ -163,7 +163,7 @@ fn comparar_formulas_humanas() {
     }
     // coincide al principio y falla después: 2^n − 1 = Mersenne ≠ fila de Pascal
     assert!(matches!(
-        check("fila_pascal", "2^n - 1"),
+        check("pascal_row", "2^n - 1"),
         Verdict::Refuted { n: 0, .. }
     ));
 }
@@ -187,12 +187,12 @@ fn sumas_constantes_son_afines() {
 #[test]
 fn ajuste_encuentra_y_demuestra() {
     let wanted = [
-        "triangulares",
+        "triangular",
         "fibonacci",
         "hanoi",
         "factorial",
-        "pares",
-        "particiones",
+        "pairs",
+        "partitions",
     ];
     let targets: Vec<Target> = fit::load_targets(60)
         .unwrap()
@@ -209,15 +209,15 @@ fn ajuste_encuentra_y_demuestra() {
     };
     let tag = |name: &str| match get(name) {
         Outcome::Found { verdict, .. } => verdict.tag(),
-        Outcome::NotFound => "SIN-FORMULA",
+        Outcome::NotFound => "NO-FORMULA",
         Outcome::TooFewTerms => "-",
     };
-    assert_eq!(tag("triangulares"), "DEMOSTRADO");
-    assert_eq!(tag("fibonacci"), "DEMOSTRADO");
-    assert_eq!(tag("hanoi"), "DEMOSTRADO");
-    assert_eq!(tag("factorial"), "CONJETURA");
-    assert_eq!(tag("pares"), "CONJETURA");
-    assert_eq!(tag("particiones"), "SIN-FORMULA");
+    assert_eq!(tag("triangular"), "PROVED");
+    assert_eq!(tag("fibonacci"), "PROVED");
+    assert_eq!(tag("hanoi"), "PROVED");
+    assert_eq!(tag("factorial"), "CONJECTURE");
+    assert_eq!(tag("pairs"), "CONJECTURE");
+    assert_eq!(tag("partitions"), "NO-FORMULA");
     match get("fibonacci") {
         Outcome::Found { formula, size, .. } => {
             assert_eq!((formula.as_str(), size), ("fib(n)", 2));
@@ -225,5 +225,5 @@ fn ajuste_encuentra_y_demuestra() {
         o => panic!("{o:?}"),
     }
     let line = fit::log_line("2026-12-01T00:00:00Z", &r.fits[0]).unwrap();
-    assert!(line.contains("sucesion") && line.contains("a(n) = "));
+    assert!(line.contains("sequence") && line.contains("a(n) = "));
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Generador pseudoaleatorio propio (xorshift64*), sin dependencias.
+//! Our own pseudo-random generator (xorshift64*), with no dependencies.
 //!
-//! Determinista a partir de una semilla: misma semilla, misma secuencia.
-//! No es criptográfico; sirve para pruebas y para elegir la base de las huellas.
+//! Deterministic from a seed: the same seed gives the same sequence.
+//! It is not cryptographic; it is used for tests and to choose the base of the fingerprints.
 
 pub struct Rng(u64);
 
@@ -20,12 +20,12 @@ impl Rng {
         x.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
 
-    /// Entero uniforme en `0..n` (sesgo despreciable para `n` mucho menor que 2⁶⁴).
+    /// A uniform integer in `0..n` (negligible bias for `n` much smaller than 2⁶⁴).
     pub fn below(&mut self, n: u64) -> u64 {
         self.next_u64() % n
     }
 
-    /// Entero uniforme en `lo..=hi`.
+    /// A uniform integer in `lo..=hi`.
     pub fn range(&mut self, lo: i64, hi: i64) -> i64 {
         lo + self.below((hi - lo + 1) as u64) as i64
     }
@@ -35,7 +35,7 @@ impl crate::checkpoint::Bin for Rng {
     fn put(&self, w: &mut Vec<u8>) {
         self.0.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         Some(Rng(u64::get(r)?))
     }
 }

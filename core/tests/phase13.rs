@@ -34,20 +34,20 @@ fn texto_de_los_registros() {
 fn catalogo_completo_y_bien_formado() {
     let md = catalog::build("2026-01-01T00:00:00Z");
     for sec in [
-        "## Resumen",
-        "## Teoremas",
-        "## Fórmulas para sucesiones",
-        "## Identidades",
-        "## Fracciones continuas",
-        "## Algoritmos",
+        "## Summary",
+        "## Theorems",
+        "## Formulas for sequences",
+        "## Identities",
+        "## Continued fractions",
+        "## Algorithms",
     ] {
         assert!(md.contains(sec), "falta {sec}");
     }
     // los cinco teoremas de la búsqueda evolutiva, con su certificado
     for name in [
         "motzkin",
-        "involuciones",
-        "desarreglos",
+        "involutions",
+        "derangements",
         "pell",
         "jacobsthal",
     ] {

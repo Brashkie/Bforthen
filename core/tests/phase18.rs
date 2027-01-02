@@ -80,8 +80,5 @@ fn la_linea_del_registro_dice_que_fortran_comprobo() {
     }
     let s = tensor::walk(2, 2, 2, 7, 1, 1_000_000, 200_000).best;
     let l = tensor::log_line("F", &s);
-    assert!(
-        l.contains("[ecuaciones de Brent 64/64; Fortran: todas]"),
-        "{l}"
-    );
+    assert!(l.contains("[Brent equations 64/64; Fortran: all]"), "{l}");
 }

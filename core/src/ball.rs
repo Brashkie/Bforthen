@@ -877,7 +877,7 @@ impl crate::checkpoint::Bin for Rad {
         self.m.put(w);
         self.e.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         Some(Rad {
             m: u64::get(r)?,
             e: i64::get(r)?,
@@ -891,7 +891,7 @@ impl crate::checkpoint::Bin for Real {
         self.e.put(w);
         self.r.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         Some(Real {
             m: Int::get(r)?,
             e: i64::get(r)?,
@@ -905,7 +905,7 @@ impl crate::checkpoint::Bin for Complex {
         self.re.put(w);
         self.im.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         Some(Complex {
             re: Real::get(r)?,
             im: Real::get(r)?,

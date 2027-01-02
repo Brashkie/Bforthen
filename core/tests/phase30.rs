@@ -19,7 +19,8 @@ fn las_muestras_se_reparten_solas() {
                     let rows = many as f64 / columns;
                     let mut taken = vec![false; many];
                     for s in 0..many {
-                        let p = bluenoise::mover(sem, bounce, u, bluenoise::punto(s as u32, bounce, u));
+                        let p =
+                            bluenoise::mover(sem, bounce, u, bluenoise::punto(s as u32, bounce, u));
                         let (a, b) = (bluenoise::parte(p[0]), bluenoise::parte(p[1]));
                         let cell = ((a * columns).floor() + (b * rows).floor() * columns) as usize;
                         assert!(!taken[cell], "uso {u}, rebote {bounce}, 2^{k}, {wide}");

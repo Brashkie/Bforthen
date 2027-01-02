@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Convivencia con el resto del equipo durante las sesiones largas: prioridad baja del proceso
-//! y número de hilos configurable. Llamadas directas al sistema operativo, sin dependencias.
+//! Sharing the machine during long sessions: low process priority and a configurable number of
+//! threads. Direct calls to the operating system, with no dependencies.
 //!
-//! - Prioridad baja: el motor usa toda la CPU que esté libre, pero cede en cuanto otro programa
-//!   (navegador, editor, juego) la pide; el equipo se nota igual de ágil.
-//! - `BF_THREADS=n`: limita los hilos de trabajo (por defecto, todos los núcleos lógicos).
+//! - Low priority: the engine uses all the free CPU, but yields as soon as another program
+//!   (browser, editor, game) asks for it; the machine feels just as responsive.
+//! - `BF_THREADS=n`: limits the worker threads (by default, all the logical cores).
 
-/// Número de hilos de trabajo: `BF_THREADS` si está definida (≥ 1), si no todos los lógicos.
-pub fn hilos() -> usize {
+/// Number of worker threads: `BF_THREADS` if it is set (≥ 1), otherwise all the logical ones.
+pub fn threads() -> usize {
     let all = std::thread::available_parallelism().map_or(4, |n| n.get());
     match std::env::var("BF_THREADS")
         .ok()
@@ -20,7 +20,7 @@ pub fn hilos() -> usize {
 
 #[cfg(windows)]
 mod os {
-    // kernel32 ya está enlazada por la biblioteca estándar de Rust en Windows
+    // kernel32 is already linked by Rust's standard library on Windows
     const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
     #[link(name = "kernel32")]
     unsafe extern "system" {
@@ -28,7 +28,7 @@ mod os {
         fn SetPriorityClass(process: isize, class: u32) -> i32;
     }
     pub fn lower() -> bool {
-        // SAFETY: pseudo-identificador del proceso propio, siempre válido
+        // SAFETY: pseudo-handle of our own process, always valid
         unsafe { SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS) != 0 }
     }
 }
@@ -39,7 +39,7 @@ mod os {
         fn nice(inc: i32) -> i32;
     }
     pub fn lower() -> bool {
-        // SAFETY: nice solo cambia la prioridad del proceso propio
+        // SAFETY: nice only changes the priority of our own process
         unsafe { nice(10) != -1 }
     }
 }
@@ -51,9 +51,9 @@ mod os {
     }
 }
 
-/// Baja la prioridad del proceso (Windows: «por debajo de lo normal»; Unix: `nice +10`), salvo
-/// con `BF_PRIORITY=normal`. Devuelve si quedó en prioridad baja.
-pub fn prioridad_baja() -> bool {
+/// Lowers the process priority (Windows: "below normal"; Unix: `nice +10`), except with
+/// `BF_PRIORITY=normal`. Returns whether it ended up at low priority.
+pub fn lower_priority() -> bool {
     if std::env::var("BF_PRIORITY").is_ok_and(|v| v.trim().eq_ignore_ascii_case("normal")) {
         return false;
     }

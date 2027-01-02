@@ -601,15 +601,15 @@ pub fn log_line(date: &str, id: &Identity) -> String {
             order,
             start,
             checked,
-        } => format!("método=C-finita orden≤{order} desde={start} términos={checked}"),
+        } => format!("method=C-finite order≤{order} from={start} terms={checked}"),
         Verdict::Conjecture { checked, undefined } => {
-            format!("valores_exactos=0..{} indefinidos={undefined}", checked - 1)
+            format!("exact_values=0..{} undefined={undefined}", checked - 1)
         }
-        Verdict::Refuted { n, .. } => format!("contraejemplo n={n}"),
-        Verdict::Undecided { checked } => format!("evaluados={checked}"),
+        Verdict::Refuted { n, .. } => format!("counterexample n={n}"),
+        Verdict::Undecided { checked } => format!("evaluated={checked}"),
     };
     format!(
-        "{date}  {:<10}  identidad  {} = {}  {evidence}",
+        "{date}  {:<10}  identity  {} = {}  {evidence}",
         id.verdict.tag(),
         id.lhs,
         id.rhs

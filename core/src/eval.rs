@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Evaluador exacto.
+//! Exact evaluator.
 //!
-//! Devuelve un racional exacto o un [`Error`]. Nunca devuelve un valor aproximado
-//! ni incorrecto: si algo no cabe en `i128`, el resultado es `Error::Overflow`.
+//! It returns an exact rational or an [`Error`]. It never returns an approximate or incorrect
+//! value: if something does not fit in `i128`, the result is `Error::Overflow`.
 
 use crate::expr::{Arena, Id, Node};
 use crate::rational::{Error, Q, R};
 
-/// Pasos máximos (iteraciones de `sum`) por evaluación.
+/// Maximum steps (iterations of `sum`) per evaluation.
 pub const DEFAULT_BUDGET: u64 = 1_000_000;
-/// `k` máximo en `C(n, k)` con `n` negativo (con `n >= 0` y `k > n` vale 0 sin iterar).
+/// Maximum `k` in `C(n, k)` with a negative `n` (with `n >= 0` and `k > n` it is 0 without iterating).
 pub const MAX_BINOM_K: i128 = 10_000;
-/// `|n|` máximo en `fib(n)`: F(185) ya no cabe en i128.
+/// Maximum `|n|` in `fib(n)`: F(185) no longer fits in i128.
 pub const MAX_FIB: i128 = 200;
 
 pub struct Env {
@@ -38,7 +38,7 @@ impl Env {
     pub fn reset_budget(&mut self) {
         self.budget = DEFAULT_BUDGET;
     }
-    /// Presupuesto de pasos para la próxima evaluación.
+    /// Budget of steps for the next evaluation.
     pub fn set_budget(&mut self, b: u64) {
         self.budget = b;
     }
@@ -111,7 +111,7 @@ pub fn fact(k: i128) -> R<Q> {
         return Err(Error::Domain);
     }
     if k > 40 {
-        return Err(Error::Overflow); // 34! ya no cabe en i128
+        return Err(Error::Overflow); // 34! no longer fits in i128
     }
     let mut acc: i128 = 1;
     for i in 2..=k {
@@ -120,7 +120,7 @@ pub fn fact(k: i128) -> R<Q> {
     Ok(Q::int(acc))
 }
 
-/// Fibonacci con extensión a negativos: F(-n) = (-1)^(n+1) F(n).
+/// Fibonacci extended to negatives: F(-n) = (-1)^(n+1) F(n).
 pub fn fib(k: i128) -> R<Q> {
     let m = k.unsigned_abs();
     if m > MAX_FIB as u128 {
@@ -135,12 +135,12 @@ pub fn fib(k: i128) -> R<Q> {
     Ok(Q::int(if k < 0 && m.is_multiple_of(2) { -a } else { a }))
 }
 
-/// Coeficiente binomial generalizado: C(n, k) = n(n-1)…(n-k+1)/k!, con C(n, k) = 0 si k < 0.
+/// Generalised binomial coefficient: C(n, k) = n(n-1)…(n-k+1)/k!, with C(n, k) = 0 if k < 0.
 pub fn binom(n: i128, k: i128) -> R<Q> {
     if k < 0 || (n >= 0 && k > n) {
         return Ok(Q::ZERO);
     }
-    // C(−m, k) = (−1)^k C(m + k − 1, m − 1): con m pequeño y k grande, el producto corto
+    // C(−m, k) = (−1)^k C(m + k − 1, m − 1): with a small m and a large k, the short product
     let (top, sign) = if n >= 0 {
         (n, false)
     } else {

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Analizador de texto → expresión.
+//! Parser: text → expression.
 //!
-//! Gramática (de menor a mayor precedencia):
+//! Grammar (from lowest to highest precedence):
 //! ```text
 //! expr    := term (('+' | '-') term)*
 //! term    := unary (('*' | '/') unary)*
 //! unary   := '-' unary | power
-//! power   := postfix ('^' unary)?          // asociativa por la derecha
+//! power   := postfix ('^' unary)?          // right-associative
 //! postfix := atom '!'*
-//! atom    := entero | nombre | nombre '(' args ')' | '(' expr ')'
+//! atom    := integer | name | name '(' args ')' | '(' expr ')'
 //! ```
-//! Funciones: `fib(x)`, `fact(x)`, `C(n,k)` o `binom(n,k)`, `sum(k, lo, hi, cuerpo)`.
+//! Functions: `fib(x)`, `fact(x)`, `C(n,k)` or `binom(n,k)`, `sum(k, lo, hi, body)`.
 
 use crate::expr::{Arena, Id, Node};
 
@@ -36,8 +36,7 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             }
             let t: String = cs[s..i].iter().collect();
             out.push(Tok::Int(
-                t.parse()
-                    .map_err(|_| format!("número demasiado grande: {t}"))?,
+                t.parse().map_err(|_| format!("number too large: {t}"))?,
             ));
         } else if c.is_alphabetic() || c == '_' {
             let s = i;
@@ -49,7 +48,7 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             out.push(Tok::Sym(c));
             i += 1;
         } else {
-            return Err(format!("carácter no válido: '{c}'"));
+            return Err(format!("invalid character: '{c}'"));
         }
     }
     Ok(out)
@@ -77,7 +76,7 @@ impl P<'_> {
         if self.eat(c) {
             Ok(())
         } else {
-            Err(format!("se esperaba '{c}'"))
+            Err(format!("expected '{c}'"))
         }
     }
 
@@ -114,7 +113,7 @@ impl P<'_> {
     fn unary(&mut self) -> Result<Id, String> {
         if self.eat('-') {
             let x = self.unary()?;
-            // "-3" es un literal negativo; "-x" es una negación.
+            // "-3" is a negative literal; "-x" is a negation.
             if let Node::Num(n, d) = self.a.get(x)
                 && let Some(m) = n.checked_neg()
             {
@@ -148,14 +147,14 @@ impl P<'_> {
                 self.i += 1;
                 Ok(s)
             }
-            _ => Err("se esperaba un nombre de variable".into()),
+            _ => Err("expected a variable name".into()),
         }
     }
 
     fn var(&mut self, name: &str) -> Result<u8, String> {
         self.a
             .var_index(name)
-            .ok_or_else(|| "demasiadas variables (máximo 128)".to_string())
+            .ok_or_else(|| "too many variables (maximum 128)".to_string())
     }
 
     fn atom(&mut self) -> Result<Id, String> {
@@ -199,13 +198,13 @@ impl P<'_> {
                             body: self.expr()?,
                         }
                     }
-                    _ => return Err(format!("función desconocida: {name}")),
+                    _ => return Err(format!("unknown function: {name}")),
                 };
                 self.expect(')')?;
                 Ok(self.a.intern(node))
             }
-            Some(t) => Err(format!("símbolo inesperado: {t:?}")),
-            None => Err("expresión incompleta".into()),
+            Some(t) => Err(format!("unexpected symbol: {t:?}")),
+            None => Err("incomplete expression".into()),
         }
     }
 }
@@ -215,7 +214,7 @@ pub fn parse(a: &mut Arena, src: &str) -> Result<Id, String> {
     let mut p = P { t, i: 0, a };
     let e = p.expr()?;
     if p.i != p.t.len() {
-        return Err(format!("sobra texto a partir del símbolo {}", p.i + 1));
+        return Err(format!("leftover text from symbol {}", p.i + 1));
     }
     Ok(e)
 }

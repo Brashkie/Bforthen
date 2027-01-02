@@ -60,9 +60,15 @@ pub fn punto(sample: u32, bounce: u32, uso: u32) -> [u32; 2] {
     let place = stir(sample.reverse_bits(), key as u32);
     // segunda coordenada de Sobol: el triángulo de Pascal en binario, por mitades
     let mut other = place;
-    for (i, mask) in [0x5555_5555u32, 0x3333_3333, 0x0F0F_0F0F, 0x00FF_00FF, 0x0000_FFFF]
-        .into_iter()
-        .enumerate()
+    for (i, mask) in [
+        0x5555_5555u32,
+        0x3333_3333,
+        0x0F0F_0F0F,
+        0x00FF_00FF,
+        0x0000_FFFF,
+    ]
+    .into_iter()
+    .enumerate()
     {
         other ^= (other >> (1 << i)) & mask;
     }
@@ -97,7 +103,7 @@ pub fn parte(bits: u32) -> f64 {
 pub enum Forma {
     /// [nx·u + ny·v < c]: un borde recto (sombras, siluetas).
     Semiplano { nx: f64, ny: f64, c: f64 },
-    /// [u < c], para los usos de un número (`one`, `all`).
+    /// `[u < c]`, para los usos de un número (`one`, `all`).
     Umbral { c: f64 },
     /// exp(−|p − c|²/s²): una luz suave.
     Bulto { cx: f64, cy: f64, s: f64 },
@@ -124,7 +130,11 @@ impl Forma {
         let a = unif(rng) * std::f64::consts::TAU;
         let (px, py) = (0.1 + 0.8 * unif(rng), 0.1 + 0.8 * unif(rng));
         let (nx, ny) = (a.cos(), a.sin());
-        Forma::Semiplano { nx, ny, c: nx * px + ny * py }
+        Forma::Semiplano {
+            nx,
+            ny,
+            c: nx * px + ny * py,
+        }
     }
 }
 
@@ -160,7 +170,12 @@ pub fn entrenamiento(semilla: u64) -> Vec<Integrando> {
             });
         }
     }
-    for (x, y) in [((0, WAY), (0, SUN)), ((0, WAY), (0, SPOT)), ((0, FILM), (0, WAY)), ((0, WAY), (1, WAY))] {
+    for (x, y) in [
+        ((0, WAY), (0, SUN)),
+        ((0, WAY), (0, SPOT)),
+        ((0, FILM), (0, WAY)),
+        ((0, WAY), (1, WAY)),
+    ] {
         for _ in 0..6 {
             out.push(Integrando {
                 factores: vec![
@@ -179,7 +194,14 @@ pub fn comprobacion(semilla: u64) -> Vec<Integrando> {
     use uso::*;
     let mut rng = Rng::new(scatter(semilla));
     let mut out = entrenamiento(semilla);
-    for (b, u) in [(0, FILM), (0, SUN), (0, SPOT), (0, WAY), (1, WAY), (1, SPOT)] {
+    for (b, u) in [
+        (0, FILM),
+        (0, SUN),
+        (0, SPOT),
+        (0, WAY),
+        (1, WAY),
+        (1, SPOT),
+    ] {
         for _ in 0..6 {
             let (cx, cy) = (unif(&mut rng), unif(&mut rng));
             let s = 0.1 + 0.3 * unif(&mut rng);
@@ -193,7 +215,15 @@ pub fn comprobacion(semilla: u64) -> Vec<Integrando> {
             let a = unif(&mut rng) * std::f64::consts::TAU;
             let c = 0.8 * unif(&mut rng) - 0.4;
             out.push(Integrando {
-                factores: vec![(b, u, Forma::Disco { nx: a.cos(), ny: a.sin(), c })],
+                factores: vec![(
+                    b,
+                    u,
+                    Forma::Disco {
+                        nx: a.cos(),
+                        ny: a.sin(),
+                        c,
+                    },
+                )],
             });
         }
     }
@@ -217,7 +247,12 @@ pub const MUESTRAS_COMPROBACION: [usize; 8] = [1, 2, 3, 4, 8, 16, 32, 64];
 /// Error de cada semilla en cada integral y cada número de muestras: fila k = semilla k,
 /// columna = integral·|muestras| + índice de muestras. Centrado (se resta la media de todas las
 /// semillas: una constante no cambia con la permutación).
-pub fn errores(semillas: &[u64], ints: &[Integrando], muestras: &[usize], hilos: usize) -> Vec<Vec<f64>> {
+pub fn errores(
+    semillas: &[u64],
+    ints: &[Integrando],
+    muestras: &[usize],
+    hilos: usize,
+) -> Vec<Vec<f64>> {
     let nmax = *muestras.iter().max().unwrap_or(&1);
     let rebotes = ints
         .iter()
@@ -291,7 +326,8 @@ fn nucleo() -> Vec<f32> {
     for dy in -RADIO..=RADIO {
         for dx in -RADIO..=RADIO {
             let r2 = (dx * dx + dy * dy) as f64;
-            k[(dy + RADIO) as usize * w + (dx + RADIO) as usize] = (-r2 / (2.0 * SIGMA * SIGMA)).exp() as f32;
+            k[(dy + RADIO) as usize * w + (dx + RADIO) as usize] =
+                (-r2 / (2.0 * SIGMA * SIGMA)).exp() as f32;
         }
     }
     k
@@ -353,7 +389,8 @@ impl Reparto {
             let fila = &mut c[p * d..(p + 1) * d];
             for dy in -RADIO..=RADIO {
                 for dx in -RADIO..=RADIO {
-                    let w = self.kern[(dy + RADIO) as usize * (2 * RADIO + 1) as usize + (dx + RADIO) as usize];
+                    let w = self.kern
+                        [(dy + RADIO) as usize * (2 * RADIO + 1) as usize + (dx + RADIO) as usize];
                     let q = self.envolver(p, dx, dy);
                     let s = self.perm[q] as usize;
                     for (x, &ev) in fila.iter_mut().zip(&self.e[s * d..(s + 1) * d]) {
@@ -400,10 +437,13 @@ impl Reparto {
     pub fn cambiar(&mut self, i: usize, j: usize) {
         let d = self.d;
         let (a, b) = (self.perm[i] as usize, self.perm[j] as usize);
-        let dl: Vec<f32> = (0..d).map(|t| self.e[b * d + t] - self.e[a * d + t]).collect();
+        let dl: Vec<f32> = (0..d)
+            .map(|t| self.e[b * d + t] - self.e[a * d + t])
+            .collect();
         for dy in -RADIO..=RADIO {
             for dx in -RADIO..=RADIO {
-                let w = self.kern[(dy + RADIO) as usize * (2 * RADIO + 1) as usize + (dx + RADIO) as usize];
+                let w = self.kern
+                    [(dy + RADIO) as usize * (2 * RADIO + 1) as usize + (dx + RADIO) as usize];
                 let p = self.envolver(i, dx, dy);
                 for (x, &v) in self.c[p * d..(p + 1) * d].iter_mut().zip(&dl) {
                     *x += w * v;
@@ -420,7 +460,12 @@ impl Reparto {
     /// Recocido simulado: `pasadas` vueltas de un intercambio propuesto por píxel, con la
     /// temperatura bajando a 0 en el primer 80 % y el resto solo con mejoras. Devuelve cuántos
     /// intercambios se aceptaron.
-    pub fn optimizar(&mut self, pasadas: usize, semilla: u64, mut avance: impl FnMut(usize, f64)) -> usize {
+    pub fn optimizar(
+        &mut self,
+        pasadas: usize,
+        semilla: u64,
+        mut avance: impl FnMut(usize, f64),
+    ) -> usize {
         let n = self.lado * self.lado;
         let mut rng = Rng::new(semilla);
         // escala de ΔE al empezar, para la temperatura
@@ -434,7 +479,11 @@ impl Reparto {
         let mut aceptados = 0;
         for pasada in 0..pasadas {
             let f = pasada as f64 / (0.8 * pasadas as f64);
-            let t = if f < 1.0 { t0 * (1.0 - f) * (1.0 - f) } else { 0.0 };
+            let t = if f < 1.0 {
+                t0 * (1.0 - f) * (1.0 - f)
+            } else {
+                0.0
+            };
             for i in 0..n {
                 let j = rng.below(n as u64) as usize;
                 if j == i {
@@ -467,7 +516,11 @@ pub fn rms_difuminado(lado: usize, img: &[f64], sigma: f64) -> (f64, f64) {
     let mut w = Vec::new();
     for dy in -r..=r {
         for dx in -r..=r {
-            w.push((dx, dy, (-((dx * dx + dy * dy) as f64) / (2.0 * sigma * sigma)).exp()));
+            w.push((
+                dx,
+                dy,
+                (-((dx * dx + dy * dy) as f64) / (2.0 * sigma * sigma)).exp(),
+            ));
         }
     }
     let total: f64 = w.iter().map(|x| x.2).sum();
@@ -477,7 +530,9 @@ pub fn rms_difuminado(lado: usize, img: &[f64], sigma: f64) -> (f64, f64) {
         for x in 0..l {
             let v: f64 = w
                 .iter()
-                .map(|&(dx, dy, k)| k * img[((y + dy).rem_euclid(l) * l + (x + dx).rem_euclid(l)) as usize])
+                .map(|&(dx, dy, k)| {
+                    k * img[((y + dy).rem_euclid(l) * l + (x + dx).rem_euclid(l)) as usize]
+                })
                 .sum::<f64>()
                 / total;
             s2 += v * v;
@@ -518,7 +573,10 @@ pub fn semillas_de_hoy(lado: usize) -> Vec<u64> {
 pub fn tabla_zig(lado: usize, semillas: &[u64], perm: &[u32], cabecera: &str) -> String {
     let mut s = String::new();
     s.push_str(cabecera);
-    s.push_str(&format!("pub const lado = {lado};\npub const claves = [{}]u64{{\n", lado * lado));
+    s.push_str(&format!(
+        "pub const lado = {lado};\npub const claves = [{}]u64{{\n",
+        lado * lado
+    ));
     for fila in perm.chunks(4) {
         s.push_str("   ");
         for &k in fila {

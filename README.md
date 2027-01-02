@@ -100,11 +100,13 @@ Bforthen/
 
 ## Status
 
-**Moving to English (2027-01-01).** Documentation, code, commands and file names are being
-translated from Spanish. Names are already in English (modules, files, commands, options and
-environment variables; the mapping is in [CHANGELOG.md](CHANGELOG.md)). The text inside many
-source files, the program's messages and the contents of the logs in `discoveries/` are still in
-Spanish and are being translated module by module.
+**Moving to English (2027-01-01, paused).** Documentation, code, commands and file names were
+being translated from Spanish. Names are already in English (modules, files, commands, options and
+environment variables; the mapping is in [CHANGELOG.md](CHANGELOG.md)). The README, the CHANGELOG,
+`docs/`, the C library, the main logs in `discoveries/` and
+[discoveries/catalog.md](discoveries/catalog.md) are in English. The translation of the rest is
+paused: new work is written in English, and the Rust modules and program messages still in Spanish
+stay as they are for now (list in [docs/ROADMAP.md](docs/ROADMAP.md)).
 
 - **Phase 0.1 ✅:** Rust core with an exact evaluator and canonical form, checked against 29 million
   random expressions without a single discrepancy.
@@ -152,6 +154,28 @@ Spanish and are being translated module by module.
   literature: 9 of 20 are known or equivalent; 5 remain unlocated (3 for ζ(2) and 2 for ln 2, with
   b(n) = −k·n³(n + c)) and 6 linear ones for ln 3, probably from the classical Euler–Gauss family
   for logarithms.
+  **Proofs (2027-01-01): Euler fractions.** Until now every fraction was a CONJECTURE. The new
+  module `euler.rs` recognises the ones that are a series in disguise, b(n) = −h₁(n)·h₂(n) and
+  a(n) = h₁(n) + h₂(n+1), whose value is h₁(0) + 1/Σ h₁(1)⋯h₁(k)/(h₂(1)⋯h₂(k+1)) (Euler, 1748),
+  and sums that series exactly (partial fractions with big rationals, reduced to ζ(j), η(j), β(j),
+  Liⱼ(ρ) and logarithms). It only marks **PROVED** what comes out exactly equal to the identified
+  value. **16 of the 59 identities of `bforthen fractions 7` are now proved**, among them
+  Brouncker's (it is Leibniz's series) and the 5 that had not been located, which turn out to be
+  infinite families: a(n) = 2n² + (c+2)n + c+1, b(n) = −n³(n+c) gives
+  **1/(ζ(2) − 1 − 1/4 − … − 1/c²)**, and a(n) = 3n² + (c+4)n + 2, b(n) = −2n³(n+c) gives
+  1/(ln 2/c + a rational) (with c = 0, 1/Li₂(½) = 1/(ζ(2)/2 − (ln 2)²/2)). The engine proves each
+  member it is given (checked for c = 0…8 and c = 0…6); for the ζ(2) family and every c it follows
+  from S₍c−1₎ − S_c = 1/c². They are
+  of a classical type, though: Euler fractions are, by construction, rewritten series.
+  **Not of Euler type** (36 of 59): the linear ones are Gauss-type fractions, and two polynomial
+  families show up with a parameter m: a(n) = (2n+1)(n² + n + 2m² + 2m + 1), b(n) = −n⁶ gives
+  1/Σ_{j≥1} 1/(j+m)³, and a(n) = 2n² + 2n + 1 + m(m+1), b(n) = −n⁴ gives
+  1/(2·Σ_{j≥1} (−1)^{j−1}/(j+m)²) (m = 0…4, 15 digits). The first is Ramanujan's, Chapter 12,
+  Entry 32(iii), the fraction behind Apéry's proof, at integer x: Bforthen **rediscovered** it on
+  its own; the second is probably its ζ(2) companion. **For ζ(5)** the same shape
+  (b(n) = −n¹⁰, a(n) = (2n+1)(u² + αu + β), u = n² + n) gives only Euler's fraction: none of 1.4
+  million (α, β) per tail gives ζ(5) − 1, ζ(5) − 1 − 1/32, …; a 2026 paper
+  ([arXiv:2609.07092](https://arxiv.org/abs/2609.07092)) also leaves that closed form open.
 
 - **Phase 0.7 ✅:** formal proof in Ada/SPARK. `gnatprove` proves, for every input, that
   multiplication modulo 2⁶¹ − 1 is correct and, since 2026-12, also the factor operations of the
@@ -548,6 +572,12 @@ Details in [docs/CORE.md](docs/CORE.md).
   within what changes with the same seeds shuffled at random, and repeating the tile makes it 2–3 %
   worse. Edilpir stays as it is; the tool stays in Bforthen (`bluenoise.rs`, tests `phase30`) and
   the verdict in `discoveries/bluenoise.log`.
+- **Elementary functions in Edilpir (2027-01-01): measured.** With a sampling profiler on a copy of
+  Edilpir, sine, cosine, power, exponential and logarithm take only 2.8 % of the path tracer's busy
+  time (example scene) and about 4 % of the Material viewport. The exception is the Solid viewport,
+  the default one: 11.3 % goes to Zig's generic `pow` for the studio highlight; removing it
+  altogether would save 8–10 % of the frame (13.1 → about 12.1 ms). Details in
+  [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Visual identity
 

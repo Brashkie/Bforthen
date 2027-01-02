@@ -24,9 +24,9 @@ fn identidades_clasicas() {
 fn formulas_de_la_busqueda_evolutiva() {
     for (name, sum) in [
         ("motzkin", "sum(k, 0, n, C(n, 2*k)*(2*k)!/((k + 1)!*k!))"),
-        ("involuciones", "sum(k, 0, n, C(n, 2*k)*(2*k)!/(2^k*k!))"),
+        ("involutions", "sum(k, 0, n, C(n, 2*k)*(2*k)!/(2^k*k!))"),
         (
-            "desarreglos",
+            "derangements",
             "sum(k, 0, n, C(-(k + 1), n - k)*(n - k)!/(-1)^n)",
         ),
         ("pell", "sum(k, 1, n, 2^(k - 1)*C(n, n + 1 - 2*k))"),
@@ -50,7 +50,7 @@ fn afirmaciones_falsas_rechazadas() {
         ("fibonacci", "sum(k, 0, n, C(n - k - 1, k))"),
         ("motzkin", "sum(k, 0, n, C(n, 2*k)*(2*k)!/(2^k*k!))"),
         (
-            "involuciones",
+            "involutions",
             "sum(k, 0, n, C(n, 2*k)*(2*k)!/((k + 1)!*k!))",
         ),
     ] {
@@ -65,8 +65,8 @@ fn afirmaciones_falsas_rechazadas() {
 fn recurrencias_declaradas_por_los_algoritmos() {
     for name in [
         "motzkin",
-        "desarreglos",
-        "involuciones",
+        "derangements",
+        "involutions",
         "factorial",
         "pell",
         "jacobsthal",
@@ -88,7 +88,7 @@ fn recurrencias_declaradas_por_los_algoritmos() {
             assert!(sum.is_zero(), "{name} en n = {n}");
         }
     }
-    assert!(ck::precursive(ck::find("primos").map_or(0, |s| s.id)).is_none());
+    assert!(ck::precursive(ck::find("primes").map_or(0, |s| s.id)).is_none());
 }
 
 #[test]

@@ -135,7 +135,10 @@ pub fn show_poly(c: &[i64]) -> String {
         if k == 1 {
             String::new()
         } else {
-            k.to_string().chars().map(|c| D[c as usize - '0' as usize]).collect()
+            k.to_string()
+                .chars()
+                .map(|c| D[c as usize - '0' as usize])
+                .collect()
         }
     };
     let mut s = String::new();
@@ -549,8 +552,7 @@ pub fn families(k: i64) -> Vec<Family> {
                             if b6 == 0 || apery {
                                 continue;
                             }
-                            let cf =
-                                Cf::new(vec![a0, a1, a2, a3], vec![0, 0, 0, 0, 0, b5, b6]);
+                            let cf = Cf::new(vec![a0, a1, a2, a3], vec![0, 0, 0, 0, 0, b5, b6]);
                             if primitive(&cf) && never_terminates(&cf) {
                                 m.push(cf);
                             }
@@ -595,9 +597,20 @@ pub fn families(k: i64) -> Vec<Family> {
                 let c1 = (i / n2) as i64 + 1;
                 let c2 = i2 as i64 - C2;
                 let c3 = i3 as i64 + 1;
-                let d = if (id as i64) < D { id as i64 - D } else { id as i64 - D + 1 };
+                let d = if (id as i64) < D {
+                    id as i64 - D
+                } else {
+                    id as i64 - D + 1
+                };
                 // (2n+1)(c₁n⁴ + 2c₁n³ + (c₁+c₂)n² + c₂n + c₃)
-                let a = vec![c3, 2 * c3 + c2, c1 + 3 * c2, 4 * c1 + 2 * c2, 5 * c1, 2 * c1];
+                let a = vec![
+                    c3,
+                    2 * c3 + c2,
+                    c1 + 3 * c2,
+                    4 * c1 + 2 * c2,
+                    5 * c1,
+                    2 * c1,
+                ];
                 let mut b = vec![0; 11];
                 b[10] = d;
                 let cf = Cf::new(a, b);
@@ -638,7 +651,7 @@ fn known_family(cf: &Cf) -> Option<&'static str> {
         {
             let c = -b[3] / 2 - 2 * k;
             if b[2] == -4 * k * c {
-                return Some("Naccache y Yifrach-Stav (arXiv:2210.15669), familia de Catalan");
+                return Some("Naccache and Yifrach-Stav (arXiv:2210.15669), Catalan family");
             }
         }
     }
@@ -653,7 +666,9 @@ fn known_family(cf: &Cf) -> Option<&'static str> {
                 a[j] == want
             });
             if a_ok && b[2 * s] == -1 && b[..2 * s].iter().all(|&x| x == 0) {
-                return Some("Euler: fracción de la serie Σ 1/k^s, a(n) = n^s + (n+1)^s, b(n) = −n^(2s)");
+                return Some(
+                    "Euler: fraction of the series Σ 1/k^s, a(n) = n^s + (n+1)^s, b(n) = −n^(2s)",
+                );
             }
         }
     }
@@ -728,6 +743,9 @@ pub struct Finding {
     pub zig: Option<zk::Check128>,
     pub fortran: Option<f64>,
     pub known: Option<&'static str>,
+    /// Euler form b(n) = −h₁h₂, a(n) = h₁(n) + h₂(n + 1), and its series summed if possible
+    /// ([`crate::euler`]).
+    pub euler: Option<crate::euler::Proof>,
 }
 
 impl Finding {
@@ -735,14 +753,23 @@ impl Finding {
         let z = self.zig.as_ref().map_or(0.0, |c| c.digits);
         self.fortran.map_or(z, |f| z.min(f))
     }
+    /// The identity is proved: the fraction is an Euler fraction whose series sums, in closed
+    /// form, exactly to the identified value (p + q·c)/(r + s·c).
+    pub fn proved(&self) -> bool {
+        self.euler
+            .as_ref()
+            .is_some_and(|p| p.checked && p.matches(&self.constant.name, self.mobius.as_array()))
+    }
     pub fn tag(&self) -> &'static str {
         let z = self.zig.as_ref().map_or(0.0, |c| c.digits);
-        if z < REFUTE_DIGITS {
-            "DESCARTADO"
+        if self.proved() {
+            "PROVED"
+        } else if z < REFUTE_DIGITS {
+            "REFUTED"
         } else if self.digits() >= MIN_DIGITS {
-            "CONJETURA"
+            "CONJECTURE"
         } else {
-            "INDECIDIDO"
+            "UNDECIDED"
         }
     }
     /// `x = (p + q·c)/(r + s·c)` en texto.
@@ -799,6 +826,12 @@ fn confirm(findings: &mut [Finding], threads: usize) {
     let res = fortran_verify(&reqs, threads);
     for (&i, r) in idx.iter().zip(res) {
         findings[i].fortran = r;
+    }
+    let proofs = parallel(findings.len(), threads, |i| {
+        crate::euler::prove(&findings[i].cf.a, &findings[i].cf.b)
+    });
+    for (f, p) in findings.iter_mut().zip(proofs) {
+        f.euler = p;
     }
 }
 
@@ -861,6 +894,7 @@ pub fn search(k: i64, threads: usize) -> SearchReport {
                     zig: None,
                     fortran: None,
                     known,
+                    euler: None,
                 });
             }
         }
@@ -917,6 +951,7 @@ pub fn identify(cf: &Cf, threads: usize) -> (Fast, Option<Finding>) {
         zig: None,
         fortran: None,
         known: known(cf),
+        euler: None,
     }];
     confirm(&mut f, threads);
     (fast, f.pop())
@@ -924,19 +959,28 @@ pub fn identify(cf: &Cf, threads: usize) -> (Fast, Option<Finding>) {
 
 /// Línea del registro `discoveries/fractions.log`.
 pub fn log_line(date: &str, f: &Finding) -> String {
-    let fortran = f
-        .fortran
-        .map_or("sin verificador Fortran".to_string(), |d| {
-            format!("Fortran real(16) {d:.1}")
-        });
+    let fortran = f.fortran.map_or("no Fortran verifier".to_string(), |d| {
+        format!("Fortran real(16) {d:.1}")
+    });
+    let note = match (&f.euler, f.proved(), f.known) {
+        (Some(p), true, Some(k)) => format!("{k}; proved: {}", p.describe()),
+        (Some(p), true, None) => format!("proved: {}", p.describe()),
+        (Some(p), false, k) => format!(
+            "{}; {}",
+            k.unwrap_or("to be checked against the literature"),
+            p.describe()
+        ),
+        (None, _, k) => k
+            .unwrap_or("to be checked against the literature")
+            .to_string(),
+    };
     format!(
-        "{date}  {:<10}  fraccion  a(n) = {}  b(n) = {}  →  {}  [{:.1} cifras: Zig f128 {:.1}, {fortran}; {}]",
+        "{date}  {:<10}  fraction  a(n) = {}  b(n) = {}  →  {}  [{:.1} digits: Zig f128 {:.1}, {fortran}; {note}]",
         f.tag(),
         show_poly(&f.cf.a),
         show_poly(&f.cf.b),
         f.identity(),
         f.digits(),
         f.zig.as_ref().map_or(0.0, |c| c.digits),
-        f.known.map_or("por revisar contra la literatura", |k| k),
     )
 }

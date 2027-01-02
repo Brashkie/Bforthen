@@ -164,10 +164,9 @@ pub fn matrix_records() -> BTreeMap<(usize, usize, usize), usize> {
 pub fn matrix_records_detail() -> BTreeMap<(usize, usize, usize), (usize, bool)> {
     let mut m: BTreeMap<(usize, usize, usize), (usize, bool)> = BTreeMap::new();
     for l in registry::read_lines("algorithms.log") {
-        let integer = !l.contains("coeficientes racionales");
-        let mut it = l.split("  ");
-        let (_, _, kind, prods) = (it.next(), it.next(), it.next(), it.next());
-        let (Some(kind), Some(prods)) = (kind, prods) else {
+        let integer = !l.contains("rational coefficients");
+        let f = registry::fields(&l);
+        let (Some(kind), Some(prods)) = (f.get(2), f.get(3)) else {
             continue;
         };
         let Some(shape) = kind.strip_prefix("matrices ") else {
@@ -197,7 +196,7 @@ pub fn possible_record(now: &str, n: usize, m: usize, p: usize, rank: usize) -> 
     let known = tensor::best_known(n, m, p)?;
     (rank < known).then(|| {
         format!(
-            "{now}  POSIBLE RÉCORD  matrices {n}x{m}x{p}  {rank} productos (mejor conocido {known})  [algoritmo en algorithms.log; contrastar con el catálogo de Sedoglavic, fmm.univ-lille.fr, antes de anunciarlo]"
+            "{now}  POSSIBLE RECORD  matrices {n}x{m}x{p}  {rank} products (best known {known})  [algorithm in algorithms.log; check it against Sedoglavic's catalog, fmm.univ-lille.fr, before announcing it]"
         )
     })
 }
@@ -205,11 +204,11 @@ pub fn possible_record(now: &str, n: usize, m: usize, p: usize, rank: usize) -> 
 /// El último algoritmo racional registrado con el mejor rango de la forma, y su texto leído.
 fn last_rational_record(n: usize, m: usize, p: usize) -> Option<crate::lift::QScheme> {
     let rank = *matrix_records().get(&(n, m, p))?;
-    let key = format!("matrices {n}x{m}x{p}  {rank} productos");
+    let key = format!("matrices {n}x{m}x{p}  {rank} products");
     registry::read_lines("algorithms.log")
         .into_iter()
         .rev()
-        .filter(|l| l.contains(&key) && l.contains("coeficientes racionales"))
+        .filter(|l| l.contains(&key) && l.contains("rational coefficients"))
         .filter_map(|l| crate::lift::parse_show(n, m, p, l.rsplit_once("]  ")?.1))
         .find(crate::lift::QScheme::is_correct)
 }
@@ -220,7 +219,7 @@ pub fn integer_record(n: usize, m: usize, p: usize) -> Option<tensor::Scheme> {
     let key = format!("matrices {n}x{m}x{p}  ");
     registry::read_lines("algorithms.log")
         .into_iter()
-        .filter(|l| l.contains(&key) && !l.contains("coeficientes racionales"))
+        .filter(|l| l.contains(&key) && !l.contains("rational coefficients"))
         .filter_map(|l| crate::lift::parse_show(n, m, p, l.rsplit_once("]  ")?.1)?.to_scheme())
         .filter(tensor::Scheme::is_correct)
         .min_by_key(tensor::Scheme::rank)
@@ -244,7 +243,7 @@ pub fn integer_schemes(n: usize, m: usize, p: usize) -> Vec<tensor::Scheme> {
     let mut v: Vec<tensor::Scheme> = ["algorithms.log", VARIANTS]
         .into_iter()
         .flat_map(registry::read_lines)
-        .filter(|l| l.contains(&key) && !l.contains("coeficientes racionales"))
+        .filter(|l| l.contains(&key) && !l.contains("rational coefficients"))
         .filter_map(|l| crate::lift::parse_show(n, m, p, l.rsplit_once("]  ")?.1)?.to_scheme())
         .filter(tensor::Scheme::is_correct)
         .filter(|s| seen.insert(scheme_text(s)))
@@ -336,13 +335,12 @@ fn simplify_rational(
 pub fn network_records() -> BTreeMap<usize, usize> {
     let mut m = BTreeMap::new();
     for l in registry::read_lines("algorithms.log") {
-        let mut it = l.split("  ");
-        let (_, _, kind, size) = (it.next(), it.next(), it.next(), it.next());
-        let (Some(kind), Some(size)) = (kind, size) else {
+        let f = registry::fields(&l);
+        let (Some(kind), Some(size)) = (f.get(2), f.get(3)) else {
             continue;
         };
         let Some(n) = kind
-            .strip_prefix("red-ordenacion n=")
+            .strip_prefix("sorting-network n=")
             .and_then(|x| x.parse().ok())
         else {
             continue;
@@ -476,7 +474,7 @@ impl Run {
             progress,
             |run| {
                 if spark::reference_path().is_none() {
-                    let s = "referencia SPARK no disponible".to_string();
+                    let s = "SPARK reference not available".to_string();
                     run.integrity.push(format!("{}: {s}", utc_now()));
                     return Ok(TaskResult {
                         summary: s,
@@ -575,16 +573,16 @@ impl Run {
             let added = r
                 .identities
                 .iter()
-                .filter(|i| i.verdict.tag() != "DESCARTADO")
+                .filter(|i| i.verdict.tag() != "REFUTED")
                 .map(|i| ("identities.log".to_string(), mine::log_line(&date, i)))
                 .collect::<Vec<_>>();
             let count = |t: &str| r.identities.iter().filter(|i| i.verdict.tag() == t).count();
             Ok(TaskResult {
                 summary: format!(
                     "{} demostradas, {} conjeturas, {} descartadas",
-                    count("DEMOSTRADO"),
-                    count("CONJETURA"),
-                    count("DESCARTADO")
+                    count("PROVED"),
+                    count("CONJECTURE"),
+                    count("REFUTED")
                 ),
                 added,
             })
@@ -608,7 +606,7 @@ impl Run {
             }
             let solved_evo: Vec<String> = registry::read_lines("evolutionary.log")
                 .iter()
-                .filter_map(|l| l.split("  ").nth(3).map(str::to_string))
+                .filter_map(|l| registry::fields(l).get(3).map(|s| s.to_string()))
                 .collect();
             unsolved.retain(|n| !solved_evo.contains(n));
             run.unsolved = unsolved.clone();
@@ -642,7 +640,11 @@ impl Run {
                     .iter()
                     .map(|f| ("fractions.log".to_string(), cf::log_line(&date, f)))
                     .collect();
-                let conj = r.findings.iter().filter(|f| f.tag() == "CONJETURA").count();
+                let conj = r
+                    .findings
+                    .iter()
+                    .filter(|f| f.tag() == "CONJECTURE")
+                    .count();
                 Ok(TaskResult {
                     summary: format!(
                         "{} fracciones evaluadas, {} identidades ({conj} conjeturas)",
@@ -700,7 +702,7 @@ impl Run {
                     (Instant::now() + Duration::from_secs(60)).min(deadline),
                 );
                 if let Some(l) = line {
-                    only_rational &= l.contains("coeficientes racionales");
+                    only_rational &= l.contains("rational coefficients");
                     added.push(("algorithms.log".to_string(), l));
                 }
                 format!("; {msg}")
@@ -914,8 +916,11 @@ impl Run {
             }
             Ok(TaskResult {
                 summary: match &r.verdict {
-                    _ if line.as_ref().is_some_and(|l| l.contains("  DEMOSTRADO  ")) => {
-                        format!("DEMOSTRADO (Zeilberger): a(n) = {}", r.shown)
+                    _ if line
+                        .as_ref()
+                        .is_some_and(|l| registry::fields(l).get(1) == Some(&"PROVED")) =>
+                    {
+                        format!("PROVED (Zeilberger): a(n) = {}", r.shown)
                     }
                     Some(v) => format!("{}: a(n) = {}", v.tag(), r.shown),
                     None => format!(

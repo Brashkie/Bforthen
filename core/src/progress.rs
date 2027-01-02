@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Barra de progreso en la terminal para las sesiones largas (`autonomo`): porcentaje de la
-//! sesión, tiempo transcurrido y restante, avance del total acumulado y la tarea en curso.
+//! Progress bar in the terminal for long sessions (`autonomous`): percentage of the session, time
+//! elapsed and left, progress of the accumulated total and the current task.
 //!
-//! Ocupa la última línea y se redibuja cada segundo desde un hilo; los mensajes normales se
-//! escriben por encima con [`Barra::println`]. Si la salida no es una terminal (redirigida a un
-//! archivo), no se dibuja nada y los mensajes salen tal cual.
+//! It takes the last line and is redrawn every second from a thread; normal messages are written
+//! above it with [`Bar::println`]. If the output is not a terminal (redirected to a file), nothing
+//! is drawn and the messages come out as they are.
 
 use std::io::{IsTerminal, Write};
 use std::sync::{Arc, Condvar, Mutex};
@@ -19,7 +19,7 @@ pub fn hms(s: u64) -> String {
     format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
-/// La barra de `frac` ∈ [0, 1] con bloques de octavos.
+/// The bar of `frac` ∈ [0, 1] with blocks of eighths.
 fn bar(frac: f64) -> String {
     let eighths = (frac.clamp(0.0, 1.0) * (WIDTH * 8) as f64).round() as usize;
     let (full, part) = (eighths / 8, eighths % 8);
@@ -31,7 +31,7 @@ fn bar(frac: f64) -> String {
     s
 }
 
-/// Horas para mostrar: `3` o `2.5`.
+/// Hours to show: `3` or `2.5`.
 fn hours(s: u64) -> String {
     let h = s as f64 / 3600.0;
     if (h - h.round()).abs() < 0.01 {
@@ -41,9 +41,9 @@ fn hours(s: u64) -> String {
     }
 }
 
-/// El texto de la barra (sin dibujar), de unas 80 columnas: `elapsed` y `session` de esta
-/// sesión, `done`/`total` del acumulado (sin contar esta sesión en `done`) y la tarea en curso
-/// con sus segundos.
+/// The text of the bar (not drawn), about 80 columns: `elapsed` and `session` of this session,
+/// `done`/`total` of the accumulated time (without counting this session in `done`) and the current
+/// task with its seconds.
 pub fn render(
     elapsed: u64,
     session: u64,
@@ -58,9 +58,9 @@ pub fn render(
     };
     let pct = (frac * 100.0).min(100.0).floor() as u64;
     let left = if elapsed >= session {
-        "terminando la última tarea".to_string()
+        "finishing the last task".to_string()
     } else {
-        format!("faltan {} de {} h", hms(session - elapsed), hours(session))
+        format!("{} of {} h left", hms(session - elapsed), hours(session))
     };
     let mut s = format!(
         "▕{}▏ {pct:>3}% · {left} · total {:.1}/{} h",
@@ -80,9 +80,9 @@ struct Inner {
     done: u64,
     total: u64,
     task: Option<(String, Instant)>,
-    /// Caracteres de la barra dibujada (0: no hay barra en pantalla).
+    /// Characters of the drawn bar (0: there is no bar on screen).
     drawn: usize,
-    /// Texto dibujado, para no reescribir lo mismo.
+    /// The drawn text, so the same thing is not rewritten.
     last: String,
     stop: bool,
 }
@@ -107,14 +107,14 @@ impl Inner {
             self.drawn = 0;
         }
     }
-    /// Añade a `buf` lo necesario para dibujar la barra; `None` si no ha cambiado.
+    /// Appends to `buf` what is needed to draw the bar; `None` if it has not changed.
     fn frame(&mut self, buf: &mut String, force: bool) -> bool {
         let t = self.text();
         if !force && self.drawn > 0 && t == self.last {
             return false;
         }
         let n = t.chars().count();
-        // si la nueva es más corta, se borran los restos de la anterior
+        // if the new one is shorter, the remains of the previous one are erased
         let pad = self.drawn.saturating_sub(n);
         buf.push('\r');
         buf.push_str(&t);
@@ -127,7 +127,7 @@ impl Inner {
         self.last = t;
         true
     }
-    /// Redibuja con una sola escritura en la terminal (y ninguna si no hay cambios).
+    /// Redraws with a single write to the terminal (and none if nothing changed).
     fn draw(&mut self, out: &mut impl Write) {
         let mut buf = String::with_capacity(256);
         if self.frame(&mut buf, false) {
@@ -137,18 +137,18 @@ impl Inner {
     }
 }
 
-/// Barra viva en la terminal.
-pub struct Barra {
+/// A live bar in the terminal.
+pub struct Bar {
     inner: Option<Arc<(Mutex<Inner>, Condvar)>>,
     thread: Option<JoinHandle<()>>,
 }
 
-impl Barra {
-    /// `session`: segundos de esta sesión; `done`: segundos ya acumulados antes; `total`: los
-    /// segundos de toda la ejecución.
-    pub fn new(session: u64, done: u64, total: u64) -> Barra {
+impl Bar {
+    /// `session`: seconds of this session; `done`: seconds already accumulated before; `total`: the
+    /// seconds of the whole run.
+    pub fn new(session: u64, done: u64, total: u64) -> Bar {
         if !std::io::stdout().is_terminal() {
-            return Barra {
+            return Bar {
                 inner: None,
                 thread: None,
             };
@@ -180,20 +180,20 @@ impl Barra {
             g.clear(&mut std::io::stdout().lock());
             let _ = std::io::stdout().flush();
         });
-        Barra {
+        Bar {
             inner: Some(inner),
             thread: Some(thread),
         }
     }
 
-    /// Escribe una línea por encima de la barra.
+    /// Writes a line above the bar.
     pub fn println(&self, s: &str) {
         let Some(inner) = &self.inner else {
             println!("{s}");
             return;
         };
         let mut g = inner.0.lock().unwrap_or_else(|e| e.into_inner());
-        // borrar la barra, escribir la línea y redibujarla: una sola escritura, sin parpadeo
+        // erase the bar, write the line and redraw it: a single write, no flicker
         let mut buf = String::with_capacity(s.len() + 256);
         buf.push('\r');
         buf.extend(std::iter::repeat_n(' ', g.drawn));
@@ -207,7 +207,7 @@ impl Barra {
         let _ = out.flush();
     }
 
-    /// La tarea en curso (`None` entre tareas).
+    /// The current task (`None` between tasks).
     pub fn task(&self, name: Option<&str>) {
         if let Some(inner) = &self.inner {
             let mut g = inner.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -215,7 +215,7 @@ impl Barra {
         }
     }
 
-    /// Quita la barra de la pantalla.
+    /// Removes the bar from the screen.
     pub fn finish(mut self) {
         self.stop();
     }
@@ -231,7 +231,7 @@ impl Barra {
     }
 }
 
-impl Drop for Barra {
+impl Drop for Bar {
     fn drop(&mut self) {
         self.stop();
     }

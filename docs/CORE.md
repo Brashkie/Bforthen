@@ -77,6 +77,7 @@ core/
 │   ├── selftest_fp.rs  mass check of phase 0.2
 │   ├── selftest_asm.rs ASM kernels against Rust references
 │   ├── enumerate.rs    parallel enumerator with observational equivalence
+│   ├── euler.rs        Euler continued fractions: detection, series summed exactly, proofs
 │   ├── selftest_enum.rs cross-validation of the enumerator
 │   ├── bigint.rs       arbitrary-precision integers and rationals (our own)
 │   ├── ball.rs         ball arithmetic: reals and complex numbers with an error bound (exp, ln, sin, cos, atan2, π)
@@ -122,7 +123,8 @@ core/
     │   phase27.rs      saving, resuming and pausing)
     ├── phase28.rs      continued fractions four at a time (base and AVX2): bit-for-bit equal to one at a time
     ├── phase29.rs      Catalan's G, ln 3, ζ(5), published families, equivalent fractions, notation
-    └── phase30.rs      blue noise for Edilpir: copy of the sampler, ΔE of the swap, permutation
+    ├── phase30.rs      blue noise for Edilpir: copy of the sampler, ΔE of the swap, permutation
+    └── phase31.rs      Euler fractions: classic ones, the ζ(2) and ln 2 families, Apéry not claimed
 ```
 
 ## Guarantees of the canonical form

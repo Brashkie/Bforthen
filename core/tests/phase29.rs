@@ -11,7 +11,10 @@ const G: f64 = 0.915_965_594_177_219_015_054_603_514_932_384_110_774;
 #[test]
 fn catalan_en_f64_y_en_f128() {
     let c = cf::constants();
-    let g = c.iter().find(|c| c.name == "catalan").expect("G en la tabla");
+    let g = c
+        .iter()
+        .find(|c| c.name == "catalan")
+        .expect("G en la tabla");
     assert_eq!(g.symbol, "G");
     assert!((g.value - G).abs() < 1e-15, "{}", g.value);
     // 1/(2G) con a(n) = 3n² + 3n + 1, b(n) = −2n⁴, en f128: más de 28 cifras
@@ -26,7 +29,12 @@ fn catalan_confirmada_por_fortran() {
         return;
     }
     let f = Cf::new(vec![1, 3, 3], vec![0, 0, 0, 0, -2]);
-    let m = Mobius { p: 1, q: 0, r: 0, s: 2 };
+    let m = Mobius {
+        p: 1,
+        q: 0,
+        r: 0,
+        s: 2,
+    };
     let d = cf::fortran_verify(&[(f, "catalan".into(), m)], 1);
     assert!(d[0].is_some_and(|d| d >= 28.0), "{d:?}");
 }
@@ -40,10 +48,16 @@ fn familia_de_catalan_publicada() {
         (vec![3, 7, 3], vec![0, 0, 0, -4, -2]),
     ] {
         let f = Cf::new(a.clone(), b.clone());
-        assert!(cf::known(&f).is_some_and(|k| k.contains("2210.15669")), "{a:?} {b:?}");
+        assert!(
+            cf::known(&f).is_some_and(|k| k.contains("2210.15669")),
+            "{a:?} {b:?}"
+        );
     }
     // fuera de la familia: a₀ distinto
-    assert_eq!(cf::known(&Cf::new(vec![2, 3, 3], vec![0, 0, 0, 0, -2])), None);
+    assert_eq!(
+        cf::known(&Cf::new(vec![2, 3, 3], vec![0, 0, 0, 0, -2])),
+        None
+    );
 }
 
 #[test]
@@ -73,7 +87,12 @@ fn ln3_y_zeta5_en_f64_y_en_fortran() {
     assert!(cf::known(&f).is_some_and(|k| k.contains("Euler")));
     assert_eq!(cf::show_poly(&f.b), "−n¹⁰");
     if cf::fortran_path().is_some() {
-        let m = Mobius { p: 1, q: 0, r: 0, s: 1 };
+        let m = Mobius {
+            p: 1,
+            q: 0,
+            r: 0,
+            s: 1,
+        };
         let d = cf::fortran_verify(&[(f, "zeta5".into(), m)], 1);
         assert!(d[0].is_some_and(|d| d >= 24.0), "{d:?}");
     }
@@ -83,10 +102,17 @@ fn ln3_y_zeta5_en_f64_y_en_fortran() {
 fn equivalentes_a_una_mas_sencilla() {
     // (2n+1)(n+1) y n³(n+1) es 2n+1 y n² multiplicada por c(n) = n + 1 (valor 4/π en las dos)
     let f = Cf::new(vec![1, 3, 2], vec![0, 0, 0, 1, 1]);
-    assert_eq!(f.reductions(), vec![(Cf::new(vec![1, 2], vec![0, 0, 1]), 1)]);
+    assert_eq!(
+        f.reductions(),
+        vec![(Cf::new(vec![1, 2], vec![0, 0, 1]), 1)]
+    );
     // 3(n+1)² y −2n³(n+1) se reduce a 3n + 3 y −2n²
     let f = Cf::new(vec![3, 6, 3], vec![0, 0, 0, -2, -2]);
     assert_eq!(f.reductions()[0].0, Cf::new(vec![3, 3], vec![0, 0, -2]));
     // 2n² + 3n + 2 no tiene raíz entera: no se reduce
-    assert!(Cf::new(vec![2, 3, 2], vec![0, 0, 0, -1, -1]).reductions().is_empty());
+    assert!(
+        Cf::new(vec![2, 3, 2], vec![0, 0, 0, -1, -1])
+            .reductions()
+            .is_empty()
+    );
 }

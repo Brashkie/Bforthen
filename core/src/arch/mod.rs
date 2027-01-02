@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Kernels de bajo nivel por arquitectura.
+//! Low-level kernels by architecture.
 //!
-//! En x86-64 se usa ensamblador propio: `mulmod61` va incrustado en Rust (`asm!`, para que
-//! se integre en los bucles sin coste de llamada) y el resto vive en `kernels/asm/*.S`,
-//! ensamblado por rustc con `global_asm!`. En otras arquitecturas se usan las referencias
-//! portables de este módulo, que son también contra las que se comprueba el ASM.
+//! On x86-64 our own assembly is used: `mulmod61` is inlined in Rust (`asm!`, so it fits into
+//! the loops with no call cost) and the rest lives in `kernels/asm/*.S`, assembled by rustc with
+//! `global_asm!`. On other architectures the portable references of this module are used; they
+//! are also what the ASM is checked against.
 
 #[cfg(target_arch = "x86_64")]
 mod x86_64;
@@ -23,7 +23,7 @@ pub fn gcd_u64(a: u64, b: u64) -> u64 {
     gcd_u64_ref(a, b)
 }
 
-/// Referencia portable del MCD (algoritmo binario de Stein).
+/// Portable reference of the GCD (Stein's binary algorithm).
 pub fn gcd_u64_ref(mut a: u64, mut b: u64) -> u64 {
     if a == 0 {
         return b;
@@ -45,9 +45,9 @@ pub fn gcd_u64_ref(mut a: u64, mut b: u64) -> u64 {
     }
 }
 
-/// Nombre de los kernels activos, para los informes.
+/// Name of the active kernels, for the reports.
 pub const KERNEL: &str = if cfg!(target_arch = "x86_64") {
-    "ASM x86-64 (mulmod61: mul + shrd + cmov; gcd: Stein con bsf + cmov)"
+    "x86-64 ASM (mulmod61: mul + shrd + cmov; gcd: Stein with bsf + cmov)"
 } else {
-    "referencia portable (u128)"
+    "portable reference (u128)"
 };

@@ -1,30 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Verificador independiente en Fortran (`verify/fortran/cfverify.f90`): un proceso aparte,
-//! en otro lenguaje, que comprueba lo que el núcleo da por bueno. Así un error en Rust o en
-//! Zig no puede «confirmarse a sí mismo».
+//! Independent verifier in Fortran (`verify/fortran/cfverify.f90`): a separate process, in another
+//! language, that checks what the core accepts. That way an error in Rust or in Zig cannot
+//! "confirm itself".
 //!
-//! Hoy verifica fracciones continuas (real(16), ver [`crate::cf`]), algoritmos de
-//! multiplicación de matrices (ecuaciones de Brent, ver [`crate::tensor::fortran_check`]) y
-//! los términos de OEIS A198683 hasta n = 11 ([`towers`]).
-//! Es opcional: si `build.rs` no encontró `gfortran`, todo funciona y estas consultas
-//! responden `None`.
+//! Today it verifies continued fractions (real(16), see [`crate::cf`]), matrix-multiplication
+//! algorithms (Brent equations, see [`crate::tensor::fortran_check`]) and the terms of OEIS A198683
+//! up to n = 11 ([`crate::towers`]).
+//! It is optional: if `build.rs` did not find `gfortran`, everything works and these queries answer
+//! `None`.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
 use crate::mine::parallel;
 
-/// Ruta del verificador compilado por `build.rs` (`None` si no hay gfortran).
+/// Path of the verifier compiled by `build.rs` (`None` if there is no gfortran).
 pub fn path() -> Option<&'static str> {
     let p = env!("BFORTHEN_CFVERIFY");
     (!p.is_empty() && std::path::Path::new(p).exists()).then_some(p)
 }
 
-/// Tercera vía para OEIS A198683, en Fortran `complex(16)` (petición `TI`): a(1..=n), la menor
-/// separación relativa entre clases distintas y los candidatos dudosos (fuera del rango de
-/// real(16) o con |E| demasiado grande para decidir Re E mód 4). `None` sin gfortran. Con
-/// 113 bits es concluyente hasta n = 11: en n = 12 hay pares que coinciden en más de 24 cifras.
-pub fn torres(n: usize) -> Option<(Vec<usize>, f64, usize)> {
+/// Third route for OEIS A198683, in Fortran `complex(16)` (request `TI`): a(1..=n), the smallest
+/// relative separation between distinct classes and the doubtful candidates (outside the range of
+/// real(16) or with |E| too large to decide Re E mod 4). `None` without gfortran. With 113 bits it
+/// is conclusive up to n = 11: at n = 12 there are pairs that agree to more than 24 digits.
+pub fn towers(n: usize) -> Option<(Vec<usize>, f64, usize)> {
     let r = query(&[format!("TI {n}")], 1).pop()??;
     let mut it = r.split_whitespace();
     if it.next()? != "OK" {
@@ -41,8 +41,8 @@ pub fn torres(n: usize) -> Option<(Vec<usize>, f64, usize)> {
     Some((terms, v[n].parse().ok()?, v[n + 1].parse().ok()?))
 }
 
-/// Envía las peticiones (una por línea) repartidas entre `procs` procesos y devuelve la
-/// respuesta de cada una, en orden; `None` donde el verificador no está o no respondió.
+/// Sends the requests (one per line) spread over `procs` processes and returns the answer to each
+/// one, in order; `None` where the verifier is missing or did not answer.
 pub fn query(reqs: &[String], procs: usize) -> Vec<Option<String>> {
     let Some(exe) = path() else {
         return vec![None; reqs.len()];
@@ -67,7 +67,7 @@ pub fn query(reqs: &[String], procs: usize) -> Vec<Option<String>> {
                 input.push('\n');
             }
             let mut stdin = child.stdin.take()?;
-            // escritura en otro hilo: así no se bloquea si la salida llena su tubería
+            // write from another thread, so it does not block if the output fills its pipe
             let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
             let out = BufReader::new(child.stdout.take()?);
             let res: Vec<Option<String>> = out.lines().map(Result::ok).collect();

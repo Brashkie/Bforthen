@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * ck_combinatorics.c: conteos combinatorios calculados con algoritmos directos
- * (productos, programación dinámica, triángulos, conteo por bucles anidados).
- * Ninguno declara recurrencia lineal: lo que el motor encuentre para ellos queda,
- * como mucho, en CONJETURA.
+ * ck_combinatorics.c: combinatorial counts computed with direct algorithms
+ * (products, dynamic programming, triangles, counting with nested loops).
+ * None declares a linear recurrence: whatever the engine finds for them stays,
+ * at most, a CONJECTURE.
  */
 #include <stdlib.h>
 
 #include "ck_internal.h"
 
-/* r = b^e por exponenciación rápida (cuadrados sucesivos). */
+/* r = b^e by fast exponentiation (repeated squaring). */
 static int pow_fast(ck_big *r, int64_t b, int64_t e) {
     ck_big base, acc;
     ck_big_set(&base, b);
@@ -25,8 +25,8 @@ static int pow_fast(ck_big *r, int64_t b, int64_t e) {
     return CK_OK;
 }
 
-/* 3^n por exponenciación rápida, cada término por separado. Orden 1 (es c^n). */
-void ck_gen_potencias_3(ck_out *o) {
+/* 3^n by fast exponentiation, each term separately. Order 1 (it is c^n). */
+void ck_gen_powers_of_3(ck_out *o) {
     ck_big x;
     for (int64_t n = 0; ck_more(o); n++) {
         CK_TRY(o, pow_fast(&x, 3, n));
@@ -34,8 +34,8 @@ void ck_gen_potencias_3(ck_out *o) {
     }
 }
 
-/* Aplicaciones de un conjunto de n elementos en sí mismo: n^n (0^0 = 1). */
-void ck_gen_aplicaciones(ck_out *o) {
+/* Maps from a set of n elements to itself: n^n (0^0 = 1). */
+void ck_gen_self_maps(ck_out *o) {
     ck_big x;
     for (int64_t n = 0; ck_more(o); n++) {
         CK_TRY(o, pow_fast(&x, n, n));
@@ -43,7 +43,7 @@ void ck_gen_aplicaciones(ck_out *o) {
     }
 }
 
-/* n! con un producto acumulado. */
+/* n! with a running product. */
 void ck_gen_factorial(ck_out *o) {
     ck_big f;
     ck_big_set(&f, 1);
@@ -54,7 +54,7 @@ void ck_gen_factorial(ck_out *o) {
 }
 
 /* Σ_{k=0}^{n} k! */
-void ck_gen_suma_factoriales(ck_out *o) {
+void ck_gen_sum_factorials(ck_out *o) {
     ck_big f, s;
     ck_big_set(&f, 1);
     ck_big_set(&s, 1);
@@ -65,8 +65,8 @@ void ck_gen_suma_factoriales(ck_out *o) {
     }
 }
 
-/* Árboles binarios con n nodos: raíz + subárbol izquierdo de i nodos + derecho de n−1−i.
- * c(n) = Σ_{i<n} c(i) c(n−1−i), por programación dinámica (convolución). */
+/* Binary trees with n nodes: root + left subtree with i nodes + right one with n−1−i.
+ * c(n) = Σ_{i<n} c(i) c(n−1−i), by dynamic programming (convolution). */
 void ck_gen_catalan_dp(ck_out *o) {
     int m = o->want;
     ck_big *c = malloc(sizeof(ck_big) * (size_t)(m > 0 ? m : 1));
@@ -95,7 +95,7 @@ void ck_gen_catalan_dp(ck_out *o) {
     free(c);
 }
 
-/* Triángulo de Pascal construido con sumas. visit(fila, entradas) se llama en cada fila. */
+/* Pascal's triangle built with sums. visit(row, entries) is called on each row. */
 typedef void (*row_fn)(ck_out *o, int row, const ck_big *e);
 
 static void pascal(ck_out *o, int rows, row_fn visit) {
@@ -108,7 +108,7 @@ static void pascal(ck_out *o, int rows, row_fn visit) {
     for (int r = 0; r < rows && ck_more(o); r++) {
         if (r > 0) {
             ck_big_set(&e[r], 1);
-            /* de derecha a izquierda, en el sitio */
+            /* right to left, in place */
             for (int k = r - 1; k >= 1; k--) {
                 if (ck_big_add(&e[k], &e[k], &e[k - 1]) != CK_OK) {
                     o->err = 1;
@@ -126,21 +126,21 @@ static void visit_central(ck_out *o, int row, const ck_big *e) {
     if (row % 2 == 0) ck_emit(o, &e[row / 2]);
 }
 
-static void visit_suma(ck_out *o, int row, const ck_big *e) {
+static void visit_sum(ck_out *o, int row, const ck_big *e) {
     ck_big s;
     ck_big_set(&s, 0);
     for (int k = 0; k <= row; k++) CK_TRY(o, ck_big_add(&s, &s, &e[k]));
     ck_emit(o, &s);
 }
 
-/* Coeficiente central de la fila 2n del triángulo de Pascal. */
-void ck_gen_binomial_central(ck_out *o) { pascal(o, 2 * o->want + 1, visit_central); }
+/* Central coefficient of row 2n of Pascal's triangle. */
+void ck_gen_central_binomial(ck_out *o) { pascal(o, 2 * o->want + 1, visit_central); }
 
-/* Suma de la fila n del triángulo de Pascal (subconjuntos de n elementos). */
-void ck_gen_fila_pascal(ck_out *o) { pascal(o, o->want, visit_suma); }
+/* Sum of row n of Pascal's triangle (subsets of n elements). */
+void ck_gen_pascal_row(ck_out *o) { pascal(o, o->want, visit_sum); }
 
-/* Apretones de manos entre n personas: pares i < j contados con dos bucles. */
-void ck_gen_pares(ck_out *o) {
+/* Handshakes among n people: pairs i < j counted with two loops. */
+void ck_gen_pairs(ck_out *o) {
     for (int64_t n = 0; ck_more(o); n++) {
         int64_t c = 0;
         for (int64_t i = 0; i < n; i++)
@@ -149,8 +149,8 @@ void ck_gen_pares(ck_out *o) {
     }
 }
 
-/* Multiconjuntos de tamaño 3 de {0..n−1}: ternas i ≤ j ≤ k < n contadas con tres bucles. */
-void ck_gen_tetraedricos(ck_out *o) {
+/* Multisets of size 3 from {0..n−1}: triples i ≤ j ≤ k < n counted with three loops. */
+void ck_gen_tetrahedral(ck_out *o) {
     for (int64_t n = 0; ck_more(o); n++) {
         int64_t c = 0;
         for (int64_t i = 0; i < n; i++)
@@ -160,10 +160,10 @@ void ck_gen_tetraedricos(ck_out *o) {
     }
 }
 
-/* Teselaciones de un rectángulo 2×n con dominós: se elige cuántos pares horizontales k
- * hay y su posición entre las n − k piezas: Σ_k C(n − k, k), con binomiales exactos.
- * Cada binomial sale del anterior:
- *   C(n−k−1, k+1) = C(n−k, k) · (n−2k)(n−2k−1) / ((k+1)(n−k))   (división exacta). */
+/* Tilings of a 2×n rectangle with dominoes: choose how many horizontal pairs k there are
+ * and their position among the n − k pieces: Σ_k C(n − k, k), with exact binomials.
+ * Each binomial comes from the previous one:
+ *   C(n−k−1, k+1) = C(n−k, k) · (n−2k)(n−2k−1) / ((k+1)(n−k))   (exact division). */
 void ck_gen_domino(ck_out *o) {
     ck_big s, c;
     for (int64_t n = 0; ck_more(o); n++) {
@@ -180,8 +180,8 @@ void ck_gen_domino(ck_out *o) {
     }
 }
 
-/* Desarreglos (permutaciones sin puntos fijos): D(n) = (n−1)(D(n−1) + D(n−2)). */
-void ck_gen_desarreglos(ck_out *o) {
+/* Derangements (permutations without fixed points): D(n) = (n−1)(D(n−1) + D(n−2)). */
+void ck_gen_derangements(ck_out *o) {
     ck_big a, b, t; /* D(n−2), D(n−1) */
     ck_big_set(&a, 1);
     ck_big_set(&b, 0);
@@ -196,9 +196,9 @@ void ck_gen_desarreglos(ck_out *o) {
     }
 }
 
-/* Involuciones (permutaciones con σ² = id): el elemento n queda fijo o se empareja con
- * uno de los otros n − 1: I(n) = I(n−1) + (n−1) I(n−2). */
-void ck_gen_involuciones(ck_out *o) {
+/* Involutions (permutations with σ² = id): element n stays fixed or is paired with
+ * one of the other n − 1: I(n) = I(n−1) + (n−1) I(n−2). */
+void ck_gen_involutions(ck_out *o) {
     ck_big a, b, t, u;
     ck_big_set(&a, 1);
     ck_big_set(&b, 1);
@@ -213,7 +213,7 @@ void ck_gen_involuciones(ck_out *o) {
     }
 }
 
-/* Números de Bell (particiones de un conjunto) con el triángulo de Aitken. */
+/* Bell numbers (partitions of a set) with Aitken's triangle. */
 void ck_gen_bell(ck_out *o) {
     int m = o->want;
     ck_big *row = malloc(sizeof(ck_big) * (size_t)(m + 1));
@@ -228,7 +228,7 @@ void ck_gen_bell(ck_out *o) {
     int len = 1;
     while (ck_more(o)) {
         ck_emit(o, &row[0]);
-        /* la fila siguiente empieza por el último de esta */
+        /* the next row starts with the last entry of this one */
         nxt[0] = row[len - 1];
         for (int i = 0; i < len; i++) {
             if (ck_big_add(&nxt[i + 1], &nxt[i], &row[i]) != CK_OK) {
@@ -246,7 +246,7 @@ void ck_gen_bell(ck_out *o) {
     free(nxt);
 }
 
-/* Números de Motzkin: (n + 2) M(n) = (2n + 1) M(n−1) + (3n − 3) M(n−2). */
+/* Motzkin numbers: (n + 2) M(n) = (2n + 1) M(n−1) + (3n − 3) M(n−2). */
 void ck_gen_motzkin(ck_out *o) {
     ck_big a, b, t, u;
     ck_big_set(&a, 1);
@@ -264,9 +264,9 @@ void ck_gen_motzkin(ck_out *o) {
     }
 }
 
-/* Particiones de n (formas de escribir n como suma sin importar el orden), por
- * programación dinámica sobre la parte mayor permitida. */
-void ck_gen_particiones(ck_out *o) {
+/* Partitions of n (ways of writing n as a sum, order not mattering), by dynamic
+ * programming over the largest allowed part. */
+void ck_gen_partitions(ck_out *o) {
     int m = o->want;
     ck_big *p = malloc(sizeof(ck_big) * (size_t)(m > 0 ? m : 1));
     if (!p) {

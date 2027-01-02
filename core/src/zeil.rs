@@ -1274,7 +1274,7 @@ fn prove_with(
         n0,
         recurrence: show_recurrence(rec),
         certificate: if q.0.iter().all(|(_, c)| c.is_zero()) {
-            "G(n,k) = 0 (la recurrencia se cumple término a término)".into()
+            "G(n,k) = 0 (the recurrence holds term by term)".into()
         } else {
             format!("G(n,k) = [{}] · {}", q.show(), show_term(&c_term))
         },
@@ -1503,8 +1503,8 @@ pub fn soundness(cases: u64, seed: u64) -> Soundness {
         "(-1)^n",
         "C(2*n + 1, n)",
         "motzkin",
-        "involuciones",
-        "desarreglos",
+        "involutions",
+        "derangements",
         "pell",
         "jacobsthal",
         "fibonacci",
@@ -1517,7 +1517,7 @@ pub fn soundness(cases: u64, seed: u64) -> Soundness {
         ("n*2^(n - 1)", "sum(k, 0, n, k*C(n, k))"),
         ("C(2*n, n)", "sum(k, 0, n, C(n, k)*C(n, n - k))"),
         ("motzkin", "sum(k, 0, n, C(n, 2*k)*(2*k)!/((k + 1)!*k!))"),
-        ("involuciones", "sum(k, 0, n, C(n, 2*k)*(2*k)!/(2^k*k!))"),
+        ("involutions", "sum(k, 0, n, C(n, 2*k)*(2*k)!/(2^k*k!))"),
         ("pell", "sum(k, 1, n, 2^(k - 1)*C(n, n + 1 - 2*k))"),
         ("4^n", "sum(k, 0, n, C(2*n + 1, k))"),
     ];
@@ -1630,7 +1630,7 @@ fn consistent_mod_p(rows: &[Vec<BigQ>], nvars: usize) -> bool {
 /// Línea de `discoveries/evolutionary.log` para una fórmula demostrada.
 pub fn log_line(date: &str, name: &str, formula: &str, p: &Proof) -> String {
     format!(
-        "{date}  DEMOSTRADO  evolutiva  {name}  a(n) = {formula}  [Zeilberger: {}; {}; n0 = {}, {} valores iniciales, {} puntos]",
+        "{date}  PROVED      evolutionary  {name}  a(n) = {formula}  [Zeilberger: {}; {}; n0 = {}, {} initial values, {} points]",
         p.recurrence, p.certificate, p.n0, p.initial, p.points
     )
 }

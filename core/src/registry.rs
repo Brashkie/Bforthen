@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Registros de hallazgos (`discoveries/*.log`): solo se añaden líneas, nunca se reescriben.
+//! Logs of findings (`discoveries/*.log`): lines are only appended, never rewritten.
 //!
-//! Formato común de una línea: `fecha  ESTADO  tipo  …  [evidencia]`, con campos separados
-//! por dos espacios. Dos líneas son el mismo hallazgo si coinciden sin la fecha ni la evidencia.
+//! Common format of a line: `date  STATE  kind  …  [evidence]`, with fields separated by two
+//! spaces. Two lines are the same finding if they agree without the date and the evidence.
 
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 
-/// Busca la carpeta `discoveries/` en el directorio actual o en sus padres.
+/// Looks for the `discoveries/` folder in the current directory or in its parents.
 pub fn discoveries_dir() -> Option<PathBuf> {
     let mut d = std::env::current_dir().ok()?;
     loop {
@@ -22,13 +22,22 @@ pub fn discoveries_dir() -> Option<PathBuf> {
     }
 }
 
-/// Clave de una línea: sin la fecha (primer campo) ni la evidencia (desde `  [`).
+/// Fields of a line: separated by two or more spaces (the state is padded to 10 characters, so
+/// a plain `split("  ")` would give empty fields after the shorter states).
+pub fn fields(line: &str) -> Vec<&str> {
+    line.split("  ")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// Key of a line: without the date (first field) and the evidence (from `  [`).
 pub fn key(line: &str) -> &str {
     let rest = line.split_once("  ").map_or(line, |x| x.1);
     rest.split("  [").next().unwrap_or(rest)
 }
 
-/// Añade al registro `name` las líneas que todavía no estén (por [`key`]). Devuelve cuántas.
+/// Appends to the log `name` the lines that are not there yet (by [`key`]). Returns how many.
 pub fn append_unique(name: &str, lines: &[String]) -> Result<usize, String> {
     let Some(dir) = discoveries_dir() else {
         return Ok(0);
@@ -57,7 +66,7 @@ pub fn append_unique(name: &str, lines: &[String]) -> Result<usize, String> {
     Ok(added)
 }
 
-/// Añade una línea sin comprobar duplicados (registros de eventos).
+/// Appends a line without checking for duplicates (event logs).
 pub fn append_raw(name: &str, line: &str) -> Result<(), String> {
     let Some(dir) = discoveries_dir() else {
         return Ok(());
@@ -71,7 +80,7 @@ pub fn append_raw(name: &str, line: &str) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Líneas de un registro.
+/// Lines of a log.
 pub fn read_lines(name: &str) -> Vec<String> {
     discoveries_dir()
         .and_then(|d| std::fs::read_to_string(d.join(name)).ok())
@@ -79,7 +88,7 @@ pub fn read_lines(name: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Recuento por estado (segundo campo) de un registro.
+/// Count by state (second field) of a log.
 pub fn count_tags(name: &str) -> BTreeMap<String, usize> {
     let mut m = BTreeMap::new();
     for l in read_lines(name) {
@@ -90,8 +99,8 @@ pub fn count_tags(name: &str) -> BTreeMap<String, usize> {
     m
 }
 
-/// Huella (FNV-1a de 64 bits) del ejecutable en uso: identifica la versión exacta del motor
-/// que produjo cada hallazgo.
+/// Fingerprint (64-bit FNV-1a) of the running executable: it identifies the exact version of the
+/// engine that produced each finding.
 pub fn binary_fingerprint() -> String {
     let bytes = std::env::current_exe()
         .ok()

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * ck_recurrences.c: sucesiones cuyo algoritmo es una recurrencia lineal de coeficientes
- * constantes. El catálogo declara su orden (ver ck_catalog.c): el motor lo usa para
- * DEMOSTRAR la fórmula que encuentre, no solo para comprobarla.
+ * ck_recurrences.c: sequences whose algorithm is a linear recurrence with constant
+ * coefficients. The catalog declares its order (see ck_catalog.c): the engine uses it to
+ * PROVE the formula it finds, not only to check it.
  *
- * Orden de a(n) = a(n−1) + p(n), con p un polinomio de grado d: d + 2
- * (la diferencia es un polinomio de grado d, de orden d + 1, y sumar añade 1).
+ * Order of a(n) = a(n−1) + p(n), with p a polynomial of degree d: d + 2
+ * (the difference is a polynomial of degree d, of order d + 1, and summing adds 1).
  */
 #include "ck_internal.h"
 
-/* a(n + r) = coef[0] a(n) + ... + coef[r−1] a(n + r − 1), con r ≤ 4. */
+/* a(n + r) = coef[0] a(n) + ... + coef[r−1] a(n + r − 1), with r ≤ 4. */
 static void linear(ck_out *o, int r, const int64_t *init, const int64_t *coef) {
     ck_big w[4], next, t;
     for (int i = 0; i < r; i++) ck_big_set(&w[i], init[i]);
@@ -26,7 +26,7 @@ static void linear(ck_out *o, int r, const int64_t *init, const int64_t *coef) {
     }
 }
 
-/* Fibonacci iterativo: (a, b) ← (b, a + b). Orden 2. */
+/* Iterative Fibonacci: (a, b) ← (b, a + b). Order 2. */
 void ck_gen_fibonacci(ck_out *o) {
     ck_big a, b, t;
     ck_big_set(&a, 0);
@@ -39,38 +39,38 @@ void ck_gen_fibonacci(ck_out *o) {
     }
 }
 
-/* Lucas: L(0) = 2, L(1) = 1, L(n+2) = L(n+1) + L(n). Orden 2. */
+/* Lucas: L(0) = 2, L(1) = 1, L(n+2) = L(n+1) + L(n). Order 2. */
 void ck_gen_lucas(ck_out *o) {
     static const int64_t init[] = {2, 1}, coef[] = {1, 1};
     linear(o, 2, init, coef);
 }
 
-/* Pell: P(n+2) = 2 P(n+1) + P(n). Orden 2. */
+/* Pell: P(n+2) = 2 P(n+1) + P(n). Order 2. */
 void ck_gen_pell(ck_out *o) {
     static const int64_t init[] = {0, 1}, coef[] = {1, 2};
     linear(o, 2, init, coef);
 }
 
-/* Jacobsthal: J(n+2) = J(n+1) + 2 J(n). Orden 2. */
+/* Jacobsthal: J(n+2) = J(n+1) + 2 J(n). Order 2. */
 void ck_gen_jacobsthal(ck_out *o) {
     static const int64_t init[] = {0, 1}, coef[] = {2, 1};
     linear(o, 2, init, coef);
 }
 
-/* Tribonacci: T(n+3) = T(n+2) + T(n+1) + T(n). Orden 3. */
+/* Tribonacci: T(n+3) = T(n+2) + T(n+1) + T(n). Order 3. */
 void ck_gen_tribonacci(ck_out *o) {
     static const int64_t init[] = {0, 0, 1}, coef[] = {1, 1, 1};
     linear(o, 3, init, coef);
 }
 
-/* Perrin: P(n+3) = P(n+1) + P(n). Orden 3. */
+/* Perrin: P(n+3) = P(n+1) + P(n). Order 3. */
 void ck_gen_perrin(ck_out *o) {
     static const int64_t init[] = {3, 0, 2}, coef[] = {1, 1, 0};
     linear(o, 3, init, coef);
 }
 
-/* Torres de Hanoi: mover n discos = mover n−1, mover el mayor, mover n−1:
- * h(n) = 2 h(n−1) + 1. Orden 2 (h(n+2) = 3 h(n+1) − 2 h(n)). */
+/* Towers of Hanoi: moving n disks = move n−1, move the largest, move n−1:
+ * h(n) = 2 h(n−1) + 1. Order 2 (h(n+2) = 3 h(n+1) − 2 h(n)). */
 void ck_gen_hanoi(ck_out *o) {
     ck_big h, one;
     ck_big_set(&h, 0);
@@ -82,10 +82,10 @@ void ck_gen_hanoi(ck_out *o) {
     }
 }
 
-/* Aristas del hipercubo Q_n: Q_n son dos copias de Q_{n−1} unidas vértice a vértice:
- * e(n) = 2 e(n−1) + 2^(n−1). Orden 2 (raíz doble 2). */
-void ck_gen_hipercubo(ck_out *o) {
-    ck_big e, v; /* aristas y vértices de Q_n */
+/* Edges of the hypercube Q_n: Q_n is two copies of Q_{n−1} joined vertex to vertex:
+ * e(n) = 2 e(n−1) + 2^(n−1). Order 2 (double root 2). */
+void ck_gen_hypercube(ck_out *o) {
+    ck_big e, v; /* edges and vertices of Q_n */
     ck_big_set(&e, 0);
     ck_big_set(&v, 1);
     while (ck_more(o)) {
@@ -96,22 +96,22 @@ void ck_gen_hipercubo(ck_out *o) {
     }
 }
 
-/* Cadenas binarias de longitud n sin dos 1 seguidos, por programación dinámica con dos
- * estados (termina en 0 / termina en 1). Sistema lineal de 2 estados: orden 2. */
-void ck_gen_cadenas_sin_11(ck_out *o) {
+/* Binary strings of length n without two consecutive 1s, by dynamic programming with two
+ * states (ends in 0 / ends in 1). Linear system with 2 states: order 2. */
+void ck_gen_strings_no_11(ck_out *o) {
     ck_big e0, e1, t, total;
-    ck_big_set(&e0, 1); /* la cadena vacía cuenta como «termina en 0» */
+    ck_big_set(&e0, 1); /* the empty string counts as "ends in 0" */
     ck_big_set(&e1, 0);
     while (ck_more(o)) {
         CK_TRY(o, ck_big_add(&total, &e0, &e1));
         ck_emit(o, &total);
         t = e0;
-        e0 = total; /* tras un 0 puede ir cualquier cadena */
-        e1 = t;     /* un 1 solo puede ir tras un 0 */
+        e0 = total; /* any string can be followed by a 0 */
+        e1 = t;     /* a 1 can only follow a 0 */
     }
 }
 
-/* a(n) = a(n−1) + p(n), con p dado por sus coeficientes (grado ≤ 3). */
+/* a(n) = a(n−1) + p(n), with p given by its coefficients (degree ≤ 3). */
 static void poly_sum(ck_out *o, int64_t a0, int64_t c0, int64_t c1, int64_t c2, int64_t c3) {
     ck_big a, t;
     ck_big_set(&a, a0);
@@ -122,29 +122,29 @@ static void poly_sum(ck_out *o, int64_t a0, int64_t c0, int64_t c1, int64_t c2, 
     }
 }
 
-/* Σ_{k=0}^{n} k con un bucle. Orden 3. */
-void ck_gen_triangulares(ck_out *o) { poly_sum(o, 0, 0, 1, 0, 0); }
+/* Σ_{k=0}^{n} k with a loop. Order 3. */
+void ck_gen_triangular(ck_out *o) { poly_sum(o, 0, 0, 1, 0, 0); }
 
-/* Σ k². Orden 4. */
-void ck_gen_suma_cuadrados(ck_out *o) { poly_sum(o, 0, 0, 0, 1, 0); }
+/* Σ k². Order 4. */
+void ck_gen_sum_squares(ck_out *o) { poly_sum(o, 0, 0, 0, 1, 0); }
 
-/* Σ k³. Orden 5. */
-void ck_gen_suma_cubos(ck_out *o) { poly_sum(o, 0, 0, 0, 0, 1); }
+/* Σ k³. Order 5. */
+void ck_gen_sum_cubes(ck_out *o) { poly_sum(o, 0, 0, 0, 0, 1); }
 
-/* Suma de los n primeros impares: a(n) = a(n−1) + (2n − 1). Orden 3. */
-void ck_gen_impares(ck_out *o) { poly_sum(o, 0, -1, 2, 0, 0); }
+/* Sum of the first n odd numbers: a(n) = a(n−1) + (2n − 1). Order 3. */
+void ck_gen_odd_sum(ck_out *o) { poly_sum(o, 0, -1, 2, 0, 0); }
 
-/* Números pentagonales: p(n) = p(n−1) + 3n − 2. Orden 3. */
-void ck_gen_pentagonales(ck_out *o) { poly_sum(o, 0, -2, 3, 0, 0); }
+/* Pentagonal numbers: p(n) = p(n−1) + 3n − 2. Order 3. */
+void ck_gen_pentagonal(ck_out *o) { poly_sum(o, 0, -2, 3, 0, 0); }
 
-/* Problema del cocinero perezoso: el corte n-ésimo cruza los n − 1 anteriores y añade
- * n regiones: r(n) = r(n−1) + n, r(0) = 1. Orden 3. */
-void ck_gen_perezoso(ck_out *o) { poly_sum(o, 1, 0, 1, 0, 0); }
+/* Lazy caterer's problem: the n-th cut crosses the n − 1 previous ones and adds
+ * n regions: r(n) = r(n−1) + n, r(0) = 1. Order 3. */
+void ck_gen_lazy_caterer(ck_out *o) { poly_sum(o, 1, 0, 1, 0, 0); }
 
-/* Números del pastel (regiones de un cubo con n cortes planos): el plano n-ésimo queda
- * dividido por los anteriores en r(n−1) regiones del cocinero perezoso:
- * c(n) = c(n−1) + r(n−1). Orden 4. */
-void ck_gen_pastel(ck_out *o) {
+/* Cake numbers (regions of a cube with n plane cuts): the n-th plane is divided by the
+ * previous ones into r(n−1) lazy-caterer regions:
+ * c(n) = c(n−1) + r(n−1). Order 4. */
+void ck_gen_cake(ck_out *o) {
     ck_big c, r, n;
     ck_big_set(&c, 1);
     ck_big_set(&r, 1);
@@ -156,8 +156,8 @@ void ck_gen_pastel(ck_out *o) {
     }
 }
 
-/* Σ_{k=0}^{n} F(k)², con Fibonacci iterativo. Orden 4 (F² es de orden 3, sumar añade 1). */
-void ck_gen_suma_fib_cuadrados(ck_out *o) {
+/* Σ_{k=0}^{n} F(k)², with iterative Fibonacci. Order 4 (F² has order 3, summing adds 1). */
+void ck_gen_sum_fib_squares(ck_out *o) {
     ck_big a, b, t, s, sq;
     ck_big_set(&a, 0);
     ck_big_set(&b, 1);

@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Evaluador exacto de precisión arbitraria (mismo comportamiento que [`crate::eval`],
-//! pero con [`BigQ`]: no se desborda a los 128 bits).
+//! Arbitrary-precision exact evaluator (the same behaviour as [`crate::eval`], but with
+//! [`BigQ`]: it does not overflow at 128 bits).
 //!
-//! Solo devuelve `Error::Overflow` si se superan los límites de recursos (tamaño en bits
-//! de un valor, iteraciones), nunca por el tamaño de `i128`.
+//! It only returns `Error::Overflow` if the resource limits are exceeded (size in bits of a value,
+//! iterations), never because of the size of `i128`.
 
 use crate::bigint::{BigQ, Int, Nat};
 use crate::expr::{Arena, Id, Node};
 use crate::rational::{Error, Q};
 
-/// Límites de recursos por evaluación.
+/// Resource limits per evaluation.
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     pub max_bits: u64,
@@ -35,9 +35,9 @@ pub struct ExactEnv {
     vals: Vec<Option<BigQ>>,
     steps: u64,
     lim: Limits,
-    /// Copia de las variables para el evaluador rápido en `i128`.
+    /// Copy of the variables for the fast `i128` evaluator.
     fast: crate::eval::Env,
-    /// Variables cuyo valor no cabe en `Q` (`i128`): con alguna, no se usa el camino rápido.
+    /// Variables whose value does not fit in `Q` (`i128`): with any of them, the fast path is not used.
     wide: Vec<bool>,
     n_wide: usize,
 }
@@ -89,8 +89,8 @@ impl ExactEnv {
     }
 }
 
-/// Entero de un argumento estructural (exponente, factorial…). Si no cabe en `i128`
-/// el cálculo sería inabordable de todos modos: `Overflow`.
+/// Integer of a structural argument (exponent, factorial…). If it does not fit in `i128` the
+/// computation would be intractable anyway: `Overflow`.
 fn int_arg(q: &BigQ) -> Result<i128, Error> {
     if !q.is_int() {
         return Err(Error::Domain);
@@ -98,19 +98,19 @@ fn int_arg(q: &BigQ) -> Result<i128, Error> {
     q.to_i128().ok_or(Error::Overflow)
 }
 
-/// `BigQ` → `Q` si numerador y denominador caben en `i128`.
+/// `BigQ` → `Q` if the numerator and the denominator fit in `i128`.
 fn to_q(q: &BigQ) -> Option<Q> {
     let n = q.num().to_i128()?;
     let d = i128::try_from(q.den().to_u128()?).ok()?;
     Q::new(n, d).ok()
 }
 
-/// Evaluación exacta de precisión arbitraria.
+/// Arbitrary-precision exact evaluation.
 ///
-/// Primero se intenta con el evaluador en `i128` ([`crate::eval`]), mucho más rápido porque no
-/// reserva memoria. Tiene la misma semántica y nunca da un valor incorrecto: o devuelve el
-/// valor exacto, o un error matemático (que es el mismo aquí), o se rinde con `Overflow`.
-/// Solo en ese último caso se repite el cálculo con enteros grandes.
+/// It first tries the `i128` evaluator ([`crate::eval`]), much faster because it allocates no
+/// memory. It has the same semantics and never gives an incorrect value: it returns the exact
+/// value, or a mathematical error (the same one here), or gives up with `Overflow`. Only in that
+/// last case is the computation repeated with big integers.
 pub fn eval(a: &Arena, id: Id, env: &mut ExactEnv) -> Result<BigQ, Error> {
     if env.n_wide == 0 {
         env.fast
@@ -153,8 +153,8 @@ fn eval_big(a: &Arena, id: Id, env: &mut ExactEnv) -> Result<BigQ, Error> {
             }
             match ev.num().to_i128() {
                 Some(k) => base.pow(k, env.lim.max_bits)?,
-                // exponente fuera de i128 (p. ej. 40!): exacto solo con base 0, 1 o −1, que
-                // dependen del signo o de la paridad del exponente
+                // exponent outside i128 (e.g. 40!): exact only with base 0, 1 or −1, which
+                // depend on the sign or the parity of the exponent
                 None => match base.unit_sign() {
                     Some(false) => BigQ::one(),
                     Some(true) if ev.num().is_odd() => base,
@@ -202,7 +202,7 @@ fn eval_big(a: &Arena, id: Id, env: &mut ExactEnv) -> Result<BigQ, Error> {
             if k < 0 || (n >= 0 && k > n) {
                 return Ok(BigQ::zero());
             }
-            // C(−m, k) = (−1)^k C(m + k − 1, m − 1): con m pequeño y k grande, el producto corto
+            // C(−m, k) = (−1)^k C(m + k − 1, m − 1): with a small m and a large k, the short product
             let (top, sign) = if n >= 0 {
                 (n, false)
             } else {

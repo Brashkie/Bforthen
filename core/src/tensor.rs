@@ -715,12 +715,12 @@ fn fortran_brent(head: String, coefs: impl Iterator<Item = i64>) -> Option<bool>
 pub fn log_line(date: &str, s: &Scheme) -> String {
     let (ok, total) = s.brent();
     let fortran = if fortran_check(s) == Some(true) {
-        "; Fortran: todas"
+        "; Fortran: all"
     } else {
         ""
     };
     format!(
-        "{date}  DEMOSTRADO  matrices {}x{}x{}  {} productos (trivial {})  [ecuaciones de Brent {ok}/{total}{fortran}]  {}",
+        "{date}  PROVED      matrices {}x{}x{}  {} products (trivial {})  [Brent equations {ok}/{total}{fortran}]  {}",
         s.n,
         s.m,
         s.p,
@@ -736,12 +736,12 @@ pub fn log_line_q(date: &str, q: &crate::lift::QScheme) -> String {
     let total = q.n * q.m * q.m * q.p * q.n * q.p;
     let ok = if q.is_correct() { total } else { 0 };
     let fortran = if fortran_check_q(q) == Some(true) {
-        "; Fortran: todas"
+        "; Fortran: all"
     } else {
         ""
     };
     format!(
-        "{date}  DEMOSTRADO  matrices {}x{}x{}  {} productos (trivial {}, coeficientes racionales)  [ecuaciones de Brent {ok}/{total} en los racionales{fortran}]  {}",
+        "{date}  PROVED      matrices {}x{}x{}  {} products (trivial {}, rational coefficients)  [Brent equations {ok}/{total} over the rationals{fortran}]  {}",
         q.n,
         q.m,
         q.p,

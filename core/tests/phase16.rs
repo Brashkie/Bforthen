@@ -46,7 +46,7 @@ fn la_formula_de_los_primos_queda_refutada() {
     // hallada en la sesión autónoma 2: acertaba π(n) en n = 0…24, pero vale n/3 + O(1)
     let f = "1 - C(((-(-1)^fact(n))^n)^sum(k, 0, n, fib(k)), fib(n)) \
              + (C((-1)^fib(sum(k, 0, n, 2)), -(-1)^fib(n)) + n)/3";
-    let seq = ck::find("primos").unwrap();
+    let seq = ck::find("primes").unwrap();
     let terms = ck::terms(seq.id, fit::DEFAULT_TERMS).unwrap();
     match fit::verify_formula(&seq, &terms, f).unwrap() {
         Verdict::Refuted { n, lhs, rhs } => {

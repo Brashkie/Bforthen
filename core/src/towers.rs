@@ -15,8 +15,8 @@
 use std::cmp::Ordering;
 use std::sync::atomic::AtomicUsize;
 
-use crate::bigint::Int;
 use crate::ball::{Complex, Rad, Real};
+use crate::bigint::Int;
 use crate::forms::{Form, Formas};
 
 /// Un valor de la torre.
@@ -1425,7 +1425,7 @@ impl Estado {
     /// Escribe el estado por partes (mismo formato que lee [`Estado::leer`]).
     fn volcar<W: std::io::Write>(
         &self,
-        v: &mut crate::checkpoint::Volcado<W>,
+        v: &mut crate::checkpoint::Chunked<W>,
     ) -> std::io::Result<()> {
         v.put(&MARCA.to_string())?;
         v.put(&self.p)?;
@@ -1484,7 +1484,7 @@ impl Guardador<'_> {
         if !ya && !pausa() && self.ultimo.elapsed() < g.cada {
             return Ok(());
         }
-        crate::checkpoint::escribir_atomico_con(&g.ruta, |v| e.volcar(v))
+        crate::checkpoint::write_atomic_with(&g.ruta, |v| e.volcar(v))
             .map_err(|x| format!("no se pudo guardar el avance en {}: {x}", g.ruta.display()))?;
         self.ultimo = std::time::Instant::now();
         self.hechos += 1;
@@ -2176,7 +2176,7 @@ impl crate::checkpoint::Bin for Val {
             }
         }
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         use crate::checkpoint::Bin;
         Some(match u8::get(r)? {
             0 => Val::Fin(Bin::get(r)?),
@@ -2216,7 +2216,7 @@ impl crate::checkpoint::Bin for Muestras {
         self.vecinas.put(w);
         self.casi.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         use crate::checkpoint::Bin;
         Some(Muestras {
             fusiones: Bin::get(r)?,
@@ -2233,7 +2233,7 @@ impl crate::checkpoint::Bin for Reserva {
         self.items.put(w);
         self.rng.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         use crate::checkpoint::Bin;
         Some(Reserva {
             cap: Bin::get(r)?,
@@ -2250,7 +2250,7 @@ fn put_tipos(t: &[&'static str], w: &mut Vec<u8>) {
     t.iter().map(|s| s.to_string()).collect::<Vec<_>>().put(w);
 }
 
-fn get_tipos(r: &mut crate::checkpoint::Lector) -> Option<Vec<&'static str>> {
+fn get_tipos(r: &mut crate::checkpoint::Reader) -> Option<Vec<&'static str>> {
     use crate::checkpoint::Bin;
     Vec::<String>::get(r)?
         .iter()
@@ -2284,7 +2284,7 @@ impl crate::checkpoint::Bin for Termino {
         self.contradicciones.put(w);
         self.separadas_con_mas_bits.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         use crate::checkpoint::Bin;
         Some(Termino {
             n: Bin::get(r)?,
@@ -2349,7 +2349,7 @@ impl crate::checkpoint::Bin for Nivel {
         self.por_rama.put(w);
         self.indecisos.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         use crate::checkpoint::Bin;
         Some(Nivel {
             fase: Bin::get(r)?,

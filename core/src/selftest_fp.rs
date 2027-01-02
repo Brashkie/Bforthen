@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Comprobación masiva de la fase 0.2.
+//! Mass check of phase 0.2.
 //!
-//! 1. **Kernel ASM:** `mulmod61` (ASM) = `mulmod_ref` (u128) en todos los pares de
-//!    casos límite y en `count` pares aleatorios.
-//! 2. **Huellas contra evaluación exacta:** en cada punto, si la evaluación exacta da
-//!    un valor `q`, la huella debe dar `q mod p` (y el mismo `q` exacto); si da un error
-//!    matemático, la huella debe dar `Undef`.
-//! 3. **Huellas invariantes por forma canónica:** `traza(e) = traza(canon(e))` en todos
-//!    los puntos donde ambas son conocidas.
+//! 1. **ASM kernel:** `mulmod61` (ASM) = `mulmod_ref` (u128) on every pair of
+//!    edge cases and on `count` random pairs.
+//! 2. **Fingerprints against exact evaluation:** at each point, if the exact evaluation gives
+//!    a value `q`, the fingerprint must give `q mod p` (and the same exact `q`); if it gives a
+//!    mathematical error, the fingerprint must give `Undef`.
+//! 3. **Fingerprints invariant under the canonical form:** `trace(e) = trace(canon(e))` at
+//!    every point where both are known.
 
 use std::time::{Duration, Instant};
 
@@ -39,12 +39,12 @@ fn split<T: Send>(
             })
             .collect();
         hs.into_iter()
-            .map(|h| h.join().expect("un hilo de prueba falló"))
+            .map(|h| h.join().expect("a test thread failed"))
             .collect()
     })
 }
 
-// ---- 1. kernel ASM ---------------------------------------------------------------
+// ---- 1. ASM kernel ---------------------------------------------------------------
 
 #[derive(Default, Debug, Clone)]
 pub struct MulmodReport {
@@ -55,7 +55,7 @@ pub struct MulmodReport {
     pub elapsed: Duration,
 }
 
-/// Valores límite: 0, 1, p−1, potencias de 2 cercanas a 2⁶¹, 2³², etc.
+/// Edge values: 0, 1, p−1, powers of 2 close to 2⁶¹, 2³², etc.
 pub fn edge_values() -> Vec<u64> {
     let mut v = vec![
         0,
@@ -92,7 +92,7 @@ pub fn run_mulmod(count: u64, seed: u64, threads: usize) -> MulmodReport {
             rep.mismatches += 1;
             if rep.examples.len() < MAX_EXAMPLES {
                 rep.examples
-                    .push(format!("{a} · {b}: ASM = {x}, referencia = {y}"));
+                    .push(format!("{a} · {b}: ASM = {x}, reference = {y}"));
             }
         }
     };
@@ -107,7 +107,7 @@ pub fn run_mulmod(count: u64, seed: u64, threads: usize) -> MulmodReport {
         let mut rng = Rng::new(sd);
         let mut r = MulmodReport::default();
         for i in 0..c {
-            // 1 de cada 8 pares cerca de los bordes (p − pequeño, potencias de 2).
+            // 1 in 8 pairs near the edges (p − small, powers of 2).
             let pick = |rng: &mut Rng| match rng.below(8) {
                 0 => P - 1 - rng.below(1 << 16),
                 1 => rng.below(1 << 16),
@@ -136,7 +136,7 @@ pub fn run_mulmod(count: u64, seed: u64, threads: usize) -> MulmodReport {
     rep
 }
 
-// ---- 2 y 3. huellas ----------------------------------------------------------------
+// ---- 2 and 3. fingerprints -----------------------------------------------------------
 
 #[derive(Default, Debug, Clone)]
 pub struct FpReport {
@@ -182,7 +182,7 @@ pub fn run_fingerprints(count: u64, seed: u64, threads: usize) -> FpReport {
                     r.examples.push(format!("{msg}\n    e = {}", a.show(e)));
                 }
             };
-            // 2. contra la evaluación exacta
+            // 2. against the exact evaluation
             let full = trace_full(&a, e, &sp);
             for (k, &nv) in sp.points.iter().enumerate() {
                 env.set(n, Q::int(nv as i128));
@@ -200,13 +200,13 @@ pub fn run_fingerprints(count: u64, seed: u64, threads: usize) -> FpReport {
                         r.value_fail += 1;
                         fail(
                             &mut r,
-                            format!("n = {nv}: exacto {ex:?}, huella {got:?}"),
+                            format!("n = {nv}: exact {ex:?}, fingerprint {got:?}"),
                             &a,
                         );
                     }
                 }
             }
-            // 3. invariancia por forma canónica
+            // 3. invariance under the canonical form
             let c = canon_checked(&mut a, e);
             if c.in_range {
                 r.canon_checked += 1;
@@ -218,7 +218,7 @@ pub fn run_fingerprints(count: u64, seed: u64, threads: usize) -> FpReport {
                 if let Some(k) = bad {
                     r.canon_fail += 1;
                     let msg = format!(
-                        "canon cambia la huella en n = {}: {:?} → {:?}\n    canon = {}",
+                        "canon changes the fingerprint at n = {}: {:?} → {:?}\n    canon = {}",
                         sp.points[k],
                         te[k],
                         tc[k],
@@ -252,9 +252,9 @@ pub fn run_fingerprints(count: u64, seed: u64, threads: usize) -> FpReport {
     rep
 }
 
-/// Huellas por segundo (solo cálculo de huella, sin comprobaciones).
+/// Fingerprints per second (only the fingerprint computation, no checks).
 fn throughput(count: u64, seed: u64, threads: usize) -> f64 {
-    // Cada hilo genera primero sus expresiones y luego mide solo el cálculo de huellas.
+    // Each thread first generates its expressions and then times only the fingerprints.
     let parts = split(count, seed ^ 0xF00D, threads, |c, sd| {
         let mut rng = Rng::new(sd);
         let mut a = Arena::new();

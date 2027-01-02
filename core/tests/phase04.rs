@@ -200,13 +200,13 @@ fn la_mineria_redescubre_y_demuestra() {
     let proved = |l: &str, rr: &str| {
         r.identities.iter().any(|i| {
             ((i.lhs == l && i.rhs == rr) || (i.lhs == rr && i.rhs == l))
-                && i.verdict.tag() == "DEMOSTRADO"
+                && i.verdict.tag() == "PROVED"
         })
     };
     assert!(proved("sum(k, 0, n, k)^2", "sum(k, 0, n, k^3)"), "Nicómaco");
     assert!(proved("1 + sum(k, 0, n, fib(k))", "fib(n + 2)"), "Σ fib");
     assert!(proved("C(-n, 2)", "sum(k, 0, n, k)"), "Σk");
-    assert!(r.identities.iter().all(|i| i.verdict.tag() != "DESCARTADO"));
+    assert!(r.identities.iter().all(|i| i.verdict.tag() != "REFUTED"));
     let names: Vec<_> = r
         .controls
         .iter()

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Enlace con la biblioteca C de algoritmos clásicos (`kernels/c`, prefijo `ck_`).
+//! Binding to the C library of classic algorithms (`kernels/c`, prefix `ck_`).
 //!
-//! La biblioteca se compila con `zig cc` desde `build.rs` y se enlaza de forma estática.
-//! La frontera es mínima: identificadores enteros, cadenas C de solo lectura y un búfer
-//! de texto donde C escribe los términos en decimal (sin estructuras compartidas).
+//! The library is compiled with `zig cc` from `build.rs` and linked statically. The boundary is
+//! minimal: integer identifiers, read-only C strings and a text buffer where C writes the terms in
+//! decimal (no shared structures).
 
 use std::ffi::{CStr, c_char, c_int};
 
@@ -20,14 +20,14 @@ unsafe extern "C" {
     fn ck_terms(id: c_int, count: c_int, buf: *mut c_char, cap: usize) -> c_int;
 }
 
-/// Una sucesión del catálogo C.
+/// A sequence of the C catalog.
 #[derive(Clone, Debug)]
 pub struct Seq {
     pub id: i32,
     pub name: String,
     pub family: String,
     pub desc: String,
-    /// Recurrencia lineal declarada por el algoritmo: (orden, desde n).
+    /// Linear recurrence declared by the algorithm: (order, from n).
     pub order: Option<(u64, i64)>,
 }
 
@@ -35,13 +35,13 @@ fn text(p: *const c_char) -> String {
     if p.is_null() {
         return String::new();
     }
-    // SAFETY: la biblioteca devuelve punteros a literales estáticos terminados en '\0'.
+    // SAFETY: the library returns pointers to static literals terminated by '\0'.
     unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned()
 }
 
-/// Catálogo completo, en el orden de la biblioteca.
+/// The full catalog, in the library's order.
 pub fn catalog() -> Vec<Seq> {
-    // SAFETY: funciones sin estado que solo leen la tabla estática del catálogo.
+    // SAFETY: stateless functions that only read the catalog's static table.
     let n = unsafe { ck_count() };
     (0..n)
         .map(|id| unsafe {
@@ -57,34 +57,34 @@ pub fn catalog() -> Vec<Seq> {
         .collect()
 }
 
-/// Busca una sucesión por nombre.
+/// Looks for a sequence by name.
 pub fn find(name: &str) -> Option<Seq> {
     catalog().into_iter().find(|s| s.name == name)
 }
 
-/// Términos a(0), …, a(count − 1) calculados por el algoritmo C (pueden ser menos si un
-/// valor excede la aritmética interna de la biblioteca, ~1000 cifras).
+/// Terms a(0), …, a(count − 1) computed by the C algorithm (there may be fewer if a value exceeds
+/// the library's internal arithmetic, ~1000 digits).
 pub fn terms(id: i32, count: usize) -> Result<Vec<Int>, String> {
     let count = count.min(10_000);
     let mut cap = 4096 + count * 64;
     loop {
         let mut buf = vec![0u8; cap];
-        // SAFETY: `buf` tiene `cap` bytes escribibles; C no escribe más allá de `cap`
-        // y termina el texto con '\0'.
+        // SAFETY: `buf` has `cap` writable bytes; C does not write beyond `cap` and ends the text
+        // with '\0'.
         let got = unsafe { ck_terms(id, count as c_int, buf.as_mut_ptr().cast(), cap) };
         if got < 0 {
-            return Err(format!("sucesión {id} inexistente"));
+            return Err(format!("sequence {id} does not exist"));
         }
         let end = buf.iter().position(|&b| b == 0).unwrap_or(cap);
         let body = std::str::from_utf8(&buf[..end]).map_err(|e| e.to_string())?;
         let vals: Vec<Int> = body
             .lines()
-            .map(|l| Int::from_decimal(l).ok_or_else(|| format!("término no válido: {l}")))
+            .map(|l| Int::from_decimal(l).ok_or_else(|| format!("invalid term: {l}")))
             .collect::<Result<_, _>>()?;
         if vals.len() != got as usize {
-            return Err(format!("{} términos leídos, {got} anunciados", vals.len()));
+            return Err(format!("{} terms read, {got} announced", vals.len()));
         }
-        // Si se quedó corto por falta de búfer, se repite con más sitio.
+        // If it fell short for lack of buffer, it is repeated with more room.
         if (got as usize) < count && end + 1100 >= cap && cap < (64 << 20) {
             cap *= 4;
             continue;
@@ -93,10 +93,10 @@ pub fn terms(id: i32, count: usize) -> Result<Vec<Int>, String> {
     }
 }
 
-/// Recurrencia P-recursiva declarada por el algoritmo: coeficientes de p_0, …, p_r
-/// (cada uno de grado 0 en adelante), con Σ_j p_j(n)·a(n+j) = 0 para todo n ≥ 0.
+/// P-recursive recurrence declared by the algorithm: coefficients of p_0, …, p_r (each from degree
+/// 0 upwards), with Σ_j p_j(n)·a(n+j) = 0 for every n ≥ 0.
 pub fn precursive(id: i32) -> Option<Vec<Vec<i64>>> {
-    // SAFETY: función sin estado que devuelve un literal estático o NULL.
+    // SAFETY: a stateless function that returns a static literal or NULL.
     let p = unsafe { ck_precursive(id) };
     if p.is_null() {
         return None;

@@ -63,7 +63,7 @@ fn producto_zig_igual_al_escolar() {
 /// con las clases bien separadas (la tolerancia es 1e-24).
 #[test]
 fn a198683_en_fortran_hasta_11() {
-    let Some((t, gap, dudosos)) = bforthen::fortran::torres(11) else {
+    let Some((t, gap, dudosos)) = bforthen::fortran::towers(11) else {
         eprintln!("sin gfortran: se omite la tercera vía");
         return;
     };

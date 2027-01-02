@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /*
- * ck_big.c: enteros grandes con signo en base 10^9 (propios, sin dependencias)
- * y escritura de términos en decimal.
+ * ck_big.c: signed big integers in base 10^9 (our own, no dependencies)
+ * and writing of terms in decimal.
  *
- * Todas las operaciones admiten que el resultado sea también uno de los operandos.
+ * Every operation allows the result to be one of the operands as well.
  */
 #include "ck_internal.h"
 
-/* ---- magnitudes ---------------------------------------------------------------------- */
+/* ---- magnitudes ----------------------------------------------------------------------- */
 
 static int mag_cmp(const ck_big *a, const ck_big *b) {
     if (a->len != b->len) return a->len < b->len ? -1 : 1;
@@ -17,8 +17,8 @@ static int mag_cmp(const ck_big *a, const ck_big *b) {
     return 0;
 }
 
-/* |r| = |a| + |b|. Primero las cifras comunes, luego la cola del más largo; el acarreo se
- * calcula sin saltos (x < 2·10^9 < 2^32). */
+/* |r| = |a| + |b|. First the common digits, then the tail of the longer one; the carry is
+ * computed without branches (x < 2·10^9 < 2^32). */
 static int mag_add(ck_big *r, const ck_big *a, const ck_big *b) {
     if (a->len < b->len) {
         const ck_big *s = a;
@@ -46,7 +46,7 @@ static int mag_add(ck_big *r, const ck_big *a, const ck_big *b) {
     return CK_OK;
 }
 
-/* |r| = |a| − |b|, con |a| ≥ |b| (mismo esquema que mag_add). */
+/* |r| = |a| − |b|, with |a| ≥ |b| (same scheme as mag_add). */
 static void mag_sub(ck_big *r, const ck_big *a, const ck_big *b) {
     int n = a->len;
     uint32_t borrow = 0;
@@ -65,7 +65,7 @@ static void mag_sub(ck_big *r, const ck_big *a, const ck_big *b) {
     r->len = n;
 }
 
-/* ---- operaciones con signo ----------------------------------------------------------- */
+/* ---- signed operations ---------------------------------------------------------------- */
 
 void ck_big_set(ck_big *r, int64_t v) {
     uint64_t m = v < 0 ? (uint64_t)0 - (uint64_t)v : (uint64_t)v;
@@ -145,7 +145,7 @@ int ck_big_div_small(ck_big *r, const ck_big *a, int64_t m) {
     return CK_OK;
 }
 
-/* Propaga los acarreos de t[0..n−1]: cada cifra queda < 10^9. */
+/* Propagates the carries of t[0..n−1]: each digit ends up < 10^9. */
 static void carry_pass(uint64_t *t, int n) {
     uint64_t carry = 0;
     for (int k = 0; k < n; k++) {
@@ -155,9 +155,9 @@ static void carry_pass(uint64_t *t, int n) {
     }
 }
 
-/* Filas de productos parciales que se acumulan antes de propagar acarreos: con cifras
- * < 10^9, cada producto es < 10^18 y 16·(10^9 − 1)² + 10^9 < 2^64, así que ninguna cifra
- * de 64 bits se desborda. */
+/* Rows of partial products accumulated before propagating carries: with digits
+ * < 10^9, each product is < 10^18 and 16·(10^9 − 1)² + 10^9 < 2^64, so no 64-bit digit
+ * overflows. */
 #define CK_MUL_ROWS 16
 
 int ck_big_mul(ck_big *r, const ck_big *a, const ck_big *b) {
@@ -176,7 +176,7 @@ int ck_big_mul(ck_big *r, const ck_big *a, const ck_big *b) {
         for (int j = 0; j < b->len; j++) ti[j] += ai * b->d[j];
         if (i % CK_MUL_ROWS == CK_MUL_ROWS - 1) carry_pass(t, n);
     }
-    /* el producto cabe en n cifras: tras la última pasada no queda acarreo */
+    /* the product fits in n digits: after the last pass no carry is left */
     carry_pass(t, n);
     while (n > 0 && t[n - 1] == 0) n--;
     if (n > CK_LIMBS) return CK_ERR;
@@ -193,7 +193,7 @@ int ck_big_to_dec(const ck_big *a, char *buf, size_t cap) {
     if (a->len == 0) {
         tmp[k++] = '0';
     } else {
-        /* cifras de menor a mayor peso, luego se invierten */
+        /* digits from least to most significant, then reversed */
         for (int i = 0; i < a->len; i++) {
             uint32_t x = a->d[i];
             int last = i == a->len - 1;
@@ -210,11 +210,11 @@ int ck_big_to_dec(const ck_big *a, char *buf, size_t cap) {
     return (int)k;
 }
 
-/* ---- salida -------------------------------------------------------------------------- */
+/* ---- output --------------------------------------------------------------------------- */
 
 void ck_emit(ck_out *o, const ck_big *x) {
     if (!ck_more(o)) return;
-    /* hace falta sitio para el número, '\n' y el '\0' final */
+    /* room is needed for the number, '\n' and the final '\0' */
     if (o->pos + 2 > o->cap) {
         o->err = 1;
         return;

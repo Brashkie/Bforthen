@@ -432,7 +432,7 @@ impl crate::checkpoint::Bin for Form {
         self.c0.put(w);
         self.t.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         Some(Form {
             c0: G::get(r)?,
             t: Vec::<(u32, G)>::get(r)?,
@@ -446,7 +446,7 @@ impl Formas {
     /// Como `Bin::put`, por partes.
     pub fn volcar<W: std::io::Write>(
         &self,
-        v: &mut crate::checkpoint::Volcado<W>,
+        v: &mut crate::checkpoint::Chunked<W>,
     ) -> std::io::Result<()> {
         v.put_vec(&self.forms)?;
         v.put(&self.enteros)?;
@@ -462,7 +462,7 @@ impl crate::checkpoint::Bin for Formas {
         self.ks.put(w);
         self.no_nulos.put(w);
     }
-    fn get(r: &mut crate::checkpoint::Lector) -> Option<Self> {
+    fn get(r: &mut crate::checkpoint::Reader) -> Option<Self> {
         let forms = Vec::<Form>::get(r)?;
         let map = forms
             .iter()

@@ -14,8 +14,7 @@
 | — | `UNDECIDED` | The resources (bits, iterations) were not enough to evaluate enough values. |
 
 Implemented in `core/src/prove.rs` (phase 0.4), with our own arbitrary-precision integers
-(`core/src/bigint.rs`) and the exact evaluator `core/src/exact.rs`. (The logs written before the
-move to English use the Spanish words `DEMOSTRADO`, `CONJETURA`, `DESCARTADO` and `INDECIDIDO`.)
+(`core/src/bigint.rs`) and the exact evaluator `core/src/exact.rs`.
 
 ## When a finite check IS a proof: the C-finite method
 
@@ -162,6 +161,33 @@ c₁/n + c₂/n² + … That is why they reach ~25 digits instead of ~31.
 There is an honest limitation: Zig and Fortran use the **same** acceleration method. The
 independence lies in the language, the compiler, the `f128`/`real(16)` library and the computation
 of the constants, not in the algorithm.
+
+#### Proofs: Euler fractions (`core/src/euler.rs`, 2027-01-01)
+
+Some fractions are a series in disguise, and those can be **PROVED**. If
+
+```
+b(n) = −h₁(n)·h₂(n),   a(n) = h₁(n) + h₂(n + 1)
+```
+
+for polynomials h₁, h₂ with h₂(j) ≠ 0 for j ≥ 1, then Hₙ = h₂(1)⋯h₂(n+1) solves the recurrence of
+the convergents, the numerators are pₙ = Hₙ + h₁(0)·qₙ, and the Casoratian of H and q gives
+qₙ/Hₙ = Σ_{k≤n} Tₖ with Tₖ = h₁(1)⋯h₁(k)/(h₂(1)⋯h₂(k+1)). So pₙ/qₙ = h₁(0) + 1/Sₙ exactly, and the
+fraction equals h₁(0) + 1/S (Euler, 1748). The engine:
+
+1. finds the rational roots of −b(n) and tries every way of sharing them between h₁ and h₂ (the
+   scale comes from the leading coefficient of a(n));
+2. when the roots of h₁ and h₂ pair up with integer differences, writes Tₖ = T₀·ρᵏ·R(k) with R a
+   rational function, splits R into partial fractions with exact rationals, and sums each piece:
+   Σ ρᵏkᵐ is rational for |ρ| < 1, and Σ ρᵏ/(k + c)ʲ reduces to ζ(j), η(j), β(j) (π, G), Liⱼ(ρ) or
+   logarithms plus a finite rational correction; the divergent harmonic parts must cancel;
+3. marks the identity **PROVED** only if the closed form is exactly the identified value
+   (p + q·c)/(r + s·c) (an identity between polynomials in c, checked with exact rationals) and, as
+   a check of the code, agrees with the fraction evaluated numerically.
+
+What it does not prove: fractions that are not of this form (Apéry's, Ramanujan's Entry 32(iii),
+the linear ones of Gauss type) and Euler fractions whose roots differ by non-integers (such as the
+one for 8/π², with central binomial coefficients): they stay CONJECTURES.
 
 ### Proved reference in Ada/SPARK (phase 0.7)
 

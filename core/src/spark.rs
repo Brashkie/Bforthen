@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Referencia Ada/SPARK (fase 0.7): validación cruzada del kernel ASM y de 𝔽ₚ.
+//! Ada/SPARK reference (phase 0.7): cross-validation of the ASM kernel and of 𝔽ₚ.
 //!
-//! `verify/spark/src/bforthen-arith.ad[sb]` contiene la aritmética módulo p = 2⁶¹ − 1 con
-//! contratos que `gnatprove` **demuestra** para toda entrada (`mulmod`: resultado =
-//! a·b mod p, con enteros matemáticos de 128 bits). El ejecutable `bforthen-spark`
-//! la sirve por un protocolo de texto, en un proceso aparte.
+//! `verify/spark/src/bforthen-arith.ad[sb]` holds the arithmetic modulo p = 2⁶¹ − 1 with
+//! contracts that `gnatprove` **proves** for every input (`mulmod`: result =
+//! a·b mod p, with 128-bit mathematical integers). The executable `bforthen-spark`
+//! serves it over a text protocol, in a separate process.
 //!
-//! Aquí se le envían millones de casos (aleatorios y límite) y se comparan sus respuestas con
-//! el kernel ASM ([`crate::arch::mulmod61`]) y con [`crate::modp`]. Como la referencia está
-//! demostrada, una discrepancia señala un error en el lado Rust/ASM.
+//! Here it is sent millions of cases (random and edge ones) and its answers are compared with
+//! the ASM kernel ([`crate::arch::mulmod61`]) and with [`crate::modp`]. Since the reference is
+//! proved, a mismatch points to an error on the Rust/ASM side.
 
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
@@ -19,20 +19,20 @@ use crate::mine::parallel;
 use crate::modp::{self, P};
 use crate::rng::Rng;
 
-/// Ruta del ejecutable de referencia compilado por `build.rs` (vacía si no hay GNAT).
+/// Path of the reference executable built by `build.rs` (empty if there is no GNAT).
 pub fn reference_path() -> Option<&'static str> {
     let p = env!("BFORTHEN_SPARK");
     (!p.is_empty() && std::path::Path::new(p).exists()).then_some(p)
 }
 
-/// Envía las peticiones a la referencia, repartidas en `procs` procesos, y devuelve una
-/// respuesta por petición, en orden.
+/// Sends the requests to the reference, spread over `procs` processes, and returns one
+/// answer per request, in order.
 pub fn query(reqs: &[String], procs: usize) -> Result<Vec<String>, String> {
-    let exe = reference_path().ok_or("referencia SPARK no disponible (falta GNAT)")?;
+    let exe = reference_path().ok_or("SPARK reference not available (GNAT missing)")?;
     query_exe(exe, reqs, procs)
 }
 
-/// Como [`query`], con cualquier ejecutable que responda una línea por petición.
+/// Like [`query`], with any executable that answers one line per request.
 pub fn query_exe(exe: &str, reqs: &[String], procs: usize) -> Result<Vec<String>, String> {
     let procs = procs.clamp(1, 32).min(reqs.len().max(1));
     let chunk = reqs.len().div_ceil(procs);
@@ -62,7 +62,7 @@ pub fn query_exe(exe: &str, reqs: &[String], procs: usize) -> Result<Vec<String>
         let _ = child.wait();
         if out.len() != slice.len() {
             return Err(format!(
-                "la referencia respondió {} líneas de {}",
+                "the reference answered {} lines out of {}",
                 out.len(),
                 slice.len()
             ));
@@ -78,9 +78,9 @@ pub fn query_exe(exe: &str, reqs: &[String], procs: usize) -> Result<Vec<String>
 
 #[derive(Debug, Default)]
 pub struct CrossReport {
-    /// Casos por operación: mulmod, add, sub, neg, reduce, pow, checked_mul, checked_add y
-    /// factores del grafo de flips (Zig), factores módulo 2 (Zig) y traspuesta de la búsqueda
-    /// simétrica (Zig).
+    /// Cases per operation: mulmod, add, sub, neg, reduce, pow, checked_mul, checked_add and
+    /// factors of the flip graph (Zig), factors modulo 2 (Zig) and transpose of the symmetric
+    /// search (Zig).
     pub cases: [u64; 11],
     pub mismatches: u64,
     pub failures: Vec<String>,
@@ -94,14 +94,14 @@ pub const OPS: [&str; 11] = [
     "negmod",
     "reduce u64",
     "powmod",
-    "producto i64 comprobado",
-    "suma i64 comprobada",
-    "factores ±1 de flips (Zig)",
-    "factores mod 2 de flips (Zig)",
-    "traspuesta simétrica (Zig)",
+    "checked i64 product",
+    "checked i64 sum",
+    "±1 factors of flips (Zig)",
+    "mod 2 factors of flips (Zig)",
+    "symmetric transpose (Zig)",
 ];
 
-/// Valores límite de 𝔽ₚ y de los enteros de 64 bits.
+/// Edge values of 𝔽ₚ and of 64-bit integers.
 fn edge_residues() -> Vec<u64> {
     let mut v = vec![0, 1, 2, 3, P - 1, P - 2, P - 3, P / 2, P / 2 + 1];
     for k in [31, 32, 33, 59, 60] {
@@ -113,7 +113,7 @@ fn edge_residues() -> Vec<u64> {
     v
 }
 
-/// Caso esperado (texto de la petición y respuesta que da el lado Rust/ASM).
+/// Expected case (text of the request and answer given by the Rust/ASM side).
 fn case(op: usize, rng: &mut Rng, edges: &[u64]) -> (String, String) {
     let res = |rng: &mut Rng| -> u64 {
         match rng.below(8) {
@@ -180,7 +180,7 @@ fn case(op: usize, rng: &mut Rng, edges: &[u64]) -> (String, String) {
     }
 }
 
-/// Factor aleatorio de `len` coeficientes en {−1, 0, 1}: (máscara +1, máscara −1).
+/// Random factor of `len` coefficients in {−1, 0, 1}: (+1 mask, −1 mask).
 fn rand_factor(rng: &mut Rng, len: u32) -> (u32, u32) {
     let (mut p, mut n) = (0u32, 0u32);
     for i in 0..len {
@@ -193,7 +193,7 @@ fn rand_factor(rng: &mut Rng, len: u32) -> (u32, u32) {
     (p, n)
 }
 
-/// Petición `F` y respuesta esperada del kernel Zig.
+/// Request `F` and expected answer of the Zig kernel.
 fn factor_case(x: (u32, u32), y: (u32, u32), lambda: i32) -> (String, String) {
     let want = match crate::zk::factor_ops(x, y, lambda) {
         Some((s, Some((p, n)))) => format!("{s} 1 {p} {n}"),
@@ -203,8 +203,8 @@ fn factor_case(x: (u32, u32), y: (u32, u32), lambda: i32) -> (String, String) {
     (format!("F {} {} {} {} {lambda}", x.0, x.1, y.0, y.1), want)
 }
 
-/// Pareja de factores relacionados como en la búsqueda: iguales, opuestos, casi iguales o
-/// independientes (los casos que ejercitan cada rama de `sign` y `combine`).
+/// Pair of factors related as in the search: equal, opposite, almost equal or
+/// independent (the cases that exercise each branch of `sign` and `combine`).
 fn factor_pair(rng: &mut Rng) -> (String, String) {
     let len = 1 + rng.below(32) as u32;
     let x = rand_factor(rng, len);
@@ -212,7 +212,7 @@ fn factor_pair(rng: &mut Rng) -> (String, String) {
         0 => x,
         1 => (x.1, x.0),
         2 => {
-            // un coeficiente distinto
+            // one different coefficient
             let i = rng.below(len as u64) as u32;
             let (mut p, mut n) = (x.0 & !(1 << i), x.1 & !(1 << i));
             match rng.below(3) {
@@ -227,19 +227,19 @@ fn factor_pair(rng: &mut Rng) -> (String, String) {
     factor_case(x, y, if rng.below(2) == 0 { 1 } else { -1 })
 }
 
-/// Petición `G` y respuesta esperada del kernel Zig módulo 2.
+/// Request `G` and expected answer of the Zig kernel modulo 2.
 fn gf2_case(x: u32, y: u32) -> (String, String) {
     let (s, sum) = crate::zk::factor_ops_gf2(x, y);
     (format!("G {x} {y}"), format!("{s} {sum}"))
 }
 
-/// Petición `T` y respuesta esperada (traspuesta del kernel Zig).
+/// Request `T` and expected answer (transpose of the Zig kernel).
 fn transpose_case(x: u32, n: u32) -> (String, String) {
-    let t = crate::zk::transpose(x, n).expect("n en 1..5");
+    let t = crate::zk::transpose(x, n).expect("n in 1..5");
     (format!("T {x} {n}"), t.to_string())
 }
 
-/// Pareja módulo 2: iguales, un bit distinto o independientes.
+/// Pair modulo 2: equal, one different bit or independent.
 fn gf2_pair(rng: &mut Rng) -> (String, String) {
     let x = rng.next_u64() as u32 >> rng.below(32);
     let y = match rng.below(3) {
@@ -250,7 +250,7 @@ fn gf2_pair(rng: &mut Rng) -> (String, String) {
     gf2_case(x, y)
 }
 
-/// Todas las parejas de factores de 3 coeficientes, con λ = ±1 (27 · 27 · 2 casos).
+/// Every pair of factors with 3 coefficients, with λ = ±1 (27 · 27 · 2 cases).
 fn factor_exhaustive() -> Vec<(String, String)> {
     let all: Vec<(u32, u32)> = (0..27u32)
         .map(|mut v| {
@@ -276,8 +276,9 @@ fn factor_exhaustive() -> Vec<(String, String)> {
     }
     out
 }
-/// Compara `n` casos aleatorios (70 % mulmod), todos los pares de valores límite de mulmod y
-/// todas las parejas de factores de flips de 3 coeficientes.
+
+/// Compares `n` random cases (70 % mulmod), every pair of mulmod edge values and
+/// every pair of flip factors with 3 coefficients.
 pub fn cross_check(n: usize, seed: u64, procs: usize) -> Result<CrossReport, String> {
     let t0 = Instant::now();
     let edges = edge_residues();
@@ -297,7 +298,7 @@ pub fn cross_check(n: usize, seed: u64, procs: usize) -> Result<CrossReport, Str
         want.push(w);
         ops.push(8);
     }
-    // módulo 2: todas las parejas de máscaras de 4 bits (16 · 16)
+    // modulo 2: every pair of 4-bit masks (16 · 16)
     for x in 0..16 {
         for y in 0..16 {
             let (q, w) = gf2_case(x, y);
@@ -306,7 +307,7 @@ pub fn cross_check(n: usize, seed: u64, procs: usize) -> Result<CrossReport, Str
             ops.push(9);
         }
     }
-    // traspuesta: todas las matrices 1×1 … 4×4 (2 + 16 + 512 + 65 536 máscaras)
+    // transpose: every 1×1 … 4×4 matrix (2 + 16 + 512 + 65 536 masks)
     for n in 1..=4u32 {
         for x in 0..1u32 << (n * n) {
             let (q, w) = transpose_case(x, n);

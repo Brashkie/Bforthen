@@ -51,7 +51,7 @@ fn hensel_levanta_un_3x3x5_de_36_que_los_signos_no() {
     assert!(shown.contains("2·") || shown.contains("4·"), "{shown}");
     let l = tensor::log_line("F", &z);
     assert!(
-        l.contains("matrices 3x3x5  36 productos (trivial 45)"),
+        l.contains("matrices 3x3x5  36 products (trivial 45)"),
         "{l}"
     );
     if bforthen::fortran::path().is_some() {
@@ -62,11 +62,11 @@ fn hensel_levanta_un_3x3x5_de_36_que_los_signos_no() {
     }
     let l = tensor::log_line_q("F", &q);
     assert!(
-        l.contains("matrices 3x3x5  36 productos (trivial 45, coeficientes racionales)"),
+        l.contains("matrices 3x3x5  36 products (trivial 45, rational coefficients)"),
         "{l}"
     );
     assert!(
-        l.contains("[ecuaciones de Brent 2025/2025 en los racionales"),
+        l.contains("[Brent equations 2025/2025 over the rationals"),
         "{l}"
     );
 }

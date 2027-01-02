@@ -22,11 +22,24 @@ fn estado_reanudable() {
 
 #[test]
 fn claves_de_registro() {
-    let a = "2026-12-01T10:00:00Z  CONJETURA   evolutiva  pell  a(n) = x  [tamaño 16]";
-    let b = "2026-12-02T11:11:11Z  CONJETURA   evolutiva  pell  a(n) = x  [tamaño 16; otra]";
+    let a = "2026-12-01T10:00:00Z  CONJECTURE  evolutionary  pell  a(n) = x  [size 16]";
+    let b = "2026-12-02T11:11:11Z  CONJECTURE  evolutionary  pell  a(n) = x  [size 16; other]";
     assert_eq!(registry::key(a), registry::key(b));
-    let c = "2026-12-01T10:00:00Z  CONJETURA   evolutiva  pell  a(n) = y  [tamaño 16]";
+    let c = "2026-12-01T10:00:00Z  CONJECTURE  evolutionary  pell  a(n) = y  [size 16]";
     assert_ne!(registry::key(a), registry::key(c));
+    // the padding of the shorter states does not create empty fields
+    let d = "2026-12-01T10:00:00Z  PROVED      evolutionary  pell  a(n) = x  [size 16]";
+    assert_eq!(
+        registry::fields(d),
+        [
+            "2026-12-01T10:00:00Z",
+            "PROVED",
+            "evolutionary",
+            "pell",
+            "a(n) = x",
+            "[size 16]"
+        ]
+    );
     assert_eq!(registry::binary_fingerprint().len(), 16);
 }
 
@@ -43,10 +56,10 @@ fn mejores_conocidos_y_lineas() {
     let s = tensor::walk(2, 2, 2, 7, 1, 1_000_000, 200_000).best;
     let l = tensor::log_line("F", &s);
     assert!(
-        l.starts_with("F  DEMOSTRADO  matrices 2x2x2  7 productos"),
+        l.starts_with("F  PROVED      matrices 2x2x2  7 products"),
         "{l}"
     );
-    assert!(l.contains("[ecuaciones de Brent 64/64"));
+    assert!(l.contains("[Brent equations 64/64"));
     let net = vec![(0, 1), (2, 3), (0, 2), (1, 3), (1, 2)];
     let r = sortnet::NetResult {
         n: 4,
@@ -59,7 +72,7 @@ fn mejores_conocidos_y_lineas() {
     };
     let l = sortnet::log_line("F", &r);
     assert!(
-        l.starts_with("F  DEMOSTRADO  red-ordenacion n=4  5 comparadores"),
+        l.starts_with("F  PROVED      sorting-network n=4  5 comparators"),
         "{l}"
     );
 }
@@ -96,7 +109,7 @@ fn paso_evolutivo_completo() {
         r.outcome.points
     );
     let v = r.verdict.as_ref().unwrap();
-    assert_ne!(v.tag(), "DESCARTADO");
+    assert_ne!(v.tag(), "REFUTED");
     let line = fit::evo_log_line("F", &seq, &r).unwrap();
-    assert!(line.contains("evolutiva  jacobsthal  a(n) = "), "{line}");
+    assert!(line.contains("evolutionary  jacobsthal  a(n) = "), "{line}");
 }

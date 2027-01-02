@@ -160,7 +160,7 @@ fn formas_rectangulares_y_posibles_records() {
     }
     // aviso solo por debajo del mejor conocido; igualarlo no es un posible récord
     let l = possible_record("t", 4, 4, 4, 47).expect("47 < 48");
-    assert!(l.contains("POSIBLE RÉCORD  matrices 4x4x4  47 productos (mejor conocido 48)"));
+    assert!(l.contains("POSSIBLE RECORD  matrices 4x4x4  47 products (best known 48)"));
     assert!(possible_record("t", 4, 4, 4, 48).is_none());
     assert!(possible_record("t", 3, 4, 5, 46).is_some());
     // forma sin mejor conocido en la tabla: no se puede afirmar nada

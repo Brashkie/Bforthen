@@ -17,16 +17,28 @@ Every phase ends with a **measurable exit criterion**. No phase is considered cl
 | **1.0** | Continuous autonomous run + report of findings | All | ✅ Runs 24 h without intervention and produces an auditable log. **Implemented (2026-12-01):** `bforthen autonomous` with an event log, a fingerprint of the executable, a resumable state and a report. **Full 24 h run (2026-12-07)**, accumulated over 9 sessions: 73 cycles, 280 tasks, 56 findings, 0 errors, ASM integrity against SPARK 15 times without discrepancies; matrix records equal to the best known on 2×4·4×4 (26), 3×3·3×4 (29), 3×4·4×4 (38) and 3×3·3×5 (36, integer); 4×4·4×4 at 49 (the best known is 48, checked on 2026-12-08) ([details](CORE.md)) |
 | **1.1** | Zeilberger prover for hypergeometric sums | Rust + C | ✅ The CONJECTURES of phase 0.9 become PROVED. **Exceeded (2026-12-02):** Motzkin, derangements, involutions, Pell and Jacobsthal PROVED for every n, with a certificate; also Σ C(n,k) = 2ⁿ, Vandermonde (Σ C(n,k)² = C(2n,n)) and others. Soundness: 3,000 random claims, 0 false ones proved ([details](VERIFICATION.md)) |
 
-## Pending: moving to English (2027-01-01)
+## Moving to English (2027-01-01): paused
 
+Paused by the user on 2027-01-01 to go back to the research. New code, messages, docs and log text
+are written in English; the modules still in Spanish (listed below) stay as they are unless that
+code is being changed anyway.
 - ~~**Names**~~: done. Modules, files, commands, options, environment variables, logs and documents
   have English names (mapping in the CHANGELOG).
 - ~~**README and `docs/`**~~: done.
-- **CHANGELOG**: the entries before 2027-01-01 are still in Spanish.
+- ~~**CHANGELOG**~~: done.
 - **Code**: comments, messages and identifiers inside the source files, module by module, with the
-  tests green after each one. The largest are `towers.rs`, `main.rs` and `zeil.rs`.
-- **Logs in `discoveries/`**: their contents are translated together with the module that writes
-  them, because the module uses the text to avoid duplicate entries.
+  tests green after each one. The largest are `towers.rs`, `main.rs` and `zeil.rs`. Done:
+  `lib.rs`, `rng.rs`, `arch/`, `system.rs`, `fortran.rs`, `selftest_asm.rs`, `modp.rs`,
+  `selftest_enum.rs`, `registry.rs`, `ck.rs`, `testgen.rs`, `eval.rs`, `selftest.rs`, `latex.rs`,
+  `parse.rs`, `rational.rs`, `powers.rs`, `progress.rs`, `exact.rs`, `checkpoint.rs`,
+  `selftest_fp.rs`, `fit.rs`, `spark.rs`, `catalog.rs` (and `tests/phase14.rs`), plus the whole C
+  library (`kernels/c`, with the sequence names). `ada.rs` waits for the Ada program, because they
+  share the protocol words.
+- **Logs in `discoveries/`**: done for `identities.log`, `sequences.log`, `evolutionary.log`,
+  `fractions.log`, `algorithms.log`, `variants.log` and `catalog.md` (states, kinds, sequence names
+  and evidence, with the writers and readers at the same time). Still in Spanish, to be done with
+  the module that writes them: `autonomous.log` and `autonomous-report.md` (`autonomous.rs`),
+  `terms.log` (`towers.rs`) and `bluenoise.log` (`bluenoise.rs`).
 
 ## Pending from phase 0.1
 
@@ -87,8 +99,21 @@ Every phase ends with a **measurable exit criterion**. No phase is considered cl
   and *meet-in-the-middle* search so as not to sweep the whole space.
 - **Novelty.** In part (2027-01-01): the catalog recognises published families by their shape
   (Naccache and Yifrach-Stav for G; Euler for ζ(s)), 5 control fractions, and fractions equivalent
-  to a simpler one (c(n) = n + r). Checked: 9 of 20 known or equivalent. Still unlocated: 5 (3 for
-  ζ(2), 2 for ln 2, with b(n) = −k·n³(n + c)) and 6 linear ones for ln 3.
+  to a simpler one (c(n) = n + r). Checked: 9 of 20 known or equivalent. The 5 that were still
+  unlocated (3 for ζ(2), 2 for ln 2, with b(n) = −k·n³(n + c)) are Euler fractions, now proved
+  (`euler.rs`); 6 linear ones for ln 3 remain, probably of Gauss type.
+- **Proofs beyond Euler fractions** (after 2027-01-01, when 16 of 59 became PROVED):
+  - Euler fractions whose roots differ by ½ (central binomial series, for example 8/π²): sum
+    Σ ρᵏ·(½)ₖ/(1)ₖ·R(k) too.
+  - Fractions that are not of Euler type (Apéry, Ramanujan's Entry 32(iii), the families
+    a(n) = 2n² + 2n + 1 + m(m+1), b(n) = −n⁴ and a(n) = (2n+1)(n² + n + 2m² + 2m + 1),
+    b(n) = −n⁶): an automatic certificate, either the telescoping method of Bhatnagar and Rajkumar
+    (arXiv:2609.07092, a triangular system solved step by step) or a Bauer–Muir transformation
+    from a proved fraction, checked as a polynomial identity.
+  - **ζ(5)**: with b(n) = −n¹⁰ and a(n) = (2n+1)(u² + αu + β), u = n² + n, only Euler's fraction
+    appears (none of 1.4 million (α, β) per tail gives ζ(5) − H_m⁽⁵⁾, m = 1…3). A Ramanujan-type
+    fraction for ζ(5) would need b(n) to change too; Bhatnagar and Rajkumar also leave its closed
+    form open.
 - **Fractions that converge slowly without alternating** (monotone error ~1/n with logarithmic
   terms): today they stay "slow" (21,295 in the linear-quadratic family).
 
@@ -231,10 +256,18 @@ Every phase ends with a **measurable exit criterion**. No phase is considered cl
   on test integrals, but not in Edilpir's example scene with its denoiser (see
   `discoveries/bluenoise.log`). If it is resumed: one table per use (instead of one seed shared by
   all), measure in linear space before tone mapping, and scenes with more smooth surfaces.
-- **Other ideas from the proposal**, not started: short approximations of sine, square root or
-  power with a proved error, small sorting networks (Bforthen already searches for them) and light
-  formulas solved without sampling. First step: measure how much of Edilpir's render time goes to
-  those functions.
+- **Measured (2027-01-01): where Edilpir's time goes.** Sampling profiler on a copy of Edilpir
+  (Zig kernels built without `-fstrip`, inline frames resolved with dbghelp), share of the busy
+  time. Path tracer, example scene at 1920×1080: BVH walk 22 %, sky lookup (`air`) 13 %, and
+  elementary functions only **2.8 %** (`sinf` and `cosf` of the disk sampling, `trace.zig:369`; no
+  `pow`, `exp` or `log`). Material viewport: about 4 %. **Solid viewport** (the default, 13.1 ms per
+  frame): **11.3 %** in Zig's generic `std.math.pow` and the `logf`/`expf` it calls, for the studio
+  highlight `pow(max(n·h, 0), 12 + 90·smooth²)` in `lit.zig:634`. Removing that `pow` altogether
+  (ceiling) saves 1.0–1.3 ms, 8–10 % of the frame.
+- **Other ideas from the proposal**, not started: a short power (and sine/cosine) with a proved
+  error for that highlight (realistic gain 6–8 % of the Solid frame; 2 % at most in the path
+  tracer), small sorting networks (Bforthen already searches for them) and light formulas solved
+  without sampling.
 
 ## Pending from phase 1.1
 

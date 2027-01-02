@@ -17,8 +17,7 @@ fn huella(t: &[Termino]) -> Vec<String> {
 
 /// Corta el cálculo cada `paso` guardados (guardando tras cada candidato) hasta que acaba.
 fn con_cortes(nmax: usize, p: u64, paso: usize, nombre: &str) -> (Vec<Termino>, usize) {
-    let ruta =
-        std::env::temp_dir().join(format!("bforthen-{nombre}-{}.state", std::process::id()));
+    let ruta = std::env::temp_dir().join(format!("bforthen-{nombre}-{}.state", std::process::id()));
     let _ = std::fs::remove_file(&ruta);
     let g = Guardado {
         ruta: ruta.clone(),

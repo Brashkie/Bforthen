@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Comprobación masiva de la fase 0.1 (criterio de salida del roadmap).
+//! Mass check of phase 0.1 (the roadmap's exit criterion).
 //!
-//! Para cada expresión aleatoria `e`:
-//! 1. **Valor:** `eval(e)` y `eval(canon(e))` coinciden en varios valores de `n`.
-//!    Se acepta que `canon` se desborde donde `e` no lo hacía (es un límite de
-//!    `i128`, no un error de valor), pero nunca un valor distinto ni un error perdido.
-//! 2. **Idempotencia:** `canon(canon(e)) == canon(e)`.
-//! 3. **Canonicidad:** `canon(variant(e)) == canon(e)`.
+//! For each random expression `e`:
+//! 1. **Value:** `eval(e)` and `eval(canon(e))` agree at several values of `n`.
+//!    It is accepted that `canon` overflows where `e` did not (that is an `i128` limit, not a value
+//!    error), but never a different value or a lost error.
+//! 2. **Idempotence:** `canon(canon(e)) == canon(e)`.
+//! 3. **Canonicity:** `canon(variant(e)) == canon(e)`.
 //!
-//! La 1 se exige siempre. La 2 y la 3 solo cuando la forma canónica está dentro de
-//! rango (todas las constantes caben en `i64`); el resto se cuenta aparte.
+//! 1 is always required. 2 and 3 only when the canonical form is in range (every constant fits in
+//! `i64`); the rest is counted separately.
 
 use std::time::{Duration, Instant};
 
@@ -35,7 +35,7 @@ pub struct Report {
     pub value_fail: u64,
     pub idempotence_fail: u64,
     pub variant_fail: u64,
-    /// Expresiones cuya forma canónica salió del rango de `i64` (no se comprueban 2 y 3).
+    /// Expressions whose canonical form went out of the range of `i64` (2 and 3 are not checked).
     pub out_of_range: u64,
     pub nodes_in: u64,
     pub nodes_out: u64,
@@ -125,11 +125,11 @@ fn worker(count: u64, seed: u64) -> Report {
         } else {
             if canon(&mut a, c) != c {
                 rep.idempotence_fail += 1;
-                fail(&mut rep, "no idempotente", &a);
+                fail(&mut rep, "not idempotent", &a);
             }
             if cv.id != c {
                 rep.variant_fail += 1;
-                let msg = format!("variante con otra forma canónica: {}", a.show(cv.id));
+                let msg = format!("variant with another canonical form: {}", a.show(cv.id));
                 fail(&mut rep, &msg, &a);
             }
         }
@@ -148,7 +148,7 @@ fn worker(count: u64, seed: u64) -> Report {
                 Verdict::Rescued => rep.canon_rescued += 1,
                 Verdict::Fail => {
                     rep.value_fail += 1;
-                    let msg = format!("valor distinto en n = {nv}: {r1:?} frente a {r2:?}");
+                    let msg = format!("different value at n = {nv}: {r1:?} against {r2:?}");
                     fail(&mut rep, &msg, &a);
                 }
             }
@@ -157,7 +157,7 @@ fn worker(count: u64, seed: u64) -> Report {
     rep
 }
 
-/// Ejecuta la comprobación con `threads` hilos.
+/// Runs the check with `threads` threads.
 pub fn run(count: u64, seed: u64, threads: usize) -> Report {
     let t0 = Instant::now();
     let threads = threads.max(1) as u64;
@@ -171,7 +171,7 @@ pub fn run(count: u64, seed: u64, threads: usize) -> Report {
             })
             .collect();
         hs.into_iter()
-            .map(|h| h.join().expect("un hilo de prueba falló"))
+            .map(|h| h.join().expect("a test thread failed"))
             .collect()
     });
     for p in parts {

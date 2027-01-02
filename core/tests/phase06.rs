@@ -46,7 +46,13 @@ fn confirmacion_f128_de_las_clasicas() {
         let f = f.unwrap_or_else(|| panic!("{name} no identificada"));
         let z = f.zig.as_ref().unwrap();
         assert!(z.digits >= 25.0, "{name}: {} cifras", z.digits);
-        assert_eq!(f.tag(), "CONJETURA", "{name}");
+        // Brouncker's fraction is an Euler fraction (Leibniz's series): proved
+        let want = if name.starts_with("Brouncker") {
+            "PROVED"
+        } else {
+            "CONJECTURE"
+        };
+        assert_eq!(f.tag(), want, "{name}");
         assert_eq!(f.known, Some(name));
     }
     // una transformación falsa no coincide en f128
@@ -167,11 +173,16 @@ fn la_busqueda_redescubre_las_clasicas() {
             .iter()
             .find(|f| f.cf.a == a && f.cf.b == b)
             .unwrap_or_else(|| panic!("{name} no redescubierta"));
-        assert_eq!(f.tag(), "CONJETURA", "{name}");
+        let want = if name.starts_with("Brouncker") {
+            "PROVED"
+        } else {
+            "CONJECTURE"
+        };
+        assert_eq!(f.tag(), want, "{name}");
         assert!(f.digits() >= cf::MIN_DIGITS);
     }
     assert!(r.findings.iter().all(|f| f.primary));
-    assert!(r.findings.iter().all(|f| f.tag() != "DESCARTADO"));
+    assert!(r.findings.iter().all(|f| f.tag() != "REFUTED"));
     let line = cf::log_line("2026-12-01T00:00:00Z", &r.findings[0]);
-    assert!(line.contains("fraccion") && line.contains("→"));
+    assert!(line.contains("fraction") && line.contains("→"));
 }
